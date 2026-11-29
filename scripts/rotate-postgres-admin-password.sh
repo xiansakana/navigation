@@ -48,7 +48,7 @@ verify_mount() {
     docker exec -u 0 "$container" cat "$mounted" | cmp -s "$secret" -
 }
 
-test "$("${admin[@]}" -c "SELECT count(*) FROM pg_stat_activity WHERE usename='navigation_db_admin' AND backend_type='client backend' AND pid<>pg_backend_pid()")" = 0
+test "$("${admin[@]}" -c "SELECT count(*) FROM pg_stat_activity WHERE usename='navigation_db_admin' AND backend_type='client backend' AND pid<>pg_backend_pid()" </dev/null)" = 0
 verify_mount
 test "$(tcp_login "$secret")" = navigation_db_admin
 
