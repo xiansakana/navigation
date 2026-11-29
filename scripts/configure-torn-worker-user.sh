@@ -16,8 +16,7 @@ getent passwd "$account" | grep -q '/nologin$'
 setfacl -m "u:$account:--x" "$root" "$root/scripts" "$root/portal" "$root/data" "$root/torn-toolbox-desktop"
 setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/portal/src" "$root/portal/node_modules" \
     "$root/torn-toolbox-desktop/src" "$root/torn-toolbox-desktop/public" "$root/torn-toolbox-desktop/node_modules"
-setfacl -m "u:$account:r--" "$root/scripts/torn-monitor-worker.mjs" \
-    "$root/portal/config.json" "$root/data/integrations.json"
+setfacl -m "u:$account:r--" "$root/scripts/torn-monitor-worker.mjs"
 for file in "$root/torn-toolbox-desktop/config.undercut.json" "$root/torn-toolbox-desktop/config.company.json"; do
     if [[ ! -f "$file" || -L "$file" || "$(stat -c %u "$file")" != 0 ]]; then
         echo "Invalid Torn service config: $file" >&2
@@ -35,7 +34,33 @@ if [[ -e "$legacy" || -L "$legacy" ]]; then
 fi
 
 cd "$root"
-runuser -u "$account" -- /usr/bin/node --input-type=module <<'JS'
+config_dir=/etc/navigation/torn-worker
+test ! -L "$config_dir"
+install -d -m 0750 -o root -g "$gid" "$config_dir"
+setfacl -m "u:$account:--x" /etc/navigation
+umask 077
+stage="$(mktemp -d "$config_dir/.stage.XXXXXX")"
+trap 'rm -f -- "$stage/portal.json" "$stage/integrations.json"; rmdir -- "$stage"' EXIT
+/usr/bin/node --input-type=module - "$stage" <<'JS'
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadConfig } from './portal/src/config.js';
+import { integrationConfig } from './shared/runtime-config.js';
+import { projectTornWorkerConfig } from './portal/src/torn-worker-config.js';
+
+const { config, integrations } = projectTornWorkerConfig(loadConfig(), integrationConfig());
+for (const [name, data] of [['portal.json', config], ['integrations.json', integrations]]) {
+  writeFileSync(join(process.argv[2], name), JSON.stringify(data) + '\n', { flag: 'wx', mode: 0o600 });
+}
+JS
+for name in portal.json integrations.json; do
+    chgrp "$gid" "$stage/$name"
+    chmod 0640 "$stage/$name"
+    mv -fT "$stage/$name" "$config_dir/$name"
+done
+
+PORTAL_CONFIG_PATH="$config_dir/portal.json" NAVIGATION_INTEGRATIONS_CONFIG="$config_dir/integrations.json" \
+    runuser -u "$account" -- /usr/bin/node --input-type=module <<'JS'
 import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { loadConfig } from './portal/src/config.js';
@@ -45,7 +70,11 @@ import { portalIdentity } from './portal/src/postgres-rbac.js';
 import { postgresProductionTarget } from './shared/db/postgres/config.js';
 import './portal/src/torn-module-api.js';
 
-if (!postgresProductionTarget() || !loadConfig().runtime?.tornMonitorWorker) throw new Error('Torn PostgreSQL worker is not configured');
+const config = loadConfig();
+if (!postgresProductionTarget() || !config.runtime?.tornMonitorWorker ||
+    !/^[a-f0-9]{64}$/.test(config.runtime.tornWorkerSigningKey) || config.auth?.sessionSecret) {
+  throw new Error('Scoped Torn PostgreSQL worker config is invalid');
+}
 if (!integrationConfig().notifyToken) throw new Error('Torn notification integration is not configured');
 for (const service of ['undercut', 'company']) {
   loadServiceConfig(service);
@@ -54,7 +83,7 @@ for (const service of ['undercut', 'company']) {
 await portalIdentity.ready();
 JS
 
-for file in /root/.pm2/rpc.sock /var/run/docker.sock "$root/qq-bot/config.json" "$root/alist/data/data.db"; do
+for file in /root/.pm2/rpc.sock /var/run/docker.sock /etc/navigation/postgres.env "$root/qq-bot/config.json" "$root/alist/data/data.db"; do
     if runuser -u "$account" -- test -r "$file"; then
         echo "Unexpected access for $account to $file" >&2
         exit 1

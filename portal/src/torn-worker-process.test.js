@@ -15,6 +15,7 @@ import { saveRbacBlob } from '../../shared/db/rbac-store.js';
 import { createShoppingStore } from './torn-shopping-monitor.js';
 import { createTornRunStore } from './torn-worker-runs.js';
 import { workerSignature } from './torn-worker-transport.js';
+import { projectTornWorkerConfig } from './torn-worker-config.js';
 import { randomBytes } from 'node:crypto';
 
 test('one worker owns all five services and restores running intent after process restart without real requests or notifications', { timeout: 45000 }, async () => {
@@ -31,12 +32,15 @@ test('one worker owns all five services and restores running intent after proces
   const runs = createTornRunStore(db); runs.set('torn-users', 'usr_admin', true); runs.set('torn-shopping', 'usr_admin', true); runs.set('torn-chain', 'usr_admin', false); runs.set('torn-factions', 'usr_admin', false);
   db.close();
   const portalFile = path.join(dir, 'portal.json'), companyFile = path.join(dir, 'company.json'), undercutFile = path.join(dir, 'undercut.json'), preload = path.join(dir, 'mock.mjs');
-  await writeFile(portalFile, JSON.stringify(config));
+  const integrationsFile = path.join(dir, 'integrations.json');
+  const scoped = projectTornWorkerConfig(config, { notifyToken: 'fixture-notifications' });
+  await writeFile(portalFile, JSON.stringify(scoped.config));
+  await writeFile(integrationsFile, JSON.stringify(scoped.integrations));
   for (const [file, service, servicePort] of [[companyFile, 'company', companyPort], [undercutFile, 'undercut', undercutPort]]) await writeFile(file, JSON.stringify({ server: { host: '127.0.0.1', port: servicePort }, [service]: { autoStart: true, intervalSeconds: 30, watchers: [{ id: 'fixture', apiKey: '1234567890abcdef', watchBazaar: false, watchItemMarket: true }] } }));
   await writeFile(preload, `const real=globalThis.fetch;globalThis.fetch=async(input,options)=>{const u=new URL(input);if(u.hostname==='api.torn.com')return Response.json({profile:{id:1,name:'Fixture',status:{state:'Hospital',until:Math.floor(Date.now()/1000)+3600}},info:{user:{id:123}},applications:{},itemmarket:u.pathname.includes('/market/')?{listings:[]}:[],bazaar:[],player_id:123});if(u.hostname==='127.0.0.1')return real(input,options);throw Error('Unexpected external request blocked in test');};`);
   await Promise.all(reservations.map(server => new Promise(resolve => server.close(resolve))));
   let child, output = '';
-  const env = { ...process.env, NAVIGATION_DB_PATH: dbPath, PORTAL_CONFIG_PATH: portalFile, TORN_COMPANY_CONFIG_PATH: companyFile, TORN_UNDERCUT_CONFIG_PATH: undercutFile, TORN_COMPANY_STATE_FILE: path.join(dir, 'company-state.json') };
+  const env = { ...process.env, NAVIGATION_DB_PATH: dbPath, PORTAL_CONFIG_PATH: portalFile, NAVIGATION_INTEGRATIONS_CONFIG: integrationsFile, TORN_COMPANY_CONFIG_PATH: companyFile, TORN_UNDERCUT_CONFIG_PATH: undercutFile, TORN_COMPANY_STATE_FILE: path.join(dir, 'company-state.json') };
   const start = async () => {
     child = spawn(process.execPath, ['--import', pathToFileURL(preload).href, 'scripts/torn-monitor-worker.mjs'], { cwd: path.resolve(import.meta.dirname, '../..'), env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', data => { output += data; }); child.stderr.on('data', data => { output += data; });

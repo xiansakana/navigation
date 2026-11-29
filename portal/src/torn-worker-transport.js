@@ -8,12 +8,20 @@ export function tornWorkerPort(config) {
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error('Invalid Torn worker port');
   return port;
 }
+export function tornWorkerSigningKey(config) {
+  return crypto.createHmac('sha256', sessionSecret(config)).update('torn-monitor-worker/v1').digest('hex');
+}
+
+function signWithWorkerKey(text, key) {
+  if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid Torn worker signing key');
+  return crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(text).digest('hex');
+}
+
 export function workerSignature(text, config) {
-  const key = crypto.createHmac('sha256', sessionSecret(config)).update('torn-monitor-worker/v1').digest();
-  return crypto.createHmac('sha256', key).update(text).digest('hex');
+  return signWithWorkerKey(text, tornWorkerSigningKey(config));
 }
 export function verifyWorkerMessage(text, signature, config, seen, now = Date.now()) {
-  const expected = workerSignature(text, config);
+  const expected = signWithWorkerKey(text, config.runtime?.tornWorkerSigningKey ?? tornWorkerSigningKey(config));
   if (!/^[a-f0-9]{64}$/.test(signature || '') || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature))) throw new Error('Unauthorized');
   const message = JSON.parse(text);
   if (!Number.isSafeInteger(message.at) || Math.abs(now - message.at) > 30000 || typeof message.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(message.nonce)) throw new Error('Expired request');

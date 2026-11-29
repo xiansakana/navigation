@@ -19,11 +19,13 @@ npm run build
 cd "$ROOT"
 verify_worker() {
   node --input-type=module -e '
+  import {randomBytes} from "node:crypto";
   import {readFile} from "node:fs/promises";
   import {setTimeout} from "node:timers/promises";
   import {loadConfig} from "./portal/src/config.js";
-  import {tornWorkerPort} from "./portal/src/torn-worker-transport.js";
-  const base = "http://127.0.0.1:" + tornWorkerPort(loadConfig());
+  import {tornWorkerPort, workerSignature} from "./portal/src/torn-worker-transport.js";
+  const config = loadConfig();
+  const base = "http://127.0.0.1:" + tornWorkerPort(config);
   const [expectedUid, expectedGid] = process.argv.slice(1);
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
@@ -40,6 +42,17 @@ verify_worker() {
           const caps = /^CapEff:[ \t]+([a-f0-9]+)$/m.exec(status)?.[1];
           const restricted = uid === expectedUid && gid === expectedGid && groups?.every(group => group === expectedGid) && /^0+$/.test(caps);
           if (!expectedUid || (expectedGid ? restricted : uid === expectedUid)) {
+            if (expectedGid) {
+              const env = (await readFile("/proc/" + pid + "/environ", "utf8")).split("\0");
+              if (!env.includes("PORTAL_CONFIG_PATH=/etc/navigation/torn-worker/portal.json") ||
+                  !env.includes("NAVIGATION_INTEGRATIONS_CONFIG=/etc/navigation/torn-worker/integrations.json")) break;
+              const text = JSON.stringify({at: Date.now(), nonce: randomBytes(16).toString("hex"),
+                method: "GET", path: "/api/torn-shopping/state", body: null});
+              const checked = await fetch(base + "/dispatch", {method: "POST", body: text,
+                headers: {"X-Torn-Signature": workerSignature(text, config)}, signal: AbortSignal.timeout(2000)});
+              // The signature must pass, while a probe with no user must still be denied.
+              if (checked.status !== 403 || (await checked.json()).error !== "无权执行此操作") break;
+            }
             console.log("Torn worker ready, uid=" + uid);
             process.exit(0);
           }
@@ -86,6 +99,13 @@ if [[ -f /etc/navigation/postgres.env ]]; then
     fi
     exit 1
   fi
+  setfacl -m u:navigation-torn:--- "$ROOT/portal/config.json" "$ROOT/data/integrations.json"
+  for file in "$ROOT/portal/config.json" "$ROOT/data/integrations.json"; do
+    if runuser -u navigation-torn -- test -r "$file"; then
+      echo "Torn worker still has access to $file" >&2
+      exit 1
+    fi
+  done
 else
   start_worker_as_current_user
   verify_worker

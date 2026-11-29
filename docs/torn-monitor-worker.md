@@ -29,6 +29,8 @@ bash scripts/ecs-update.sh --expected-sha <已推送SHA> --only torn-monitor-wor
 
 生产 PostgreSQL 部署用 `navigation-torn` 专用系统账号运行工作器。部署先在该账号下确认配置文件读写权限、通知配置和数据库就绪，再切换进程并校验实际 UID。账号通过 ACL 读取运行代码和依赖，可更新原有公司监听及压价配置，无法读取 Docker、PM2 控制套接字和其他服务的私有配置。两个拆分配置都已存在时，旧版合并配置保留并限制为 root 可读写。首次切换失败会停止候选并尝试恢复原工作器。继续使用原数据库连接、端口和任务状态。
 
+生产部署在 `/etc/navigation/torn-worker/` 生成供工作器读取的配置，只包含监控转发签名子密钥、通知凭据及权限计算所需的服务元数据。切换前后 Portal 使用相同的转发签名算法，工作器开始读取新配置后撤销其对 Portal 原配置和共享集成配置的读取权限。修改 Portal 会话签名密钥、通知凭据或 Torn 所需的服务元数据时，一并更新 `torn-monitor-worker` 以生成对应配置。
+
 验收需确认：六类状态/既有权限正常；无旧公司/压价进程；worker重启后运行任务恢复、停止任务不启动；单独重启Portal后worker PID与轮次保持；通知记录和配置保留；无签名控制请求403、未授权Portal请求拒绝。健康检查只读，不发送测试通知。`verify-platform.mjs`在启用worker时增加其健康检查，资源页显示新的运行归属与心跳。
 
 回滚时先停止worker，确认原生扫描已取消后再停用runtime.tornMonitorWorker并启动旧服务/Portal。不要同时启动新旧扫描器。新增SQLite表可保留，不删除原业务表。

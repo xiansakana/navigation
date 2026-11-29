@@ -14,6 +14,10 @@ module.exports = {
     interpreter: process.execPath,
     uid,
     gid,
+    env: {
+      PORTAL_CONFIG_PATH: '/etc/navigation/torn-worker/portal.json',
+      NAVIGATION_INTEGRATIONS_CONFIG: '/etc/navigation/torn-worker/integrations.json'
+    },
     kill_timeout: 35000
   }]
 };
