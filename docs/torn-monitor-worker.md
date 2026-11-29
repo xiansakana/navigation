@@ -27,6 +27,8 @@ bash scripts/ecs-update.sh --expected-sha <已推送SHA> --only torn-monitor-wor
 
 后续 `--only portal` 不重启worker；修改六类扫描实现时显式 `--only torn-monitor-worker`（如也改Portal则一起部署）。`--only company` / `--only undercut` 已迁移后等价更新整个worker，六类任务会一起恢复。PM2使用35秒kill_timeout，worker收到信号取消扫描、等待在途请求、关闭HTTP后退出；异常退出由PM2拉起，继续恢复应运行任务。
 
+生产 PostgreSQL 部署用 `navigation-torn` 专用系统账号运行工作器。部署先在该账号下确认配置文件读写权限、通知配置和数据库就绪，再切换进程并校验实际 UID。账号通过 ACL 读取运行代码和依赖，可更新原有公司监听及压价配置，无法读取 Docker、PM2 控制套接字和其他服务的私有配置。首次切换失败会停止候选并尝试恢复原工作器。继续使用原数据库连接、端口和任务状态。
+
 验收需确认：六类状态/既有权限正常；无旧公司/压价进程；worker重启后运行任务恢复、停止任务不启动；单独重启Portal后worker PID与轮次保持；通知记录和配置保留；无签名控制请求403、未授权Portal请求拒绝。健康检查只读，不发送测试通知。`verify-platform.mjs`在启用worker时增加其健康检查，资源页显示新的运行归属与心跳。
 
 回滚时先停止worker，确认原生扫描已取消后再停用runtime.tornMonitorWorker并启动旧服务/Portal。不要同时启动新旧扫描器。新增SQLite表可保留，不删除原业务表。
