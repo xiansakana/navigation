@@ -1,10 +1,9 @@
 import { createServer } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { ProxyAgent, request } from '../portal/node_modules/undici/index.js';
-import { geminiServerConfig } from '../portal/src/knowledge-gemini.js';
 
 const [host, containerIp] = process.argv.slice(2);
-const { proxyUrl } = geminiServerConfig();
+const proxyUrl = process.env.NAVIGATION_SIYUAN_GEMINI_PROXY_URL;
 if (!host || !containerIp || !proxyUrl) throw new Error('SiYuan Docker network and knowledge module proxy are required');
 
 const origin = 'https://generativelanguage.googleapis.com';

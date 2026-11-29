@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -179,6 +179,9 @@ if should_run portal; then
     fi
     cd "$ROOT/portal"
     npm ci --omit=dev
+    if id navigation-gemini >/dev/null 2>&1; then
+        bash "$ROOT/siyuan/configure-gemini-gateway-user.sh"
+    fi
     npm run build:views
     if pm2 describe portal >/dev/null 2>&1; then
         NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
@@ -224,11 +227,6 @@ if should_run siyuan; then
     echo "==> siyuan"
     cd "$ROOT/siyuan"
     docker compose up -d
-    if systemctl is-enabled --quiet navigation-siyuan-gemini.service; then
-        install -m 0644 "$ROOT/siyuan/navigation-siyuan-gemini.service" /etc/systemd/system/
-        systemctl daemon-reload
-        systemctl restart navigation-siyuan-gemini.service
-    fi
     if [ -f "$ROOT/scripts/patch-siyuan-share-clipboard.py" ]; then
         python3 "$ROOT/scripts/patch-siyuan-share-clipboard.py" || true
     fi
@@ -236,6 +234,13 @@ if should_run siyuan; then
         python3 "$ROOT/scripts/patch-siyuan-share-sha256.py" || true
     fi
     python3 "$ROOT/scripts/patch-siyuan-share-lifecycle.py"
+fi
+
+if { should_run siyuan || should_run siyuan-gateway; } && systemctl is-enabled --quiet navigation-siyuan-gemini.service; then
+    bash "$ROOT/siyuan/configure-gemini-gateway-user.sh"
+    install -m 0644 "$ROOT/siyuan/navigation-siyuan-gemini.service" /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl restart navigation-siyuan-gemini.service
 fi
 
 if should_run siyuan-share; then

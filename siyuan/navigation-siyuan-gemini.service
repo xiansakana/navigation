@@ -8,6 +8,7 @@ ExecStart=/usr/bin/bash /opt/navigation/siyuan/start-gemini-gateway.sh
 Restart=on-failure
 RestartSec=5s
 NoNewPrivileges=true
+ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target

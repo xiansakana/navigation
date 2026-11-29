@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { knowledgeProviderCredentials } from './knowledge-provider-credentials.js';
 import { ProxyAgent } from 'undici';
 import { uploadGeminiFile } from './knowledge-gemini-upload.js';
@@ -6,7 +5,6 @@ import { clearGeminiCooldown, geminiQuotaHint, initializeSqliteGeminiCooldowns, 
 import fsp from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createKnowledgeStore } from './knowledge-store.js';
 import { createPostgresKnowledgeStore } from './knowledge-postgres-store.js';
@@ -15,6 +13,9 @@ import { hashFile, OpenListStorage, storageConfig } from './knowledge-storage.js
 import { BAZI_VISUAL_POLICY, SOURCE_POLICY, assembleLearningNote, timestamp, runProcess } from './knowledge-model.js';
 import { parseVisualEvidence, visualChartAppendix } from './knowledge-visual-evidence.js';
 import { validateKnowledgeResult } from './knowledge-worker-api.js';
+import { geminiServerConfig } from './knowledge-gemini-config.js';
+
+export { geminiServerConfig } from './knowledge-gemini-config.js';
 
 const origin = 'https://generativelanguage.googleapis.com';
 export const defaultGeminiModel = 'gemini-4-hydrogen';
@@ -114,15 +115,6 @@ function readTranscript(value, start, end) {
   return segments.sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
-export function geminiServerConfig() {
-  const file = process.env.KNOWLEDGE_GEMINI_CONFIG || fileURLToPath(new URL('../data/knowledge-gemini.json', import.meta.url));
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return {};
-    throw new Error('知识库 Gemini 服务端配置无法读取');
-  }
-}
 export function geminiAccounts({ users = {}, proxyUrl = '' } = geminiServerConfig()) {
     const configured = Object.entries(users).filter(([, value]) => typeof value?.apiKey === 'string' && value.apiKey.trim() && !/[\r\n]/.test(value.apiKey));
     return new Map(configured.map(([uid, value]) => [uid, {
