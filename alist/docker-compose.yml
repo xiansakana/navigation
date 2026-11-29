@@ -2,7 +2,9 @@ version: "3.9"
 
 services:
   alist:
-    image: xhofe/alist:v3.66.0@sha256:afa909f81817770520df07515287eb3df3d4e3c6631ca28b02cbae8499149b39
+    image: ${ALIST_IMAGE:-navigation-alist:3.66.0-alpine24}
+    build:
+      context: .
     container_name: alist
     restart: unless-stopped
     ports:

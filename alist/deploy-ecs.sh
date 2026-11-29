@@ -23,7 +23,20 @@ chmod 700 data
 chmod 755 files 2>/dev/null || true
 
 echo "==> 启动 AList（127.0.0.1:${PORT}）..."
-docker compose up -d
+if [ "${ALIST_IMAGE:-navigation-alist:3.66.0-alpine24}" = navigation-alist:3.66.0-alpine24 ]; then
+    docker compose build alist
+fi
+previous_id="$(docker inspect --format '{{.Image}}' alist 2>/dev/null || true)"
+if [ -n "$previous_id" ]; then
+    docker image tag "$previous_id" navigation-alist:rollback
+fi
+if ! docker compose up -d --no-build --wait --wait-timeout 65 alist; then
+    if [ -n "$previous_id" ]; then
+        ALIST_IMAGE=navigation-alist:rollback docker compose up -d --no-build --wait --wait-timeout 65 alist
+    fi
+    echo 'AList 更新未通过容器就绪检查。' >&2
+    exit 1
+fi
 
 echo "==> 等待 AList 生成配置..."
 for i in $(seq 1 30); do
