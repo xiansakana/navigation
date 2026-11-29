@@ -29,6 +29,10 @@ test('real Portal enforces shared read/write scopes, spoofing protection, policy
     assert.ok(scopedPermissions.includes('service:stock-manage:pnl:view'));
     assert.ok(!scopedPermissions.includes('service:stock-manage:edit'));
     assert.equal((await f.request('/stock-manage/api/state', { scope: target, method: 'POST', body: {} })).status, 403);
+    const post = (headers) => f.request('/stock-manage/api/state', { method: 'POST', body: {}, headers });
+    assert.equal((await post({ Origin: f.baseUrl })).status, 200);
+    assert.equal((await post({ Origin: 'https://foreign.example' })).status, 403);
+    assert.equal((await post({ 'Sec-Fetch-Site': 'cross-site' })).status, 403);
     assert.equal((await f.request('/notifications/api/status')).status, 200);
     for (const path of ['api/config', 'api/integrations', 'api/monitors/qq-login', 'health']) {
       assert.equal((await f.request('/notifications/' + path)).status, 403);

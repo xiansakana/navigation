@@ -9,7 +9,8 @@ import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js'
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
 import { requestDataAccess, scopedSession, availableDataAccess, scopeCookie, auditDataAccess, stripPortalIdentity } from './data-access.js';
 import { accessModules, modulePolicy, moduleForPath } from './access-policy.js';
-import { readJson, sameOriginWrite } from '../../shared/http.js';
+import { readJson, sameOriginRequest, sameOriginWrite } from '../../shared/http.js';
+import { portfolioProxyHeader, readPortfolioProxyKey } from '../../shared/portfolio-user.js';
 import { sessionSecret, cookieOptions, createLoginLimiter } from './login-security.js';
 import { internalQqAuthorized } from './bookkeeping-qq.js';
 import { getBookkeepingBackend } from './bookkeeping-runtime.js';
@@ -23,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
 import {
     clearSessionCookie,
+    revokePortalSession,
     createSessionCookie,
     getSession,
     verifyLogin,
@@ -77,6 +79,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
 var config = loadConfig();
 const readIdentity = () => identity.load(config);
+const portfolioProxyKey = readPortfolioProxyKey();
 sessionSecret(config);
 if (config.runtime?.externalWorkers) process.env.NAVIGATION_EXTERNAL_WORKERS = '1';
 const loginLimiter = createLoginLimiter();
@@ -132,7 +135,14 @@ function serveStatic(filePath, res) {
     };
     if (ext === '.html') {
         const html = injectPageScripts(fs.readFileSync(filePath, 'utf8'));
-        res.writeHead(200, { 'Content-Type': types[ext], 'Cache-Control': 'no-store' }); return res.end(html);
+        res.writeHead(200, {
+            'Content-Type': types[ext], 'Cache-Control': 'no-store',
+            'Content-Security-Policy': "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+            'X-Frame-Options': 'SAMEORIGIN',
+            'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'strict-origin-when-cross-origin'
+        });
+        return res.end(html);
     }
     // Static JS/CSS used to ship without validators, so browsers applied
     // heuristic freshness and kept running yesterday's bundle after a deploy.
@@ -316,6 +326,7 @@ async function handleApi(req, res, url, session) {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/logout') {
+        await revokePortalSession(getSession(req, getSessionSecret()), identity, config);
         res.setHeader('Set-Cookie', clearSessionCookie(cookieOptions(config)));
         return json(res, 200, { ok: true });
     }
@@ -472,6 +483,10 @@ async function handleProxyRouteAsync(req, res, presetCtx) {
             if (dataAccess.binding) ctx = { ...ctx, service: { ...dataAccess.binding, id: ctx.service.id, path: ctx.service.path } };
         } catch (error) { sendError(req, res, browserUrl, error.status || 403, error.message); return true; }
     } else {
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !sameOriginRequest(req)) {
+            sendError(req, res, browserUrl, 403, '不允许跨站写入');
+            return true;
+        }
         proxySession = await requireAuth(req, res);
         if (!proxySession) return true;
 
@@ -613,11 +628,15 @@ async function handleProxyRouteAsync(req, res, presetCtx) {
         }
     }
 
-    delete req.headers['x-portal-user-id'];
-    delete req.headers['x-portal-username'];
-    delete req.headers['x-portal-permissions'];
-    delete req.headers['x-navigation-data-scope'];
+    stripPortalIdentity(req);
     if (['stock-manage', 'qqq-dip'].includes(ctx.service.id) && proxySession) {
+        if (portfolioProxyKey) {
+            if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(ctx.service.internalUrl).hostname)) {
+                sendError(req, res, browserUrl, 503, '股票服务代理目标必须绑定本机');
+                return true;
+            }
+            req.headers[portfolioProxyHeader] = portfolioProxyKey;
+        }
         req.headers['x-portal-user-id'] = String(dataAccess?.ownerId || proxySession.userId);
         req.headers['x-portal-username'] = String(proxySession.username || '');
         req.headers['x-portal-permissions'] = Buffer
@@ -851,6 +870,7 @@ async function handleRequest(req, res) {
 
 var server = http.createServer((req, res) => {
     instrumentRequest(req, res, 'portal');
+    if (cookieOptions(config).secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     handleRequest(req, res).catch(error => {
         console.error(JSON.stringify({ service: 'portal', requestId: req.requestId, event: 'request_failed', code: error.code || 'REQUEST_ERROR' }));
         if (!res.headersSent && !res.destroyed) json(res, error.status || 503, { ok: false, error: '请求暂时无法处理，请稍后重试', requestId: req.requestId });
@@ -873,6 +893,10 @@ server.on('upgrade', async function(req, socket, head) {
         stripPortalIdentity(req);
         req.url = proxyCtx.proxyUrl;
         proxyWebSocket(proxyCtx.service, req, socket, head);
+        return;
+    }
+    if (!sameOriginRequest(req)) {
+        socket.destroy();
         return;
     }
     let ctx;

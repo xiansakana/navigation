@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const context = new AsyncLocalStorage();
 export function requirePortfolioUserId(userId) {
@@ -13,14 +15,31 @@ export function portfolioCliUserId(argv = process.argv) {
   return requirePortfolioUserId(argv[index + 1]);
 }
 
-// Portal strips client-supplied identity headers and injects the authenticated ID.
-// Services must remain loopback-only; never accept a body/query userId as identity.
-export function portfolioIdentityMiddleware(req, res, next) {
-  if (!req.path.startsWith('/api/') || req.path === '/api/health') return next();
-  const userId = req.headers['x-portal-user-id'];
-  try { requirePortfolioUserId(userId); } catch {
-    return res.status(401).json({ error: '请通过导航门户登录后访问股票数据' });
+export const portfolioProxyHeader = 'x-navigation-portfolio-key';
+export const portfolioProxyKeyPath = new URL('../data/portal-portfolio.key', import.meta.url);
+
+export function readPortfolioProxyKey() {
+  let key = '';
+  try { key = readFileSync(portfolioProxyKeyPath, 'utf8').trim(); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if ((key || process.env.NAVIGATION_REQUIRE_PORTAL_PROXY === '1') && !/^[a-f0-9]{64}$/.test(key)) {
+    throw new Error('Portal 股票代理凭据未配置或格式无效');
   }
-  res.setHeader('Cache-Control', 'private, no-store');
-  return runWithPortfolioUser(userId, next);
+  return key;
+}
+
+export function createPortfolioIdentityMiddleware(key = readPortfolioProxyKey()) {
+  const expected = Buffer.from(key);
+  return (req, res, next) => {
+    if (!req.path.startsWith('/api/') || req.path === '/api/health') return next();
+    const deny = () => res.status(401).json({ error: '请通过导航门户登录后访问股票数据' });
+    if (expected.length) {
+      const provided = Buffer.from(String(req.headers[portfolioProxyHeader] || ''));
+      if (provided.length !== expected.length || !timingSafeEqual(provided, expected) || !req.headers['x-portal-permissions']) return deny();
+    }
+    const userId = req.headers['x-portal-user-id'];
+    try { requirePortfolioUserId(userId); } catch { return deny(); }
+    res.setHeader('Cache-Control', 'private, no-store');
+    return runWithPortfolioUser(userId, next);
+  };
 }

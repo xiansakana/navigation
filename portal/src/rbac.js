@@ -609,6 +609,7 @@ export function upsertUser(data, payload) {
         if (!user) throw new Error('用户不存在');
         user.username = payload.username;
         user.roleIds = payload.roleIds || [];
+        if (payload.password || payload.enabled === false) user.sessionsRevokedAt = Date.now();
         user.enabled = payload.enabled !== false;
         if (payload.password) {
             var pwd = createPasswordRecord(payload.password);

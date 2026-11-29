@@ -3,6 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { siyuanEntryPath } from './router.js';
+import { portfolioProxyHeader } from '../../shared/portfolio-user.js';
 
 export { siyuanEntryPath } from './router.js';
 
@@ -11,7 +12,7 @@ function pickHeaders(reqHeaders, extra, opts) {
     var keys = [
         'x-request-id', 'content-type', 'authorization', 'x-api-key', 'accept', 'accept-language', 'cache-control',
         'cookie', 'user-agent', 'referer', 'origin',
-        'x-portal-user-id', 'x-portal-username', 'x-portal-permissions',
+        'x-portal-user-id', 'x-portal-username', 'x-portal-permissions', portfolioProxyHeader,
         'range', 'if-range',
         // AList 上传/操作依赖这些自定义头；丢掉 File-Path 会报 storage not found
         'file-path', 'as-task', 'password', 'overwrite',

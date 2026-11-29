@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import express from 'express';
 import { createInternalNotificationSettingsHandler } from './notification-settings.js';
-import { portfolioIdentityMiddleware } from '../../shared/portfolio-user.js';
+import { createPortfolioIdentityMiddleware } from '../../shared/portfolio-user.js';
 
 test('internal notification snapshot requires service auth and leaves portfolio identity checks intact', async t => {
   const handler = createInternalNotificationSettingsHandler({
@@ -13,7 +13,7 @@ test('internal notification snapshot requires service auth and leaves portfolio 
   });
   const app = express();
   app.get('/api/internal/notification-settings', handler);
-  app.use(portfolioIdentityMiddleware);
+  app.use(createPortfolioIdentityMiddleware(''));
   app.get('/api/state', (_req, res) => res.json({ portfolio: true }));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');

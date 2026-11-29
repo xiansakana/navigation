@@ -1,10 +1,13 @@
 import net from 'node:net';
 
-export function sameOriginWrite(req) {
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return true;
+export function sameOriginRequest(req) {
   if (req.headers['sec-fetch-site'] === 'cross-site') return false;
   const origin = req.headers.origin;
   return !origin || ['http://' + req.headers.host, 'https://' + req.headers.host].includes(origin);
+}
+
+export function sameOriginWrite(req) {
+  return !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || sameOriginRequest(req);
 }
 
 export function clientAddress(req, trustedProxies = []) {

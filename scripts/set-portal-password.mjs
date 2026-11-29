@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { loadRbacBlob, saveRbacBlob } from '../shared/db/rbac-store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -36,12 +37,11 @@ function verifyPassword(password, record) {
 }
 
 const db = new Database(DB_PATH);
-const row = db.prepare('SELECT payload FROM rbac_snapshot WHERE id = 1').get();
-if (!row) {
+const rbac = loadRbacBlob(db);
+if (!rbac) {
   console.error('no rbac data in db');
   process.exit(1);
 }
-const rbac = JSON.parse(row.payload);
 const admin = rbac.users.find((u) => u.username === 'admin' || u.id === 'usr_admin');
 if (!admin) {
   console.error('admin user not found');
@@ -51,7 +51,8 @@ if (!admin) {
 const record = createPasswordRecord(NEW_PASSWORD);
 admin.salt = record.salt;
 admin.passwordHash = record.passwordHash;
-db.prepare('UPDATE rbac_snapshot SET payload=? WHERE id=1').run(JSON.stringify(rbac));
+admin.sessionsRevokedAt = Date.now();
+saveRbacBlob(db, rbac);
 
 if (fs.existsSync(CONFIG_PATH)) {
   const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));

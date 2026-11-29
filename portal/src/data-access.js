@@ -4,6 +4,7 @@ import { resolveDataAccess, listDataAccess, dataRequestAction } from './access-p
 import { getDatabase } from '../../shared/db/index.js';
 import { hasPermission } from '../../shared/auth/permissions.js';
 import { portalIdentity } from './postgres-rbac.js';
+import { portfolioProxyHeader } from '../../shared/portfolio-user.js';
 
 const auditReady = new WeakSet();
 export function auditDataAccess(req, res, access) {
@@ -29,7 +30,7 @@ export function auditDataAccess(req, res, access) {
 
 export const scopeCookie = moduleId => 'portal_scope_' + moduleId;
 export function stripPortalIdentity(req) {
-  for (const name of ['x-portal-user-id', 'x-portal-username', 'x-portal-permissions', 'x-navigation-data-scope']) delete req.headers[name];
+  for (const name of ['x-portal-user-id', 'x-portal-username', 'x-portal-permissions', 'x-navigation-data-scope', portfolioProxyHeader]) delete req.headers[name];
 }
 export function requestDataAccess(req, session, moduleId, config, action, rbac) {
   const url = new URL(req.url, 'http://localhost');

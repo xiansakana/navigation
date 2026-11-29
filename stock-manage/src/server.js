@@ -10,7 +10,7 @@ import { estimatedReinvestmentIncome, tradesWithReinvestmentIncome } from '../..
 import { findInternationalStockName, findMainlandInstruments, findReinvestmentNav, getFundNav } from './fund-nav.js';
 import { TRADE_ASSET_TYPES, tradeAssetType } from '../public/js/trade-asset-type.js';
 import { serveUiAsset } from '../../shared/ui-assets.js';
-import { portfolioIdentityMiddleware } from '../../shared/portfolio-user.js';
+import { createPortfolioIdentityMiddleware } from '../../shared/portfolio-user.js';
 import { currentPortfolioUserId } from '../../shared/portfolio-user.js';
 import { getDatabase } from '../../shared/db/index.js';
 import { createPostgresPool } from '../../shared/db/postgres/pool.js';
@@ -97,8 +97,8 @@ app.use((req, res, next) => { if (!serveUiAsset(req, res)) next(); });
 
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 
+app.use(createPortfolioIdentityMiddleware());
 app.use(express.json({ limit: '2mb' }));
-app.use(portfolioIdentityMiddleware);
 
 app.get('/readyz', async (_req, res) => {
   try {

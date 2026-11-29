@@ -1,6 +1,6 @@
 import { registerExecutionRoutes } from './execution-routes.js';
 import { serveUiAsset } from '../../shared/ui-assets.js';
-import { portfolioIdentityMiddleware, currentPortfolioUserId } from '../../shared/portfolio-user.js';
+import { createPortfolioIdentityMiddleware, currentPortfolioUserId } from '../../shared/portfolio-user.js';
 import { getDatabase } from '../../shared/db/index.js';
 import { createPostgresPool } from '../../shared/db/postgres/pool.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
@@ -164,7 +164,6 @@ const monitor = createMonitor({
 const app = express();
 app.use((req, res, next) => { if (!serveUiAsset(req, res)) next(); });
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
-app.use(express.json({ limit: '1mb' }));
 app.get('/readyz', async (_req, res) => {
   try {
     if (checkPostgres) await checkPostgres();
@@ -179,7 +178,8 @@ app.get('/api/internal/notification-settings', createInternalNotificationSetting
   getNotify: () => store.getNotify(),
   getStatus: () => monitor.status()
 }));
-app.use(portfolioIdentityMiddleware);
+app.use(createPortfolioIdentityMiddleware());
+app.use(express.json({ limit: '1mb' }));
 app.use(async (req, res, next) => {
   // The existing monitoring round/lots/notifications are a single-owner service.
   // Until those are multi-user too, never expose them or their cash bridge to others.

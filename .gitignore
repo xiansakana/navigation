@@ -36,6 +36,7 @@ alist/.env
 alist/tokens.env
 
 data/integrations.json
+data/portal-portfolio.key
 data/codex.json
 data/backup115.json
 data/platform-runtime-v1.json

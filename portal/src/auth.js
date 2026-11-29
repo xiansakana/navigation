@@ -29,8 +29,9 @@ function sign(payload, secret) {
 }
 
 export function createSessionCookie(userId, secret, options = {}) {
-    var exp = Date.now() + SESSION_MAX_AGE_MS;
-    var payload = userId + ':' + exp;
+    const issuedAt = Date.now();
+    const exp = issuedAt + SESSION_MAX_AGE_MS;
+    const payload = ['v2', Buffer.from(userId).toString('base64url'), issuedAt, crypto.randomBytes(16).toString('hex'), exp].join(':');
     var token = sign(payload, secret);
     return 'portal_session=' + encodeURIComponent(payload + '.' + token)
         + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + Math.floor(SESSION_MAX_AGE_MS / 1000) + (options.secure ? '; Secure' : '');
@@ -50,10 +51,28 @@ export function getSession(req, secret) {
     if (!secret || !/^[a-f0-9]{64}$/.test(sig) || !crypto.timingSafeEqual(Buffer.from(sign(payload, secret), 'hex'), Buffer.from(sig, 'hex'))) return null;
     var parts = payload.split(':');
     if (parts.length < 2) return null;
-    var exp = Number(parts[parts.length - 1]);
-    if (!exp || Date.now() > exp) return null;
-    var subject = parts.slice(0, -1).join(':');
-    return { userId: subject, exp: exp };
+    const exp = Number(parts.at(-1));
+    if (!Number.isSafeInteger(exp) || Date.now() >= exp) return null;
+    const modern = parts.length === 5 && parts[0] === 'v2' && /^[a-f0-9]{32}$/.test(parts[3]);
+    const issuedAt = modern ? Number(parts[2]) : exp - SESSION_MAX_AGE_MS;
+    if (!Number.isSafeInteger(issuedAt) || issuedAt + SESSION_MAX_AGE_MS !== exp) return null;
+    const userId = modern ? Buffer.from(parts[1], 'base64url').toString('utf8') : parts.slice(0, -1).join(':');
+    return { userId, exp, issuedAt, legacyUsername: !modern, fingerprint: crypto.createHash('sha256').update(raw).digest('hex') };
+}
+
+export async function revokePortalSession(session, repository, config) {
+    if (!session) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const rbac = await repository.load(config);
+        if (rbac.revokedPortalSessions?.[session.fingerprint] >= session.exp) return;
+        const now = Date.now();
+        if (session.exp <= now) return;
+        const revoked = Object.fromEntries(Object.entries(rbac.revokedPortalSessions || {}).filter(([, expires]) => expires > now));
+        revoked[session.fingerprint] = session.exp;
+        rbac.revokedPortalSessions = revoked;
+        try { await repository.save(rbac); return; }
+        catch (error) { if (error.code !== 'RBAC_CONFLICT' || attempt === 2) throw error; }
+    }
 }
 
 export function resolveLoggedInPermissions(rbac, user, config = {}) {
@@ -70,23 +89,12 @@ export function resolveLoggedInPermissions(rbac, user, config = {}) {
 export function resolveSessionUser(session, config, rbac) {
     if (!session?.userId) return null;
     rbac ??= loadRbac(config);
-    var user = findUserById(rbac, session.userId);
-    if (user && user.enabled !== false) {
-        return {
-            user: user,
-            permissions: resolveLoggedInPermissions(rbac, user, config),
-            rbac: rbac
-        };
-    }
-    var legacy = findUserByUsername(rbac, session.userId);
-    if (legacy && legacy.enabled !== false) {
-        return {
-            user: legacy,
-            permissions: resolveLoggedInPermissions(rbac, legacy, config),
-            rbac: rbac
-        };
-    }
-    return null;
+    const legacyUsername = session.legacyUsername ?? !session.fingerprint;
+    const user = findUserById(rbac, session.userId) || (legacyUsername ? findUserByUsername(rbac, session.userId) : null);
+    if (!user || user.enabled === false) return null;
+    if (session.fingerprint && (rbac.revokedPortalSessions?.[session.fingerprint] > Date.now()
+        || session.issuedAt <= (user.sessionsRevokedAt || 0))) return null;
+    return { user, permissions: resolveLoggedInPermissions(rbac, user, config), rbac };
 }
 
 export function isAnonymousGuestEnabled(config) {

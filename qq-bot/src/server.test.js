@@ -8,7 +8,7 @@ async function withServer(run, settings) {
     var server = createNotificationServer(normalizeConfig({
         napcat: { baseUrl: 'http://127.0.0.1:3000', accessToken: 'secret' },
         defaultTarget: { type: 'private', userId: '123' },
-        server: { notifyToken: 'notify-secret' },
+        server: { notifyToken: settings?.notifyToken ?? 'notify-secret' },
         channels: settings?.channels
     }), { saveBusiness: () => {}, ...settings?.adapters });
     server.listen(0, '127.0.0.1');
@@ -82,6 +82,16 @@ test('notify endpoint still requires the configured bearer token', async functio
         });
         assert.equal(response.status, 401);
     });
+});
+
+test('notify endpoint rejects delivery when no bearer token is configured', async () => {
+    await withServer(async base => {
+        const response = await fetch(base + '/notify', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'test' })
+        });
+        assert.equal(response.status, 401);
+        await response.json();
+    }, { notifyToken: '' });
 });
 
 test('business integration API stores rules in the hub without writing the monitor', async function() {

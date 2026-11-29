@@ -68,7 +68,12 @@ if [[ "$SKIP_PULL" != true ]]; then
         echo "错误: ECS 仓库存在未提交或未跟踪文件。请先人工核对并保留这些改动，勿直接覆盖。"
         exit 1
     fi
+    previous_sha="$(git rev-parse HEAD)"
     git_pull_with_retry
+    current_sha="$(git rev-parse HEAD)"
+    if [[ "$current_sha" != "$previous_sha" && "$current_sha" == "$(git rev-parse "$EXPECTED_SHA^{commit}")" ]]; then
+        exec "$ROOT/scripts/ecs-update.sh" --expected-sha "$EXPECTED_SHA" --only "$ONLY"
+    fi
 else
     echo "警告: 已跳过 git pull；此模式仅用于明确授权的紧急维护。"
 fi
@@ -96,6 +101,10 @@ if [[ -n "$ONLY" ]] && should_run codex-update; then
     install -m 0644 "$ROOT/scripts/navigation-codex-update.timer" /etc/systemd/system/
     systemctl daemon-reload
     systemctl enable --now navigation-codex-update.timer
+fi
+
+if should_run portal || should_run stock-manage || should_run qqq-dip; then
+    node "$ROOT/scripts/configure-portfolio-proxy.mjs"
 fi
 
 if should_run qq-bot; then
@@ -172,7 +181,7 @@ if should_run portal; then
     npm install --production
     npm run build:views
     if pm2 describe portal >/dev/null 2>&1; then
-        pm2 restart portal
+        NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
     else
         echo "portal 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
     fi
@@ -180,7 +189,7 @@ fi
 
 if should_run stock-manage; then
     echo "==> stock-manage"
-    bash "$ROOT/stock-manage/deploy-ecs.sh"
+    NAVIGATION_REQUIRE_PORTAL_PROXY=1 bash "$ROOT/stock-manage/deploy-ecs.sh"
 fi
 
 if should_run qqq-dip; then
@@ -189,7 +198,7 @@ if should_run qqq-dip; then
     npm install --production
     npm run build
     if pm2 describe qqq-dip >/dev/null 2>&1; then
-        TRUST_PROXY=1 pm2 restart qqq-dip --update-env
+        NAVIGATION_REQUIRE_PORTAL_PROXY=1 TRUST_PROXY=1 pm2 restart qqq-dip --update-env
         verify_service_ready qqq-dip 5001
     else
         echo "qqq-dip 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"

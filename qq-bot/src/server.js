@@ -11,6 +11,7 @@ import { serveUiAsset } from '../../shared/ui-assets.js';
  */
 
 import http from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,8 +73,10 @@ function serve(file, res) {
 }
 
 function checkNotifyAuth(req, notifyToken) {
-    if (!notifyToken) return true;
-    return (req.headers.authorization || '') === 'Bearer ' + notifyToken;
+    if (!notifyToken) return false;
+    const expected = Buffer.from('Bearer ' + notifyToken);
+    const actual = Buffer.from(req.headers.authorization || '');
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 function qqTarget(config, body) {
