@@ -35,7 +35,7 @@ import { loadServiceConfig } from './torn-toolbox-desktop/src/config.js';
 import { integrationConfig } from './shared/runtime-config.js';
 import { portalIdentity } from './portal/src/postgres-rbac.js';
 import { postgresProductionTarget } from './shared/db/postgres/config.js';
-import './portal/src/module-api.js';
+import './portal/src/torn-module-api.js';
 
 if (!postgresProductionTarget() || !loadConfig().runtime?.tornMonitorWorker) throw new Error('Torn PostgreSQL worker is not configured');
 if (!integrationConfig().notifyToken) throw new Error('Torn notification integration is not configured');

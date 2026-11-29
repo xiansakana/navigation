@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PORTAL_MODULES, moduleInventory } from './modules.js';
 import { PORTAL_API_NAMESPACES, resolveRoute } from './router.js';
 import { moduleApiHandler } from './module-api.js';
+import { tornModuleApiHandler } from './torn-module-api.js';
 import { buildMenusFromServices, SYSTEM_PERMISSIONS } from './rbac.js';
 import { resolveLoggedInPermissions } from './auth.js';
 
@@ -14,6 +15,7 @@ test('every built-in module owns its namespace, dispatch and declared menu', () 
     const api = module.apiPath || module.apiPrefix + (module.id === 'blog' ? 'posts' : 'probe');
     assert.equal(resolveRoute([], api, 'GET', '', { referer: 'https://test/napcat/' }).kind, 'portal-api');
     assert.equal(typeof moduleApiHandler(api), 'function');
+    assert.equal(Boolean(tornModuleApiHandler(module.id)), module.runtime === 'torn-monitor-worker');
     if (module.path) {
       assert.equal(menus.find(menu => menu.serviceId === module.id).path, module.path);
       assert.ok(SYSTEM_PERMISSIONS.some(permission => permission.id === module.permission));

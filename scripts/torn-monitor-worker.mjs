@@ -3,7 +3,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { getDatabase, closeDatabase } from '../shared/db/index.js';
 import { loadConfig } from '../portal/src/config.js';
 import { resolveSessionUser } from '../portal/src/auth.js';
-import { moduleApiHandler } from '../portal/src/module-api.js';
+import { findModuleApi } from '../portal/src/modules.js';
+import { tornModuleApiHandler } from '../portal/src/torn-module-api.js';
 import { verifyWorkerMessage, tornWorkerPort } from '../portal/src/torn-worker-transport.js';
 import { createTornRunStore } from '../portal/src/torn-worker-runs.js';
 import { createTornWorkerRuntime, tickTornWorker } from '../portal/src/torn-worker-runtime.js';
@@ -34,7 +35,7 @@ const runtime = createTornWorkerRuntime({ runs: createTornRunStore(runDb), confi
     const current = resolveSessionUser({ userId: uid }, config, await portalIdentity.load(config));
     return current && { userId: current.user.id, permissions: current.permissions, isGuest: current.user.username === (config.auth?.guestUsername || 'guest') };
   },
-  dispatch: (req, res, url, session, deps) => moduleApiHandler(url.pathname)(req, res, url, session, deps)
+  dispatch: (req, res, url, session, deps) => tornModuleApiHandler(findModuleApi(url.pathname)?.id)(req, res, url, session, deps)
 });
 const json = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
 const server = http.createServer(async (req, res) => {
