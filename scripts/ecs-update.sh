@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,knowledge-storage-worker,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,knowledge-storage-worker,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -106,6 +106,10 @@ fi
 
 if [[ -n "$ONLY" ]] && should_run postgres-app-role; then
     bash "$ROOT/scripts/activate-postgres-app-role.sh"
+fi
+
+if [[ -n "$ONLY" ]] && should_run postgres-admin-rotate; then
+    bash "$ROOT/scripts/rotate-postgres-admin-password.sh"
 fi
 
 if [[ -n "$ONLY" ]] && should_run knowledge-storage-worker; then
