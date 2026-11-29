@@ -49,6 +49,7 @@ import {
     resolveRoute,
     canonicalPortalPagePath,
     resolveProxyContext,
+    isAlistPublicSharePath,
     getServiceEntryHref,
     napcatCanonicalWebuiPath,
     siyuanEntryPath
@@ -423,25 +424,6 @@ function isWriteMethod(method) {
 
 function isPublicProxyService(service) {
     return !!(service && service.publicAccess);
-}
-
-/** AList 短链分享页/下载/公开 API/静态资源，无需 Portal 登录 */
-function isAlistPublicSharePath(pathname, method) {
-    var p = String(pathname || '');
-    var m = String(method || 'GET').toUpperCase();
-    if (p.startsWith('/alist/s/') || p.startsWith('/alist/sd/') || p.startsWith('/alist/sp/')) {
-        return true;
-    }
-    if (p.startsWith('/alist/api/public/share')) return true;
-    if ((m === 'GET' || m === 'HEAD') && (
-        p.startsWith('/alist/assets/')
-        || p.startsWith('/alist/static/')
-        || p === '/alist/favicon.ico'
-        || p === '/alist/manifest.json'
-    )) {
-        return true;
-    }
-    return false;
 }
 
 function proxyRouteOpts(req) {
