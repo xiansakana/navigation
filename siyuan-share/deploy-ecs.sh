@@ -9,28 +9,12 @@ chmod go-rwx .
 PORT="${SIYUAN_SHARE_PORT:-6807}"
 PUBLIC_URL="${SIYUAN_SHARE_PUBLIC_URL:-https://share.saoyu.fun}"
 SHARE_SOURCE_REVISION=263921d55fc096edd3669d22874ee185b96fea58
-SHARE_IMAGE="navigation-siyuan-share:${SHARE_SOURCE_REVISION:0:12}-php84"
+SHARE_IMAGE="navigation-siyuan-share:${SHARE_SOURCE_REVISION:0:12}-php84-libxml2-r5"
 
 if ! command -v docker >/dev/null 2>&1; then
     echo "请先安装 Docker"
     exit 1
 fi
-
-if [ ! -f .env ]; then
-    cp .env.example .env
-fi
-# shellcheck disable=SC1091
-source .env 2>/dev/null || true
-PORT="${SIYUAN_SHARE_PORT:-6807}"
-PUBLIC_URL="${SIYUAN_SHARE_PUBLIC_URL:-https://share.saoyu.fun}"
-
-if [ ! -f config.php ]; then
-    cp config.example.php config.php
-    echo "已创建 config.php（自 config.example.php）"
-fi
-
-mkdir -p data/storage data/uploads
-chmod -R 775 data/storage data/uploads 2>/dev/null || true
 
 build_share_image() {
     local build_root="$ROOT/siyuan-share/.build"
@@ -62,6 +46,7 @@ insert = (
 )
 if "mirrors.aliyun.com" not in text:
     text = text.replace(needle, insert, 1)
+text += "\nRUN apk upgrade --no-cache libxml2\n"
 open(path, "w", encoding="utf-8").write(text)
 PY
     DOCKER_BUILDKIT=1 docker build -t "$SHARE_IMAGE" -f "$dockerfile" "$src_dir"
@@ -73,7 +58,26 @@ fi
 docker run --rm --network none --entrypoint php "$SHARE_IMAGE" -r \
     'if (version_compare(PHP_VERSION,"8.4.27","<") || !extension_loaded("pdo_sqlite") || !extension_loaded("gd") || !extension_loaded("zip")) exit(1);'
 docker run --rm --network none --entrypoint /bin/sh "$SHARE_IMAGE" -ec \
-    'test -s /usr/local/bin/docker-entrypoint.sh; nginx -t'
+    'test "$(apk version -t "$(apk info -v libxml2 | sed s/^libxml2-//)" 2.13.9-r5)" != "<"; test -s /usr/local/bin/docker-entrypoint.sh; nginx -t'
+
+if [[ "${1:-}" == --build-only ]]; then
+    exit 0
+fi
+if [ ! -f .env ]; then
+    install -m 0600 .env.example .env
+fi
+# shellcheck disable=SC1091
+source .env 2>/dev/null || true
+PORT="${SIYUAN_SHARE_PORT:-6807}"
+PUBLIC_URL="${SIYUAN_SHARE_PUBLIC_URL:-https://share.saoyu.fun}"
+
+if [ ! -f config.php ]; then
+    cp config.example.php config.php
+    echo "已创建 config.php（自 config.example.php）"
+fi
+
+mkdir -p data/storage data/uploads
+chmod -R 775 data/storage data/uploads 2>/dev/null || true
 
 wait_for_share() {
     for _ in $(seq 1 15); do

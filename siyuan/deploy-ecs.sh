@@ -22,7 +22,7 @@ mkdir -p data/siyuan
 chown -R 1000:1000 data/siyuan 2>/dev/null || true
 
 echo "==> 启动思源笔记容器..."
-docker compose pull
+docker compose build
 docker compose up -d
 
 echo "==> 停止旧 notes 进程（若存在）..."

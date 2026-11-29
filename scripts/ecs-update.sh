@@ -226,6 +226,7 @@ fi
 if should_run siyuan; then
     echo "==> siyuan"
     cd "$ROOT/siyuan"
+    docker compose build
     docker compose up -d
     if [ -f "$ROOT/scripts/patch-siyuan-share-clipboard.py" ]; then
         python3 "$ROOT/scripts/patch-siyuan-share-clipboard.py" || true
