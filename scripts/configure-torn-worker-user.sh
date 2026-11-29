@@ -34,6 +34,9 @@ if [[ -e "$legacy" || -L "$legacy" ]]; then
 fi
 
 cd "$root"
+bash "$root/scripts/provision-torn-worker-postgres.sh" >&2
+source "$root/scripts/torn-worker-postgres-env.sh"
+load_torn_worker_postgres_env
 config_dir=/etc/navigation/torn-worker
 test ! -L "$config_dir"
 install -d -m 0750 -o root -g "$gid" "$config_dir"
@@ -83,7 +86,8 @@ for (const service of ['undercut', 'company']) {
 await portalIdentity.ready();
 JS
 
-for file in /root/.pm2/rpc.sock /var/run/docker.sock /etc/navigation/postgres.env "$root/qq-bot/config.json" "$root/alist/data/data.db"; do
+for file in /root/.pm2/rpc.sock /var/run/docker.sock /etc/navigation/postgres.env /etc/navigation/torn-worker-postgres-password \
+    "$root/qq-bot/config.json" "$root/alist/data/data.db"; do
     if runuser -u "$account" -- test -r "$file"; then
         echo "Unexpected access for $account to $file" >&2
         exit 1

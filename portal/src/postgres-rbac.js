@@ -1,12 +1,12 @@
 import { copyRbac, revisionKey } from '../../shared/db/rbac-store.js';
 import { createPostgresRbacStore } from '../../shared/db/postgres/rbac-store.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
-import { postgresUrlFor } from '../../shared/db/postgres/config.js';
+import { postgresUrlFor, usesScopedTornPostgres } from '../../shared/db/postgres/config.js';
 import { configServicesKey, loadRbac, saveRbac, syncRbacPermissions } from './rbac.js';
 import { portalPostgresDatabase } from './postgres.js';
 
-export function createPortalPostgresRbac(db) {
-  const rbac = createPostgresRbacStore(db);
+export function createPortalPostgresRbac(db, { tornWorker = false } = {}) {
+  const rbac = createPostgresRbacStore(db, { tornWorker });
   let cache;
 
   async function load(config) {
@@ -20,7 +20,7 @@ export function createPortalPostgresRbac(db) {
       if (!data) throw Object.assign(new Error('权限数据库未初始化'), { status: 503 });
       const before = JSON.stringify(data);
       syncRbacPermissions(data, config, { persist: false });
-      if (before !== JSON.stringify(data)) {
+      if (!tornWorker && before !== JSON.stringify(data)) {
         try { await rbac.save(data); }
         catch (error) {
           if (error.code === 'RBAC_CONFLICT' && attempt < 2) continue;
@@ -43,11 +43,13 @@ export function createPortalPostgresRbac(db) {
 export function createPortalIdentityRepository(connectionString) {
   if (!connectionString) return { load: loadRbac, save: saveRbac, ready: () => undefined };
   const db = portalPostgresDatabase(connectionString);
-  const repository = createPortalPostgresRbac(db);
+  const tornWorker = usesScopedTornPostgres();
+  const repository = createPortalPostgresRbac(db, { tornWorker });
   async function ready() {
     await verifyConfiguredPostgres(db);
     let rows;
-    try { ({ rows } = await db.query('SELECT id FROM navigation.rbac_snapshot WHERE id = 1')); }
+    try { ({ rows } = await db.query(tornWorker ? 'SELECT id FROM navigation.torn_worker_rbac WHERE id = 1'
+      : 'SELECT id FROM navigation.rbac_snapshot WHERE id = 1')); }
     catch { throw Object.assign(new Error('权限数据库暂不可用'), { status: 503, code: 'RBAC_DB_UNAVAILABLE' }); }
     if (!rows.length) throw Object.assign(new Error('权限数据库未初始化'), { status: 503 });
   }

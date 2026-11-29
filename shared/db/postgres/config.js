@@ -37,3 +37,7 @@ export function postgresUrlFor(scope, env = process.env) {
   if (!aliases) throw new Error('Unknown PostgreSQL database scope: ' + scope);
   return postgresProductionTarget(env)?.connectionString || aliases.map(key => env[key]).find(Boolean);
 }
+
+export function usesScopedTornPostgres(env = process.env) {
+  return env.NAVIGATION_TORN_POSTGRES_RESTRICTED === '1';
+}

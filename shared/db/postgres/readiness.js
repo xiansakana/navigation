@@ -1,4 +1,4 @@
-import { postgresProductionTarget } from './config.js';
+import { postgresProductionTarget, usesScopedTornPostgres } from './config.js';
 
 const SCHEMA_VERSIONS = ['001-initial', '002-qqq-dip-state', '003-runtime-state'];
 const APPLICATION_SCHEMA_VERSION = SCHEMA_VERSIONS.at(-1);
@@ -41,7 +41,43 @@ export async function verifyPostgresApplicationTarget(db, database) {
   }
   throw Object.assign(new Error('PostgreSQL 生产数据库权限不足或处于只读状态'), { status: 503, code: 'POSTGRES_NOT_WRITABLE' });
 }
+
+const TORN_WRITES = ['torn_chain_notifications', 'torn_company_alerts', 'torn_company_monitor_state',
+  'torn_destruction_monitors', 'torn_destruction_observations', 'torn_faction_networth', 'torn_faction_rows',
+  'torn_faction_scans', 'torn_monitor_runs', 'torn_shopping', 'torn_undercut_runtime', 'torn_user_monitors'];
+const TORN_READS = ['navigation_schema_migrations', 'torn_worker_rbac', 'torn_chain_monitors', ...TORN_WRITES];
+const TORN_DELETES = ['torn_faction_networth', 'torn_faction_rows'];
+
+async function verifyTornPostgresTarget(db, database) {
+  const version = await verifyPostgresSchema(db, { expectedDatabase: database, expectedVersion: APPLICATION_SCHEMA_VERSION });
+  const { rows: [role] } = await db.query(`SELECT
+    current_setting('transaction_read_only') = 'off' AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_roles WHERE rolname = current_user AND rolname = 'navigation_torn_worker'
+      AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = current_user::regrole)
+    AND has_schema_privilege('navigation', 'USAGE') AND NOT has_schema_privilege('navigation', 'CREATE')
+    AND has_function_privilege('navigation.touch_torn_worker_heartbeat()', 'EXECUTE')
+    AND (
+      SELECT count(*) = cardinality($1::text[]) AND bool_and(has_table_privilege(c.oid, 'SELECT'))
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'navigation' AND c.relname = ANY($1)
+    )
+    AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'navigation' AND c.relkind IN ('r','p','v','m','f')
+      AND (has_any_column_privilege(c.oid, 'SELECT') <> (c.relname = ANY($1))
+        OR has_table_privilege(c.oid, 'INSERT') <> (c.relname = ANY($2))
+        OR has_table_privilege(c.oid, 'UPDATE') <> (c.relname = ANY($2))
+        OR (c.relname <> ALL($2) AND has_any_column_privilege(c.oid, 'INSERT, UPDATE'))
+        OR has_table_privilege(c.oid, 'DELETE') <> (c.relname = ANY($3))
+        OR has_table_privilege(c.oid, 'TRUNCATE, TRIGGER') OR has_any_column_privilege(c.oid, 'REFERENCES'))
+    ) AS allowed`, [TORN_READS, TORN_WRITES, TORN_DELETES]);
+  if (role?.allowed) return version;
+  throw Object.assign(new Error('Torn 工作器数据库权限不匹配'), { status: 503, code: 'POSTGRES_TORN_PERMISSIONS' });
+}
+
 export function verifyConfiguredPostgres(db) {
   const target = postgresProductionTarget();
+  if (target && usesScopedTornPostgres()) return verifyTornPostgresTarget(db, target.database);
   return target ? verifyPostgresApplicationTarget(db, target.database) : verifyPostgresSchema(db);
 }

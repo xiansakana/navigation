@@ -45,7 +45,11 @@ verify_worker() {
             if (expectedGid) {
               const env = (await readFile("/proc/" + pid + "/environ", "utf8")).split("\0");
               if (!env.includes("PORTAL_CONFIG_PATH=/etc/navigation/torn-worker/portal.json") ||
-                  !env.includes("NAVIGATION_INTEGRATIONS_CONFIG=/etc/navigation/torn-worker/integrations.json")) break;
+                  !env.includes("NAVIGATION_INTEGRATIONS_CONFIG=/etc/navigation/torn-worker/integrations.json") ||
+                  !env.includes("NAVIGATION_TORN_POSTGRES_RESTRICTED=1")) break;
+              const databaseUrls = env.filter(value => /^NAVIGATION_(?:.+_)?POSTGRES_URL=/.test(value));
+              if (!databaseUrls.length || databaseUrls.some(value =>
+                new URL(value.slice(value.indexOf("=") + 1)).username !== "navigation_torn_worker")) break;
               const text = JSON.stringify({at: Date.now(), nonce: randomBytes(16).toString("hex"),
                 method: "GET", path: "/api/torn-shopping/state", body: null});
               const checked = await fetch(base + "/dispatch", {method: "POST", body: text,
@@ -77,6 +81,8 @@ if [[ -f /etc/navigation/postgres.env ]]; then
   source "$ROOT/scripts/load-deployed-postgres-env.sh"
   load_deployed_postgres_env
   identities="$(bash "$ROOT/scripts/configure-torn-worker-user.sh")"
+  source "$ROOT/scripts/torn-worker-postgres-env.sh"
+  load_torn_worker_postgres_env
   read -r NAVIGATION_TORN_UID NAVIGATION_TORN_GID <<< "$identities"
   export NAVIGATION_TORN_UID NAVIGATION_TORN_GID
   previous_uid=
@@ -92,6 +98,8 @@ if [[ -f /etc/navigation/postgres.env ]]; then
   if ! pm2 startOrRestart "$ROOT/scripts/torn-monitor-worker.ecosystem.config.cjs" --update-env || ! verify_worker "$NAVIGATION_TORN_UID" "$NAVIGATION_TORN_GID"; then
     if [[ "$previous_uid" == 0 ]]; then
       if pm2 describe torn-monitor-worker >/dev/null 2>&1; then pm2 delete torn-monitor-worker; fi
+      unset NAVIGATION_TORN_POSTGRES_RESTRICTED
+      load_deployed_postgres_env
       start_worker_as_current_user
       verify_worker 0
       pm2 save

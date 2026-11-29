@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import { TORN_WORKER_MODULES } from './torn-worker-transport.js';
+import { usesScopedTornPostgres } from '../../shared/db/postgres/config.js';
 
 export function tickTornWorker(runtime, db, report = console.error) {
   const failure = error => {
@@ -9,7 +10,8 @@ export function tickTornWorker(runtime, db, report = console.error) {
   if (db.query) return (async () => {
     try {
       await runtime.reconcile();
-      await db.query(`INSERT INTO navigation.meta(key,value) VALUES('torn_monitor_worker_heartbeat',$1)
+      if (usesScopedTornPostgres()) await db.query('SELECT navigation.touch_torn_worker_heartbeat()');
+      else await db.query(`INSERT INTO navigation.meta(key,value) VALUES('torn_monitor_worker_heartbeat',$1)
         ON CONFLICT (key) DO UPDATE SET value=excluded.value`, [String(Date.now())]);
       return true;
     } catch (error) { return failure(error); }
