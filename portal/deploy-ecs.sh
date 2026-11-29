@@ -19,6 +19,8 @@ if [ ! -f config.json ]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/scripts/load-deployed-postgres-env.sh"
+load_pm2_postgres_env portal
 if [ -f "$ROOT/scripts/patch-portal-config.py" ]; then
     python3 "$ROOT/scripts/patch-portal-config.py" "$APP_DIR/config.json" || true
 fi
@@ -38,6 +40,7 @@ npm run build:views
 npm install -g pm2 2>/dev/null || true
 pm2 delete portal 2>/dev/null || true
 pm2 start src/server.js --name portal
+verify_pm2_postgres_env portal
 pm2 save
 pm2 startup systemd -u root --hp /root 2>/dev/null || true
 

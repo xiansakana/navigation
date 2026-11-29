@@ -34,7 +34,7 @@ if [[ -e "$legacy" || -L "$legacy" ]]; then
 fi
 
 cd "$root"
-bash "$root/scripts/provision-torn-worker-postgres.sh" >&2
+bash "$root/scripts/provision-postgres-runtime-role.sh" torn >&2
 source "$root/scripts/torn-worker-postgres-env.sh"
 load_torn_worker_postgres_env
 config_dir=/etc/navigation/torn-worker

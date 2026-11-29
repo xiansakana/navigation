@@ -3,11 +3,22 @@ set -euo pipefail
 umask 077
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
+role=navigation_torn_worker
 secret=/etc/navigation/torn-worker-postgres-password
-exec 9>/etc/navigation/.torn-worker-postgres.lock
+grants=torn-worker-permissions.sql
+case "${1:-}" in
+    torn) ;;
+    application)
+        role=navigation_app
+        secret=/etc/navigation/application-postgres-password
+        grants=application-permissions.sql
+        ;;
+    *) exit 2 ;;
+esac
+exec 9>"$secret.lock"
 flock -x 9
 if [[ ! -e "$secret" ]]; then
-    temporary="$(mktemp /etc/navigation/.torn-worker-password.XXXXXX)"
+    temporary="$(mktemp "$secret.XXXXXX")"
     trap 'rm -f -- "$temporary"' EXIT
     openssl rand -hex 32 > "$temporary"
     mv -fT "$temporary" "$secret"
@@ -19,6 +30,6 @@ password="$(cat "$secret")"
 [[ "$password" =~ ^[a-f0-9]{64}$ ]]
 
 psql=(docker exec -i navigation-postgres-postgres-1 psql -X -q -v ON_ERROR_STOP=1 -U navigation_db_admin -d navigation)
-"${psql[@]}" --single-transaction -f - < "$root/shared/db/postgres/torn-worker-permissions.sql"
-printf '%s\n%s\n' "$password" "$password" | "${psql[@]}" -c '\password navigation_torn_worker'
-"${psql[@]}" -c 'ALTER ROLE navigation_torn_worker LOGIN'
+"${psql[@]}" --single-transaction -f - < "$root/shared/db/postgres/$grants"
+printf '%s\n%s\n' "$password" "$password" | "${psql[@]}" -c "\password $role"
+"${psql[@]}" -c "ALTER ROLE $role LOGIN"

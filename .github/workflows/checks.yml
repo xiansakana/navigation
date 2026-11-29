@@ -77,6 +77,7 @@ jobs:
           scripts/test-bookkeeping-postgres.mjs
           scripts/test-codex-postgres.mjs
           scripts/test-torn-worker-postgres.mjs
+          scripts/test-postgres-application-role.mjs
         env:
           NAVIGATION_TEST_POSTGRES_URL: postgresql://rehearsal:rehearsal-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/navigation_rehearsal_ci
       - name: Verify PostgreSQL archive and restore

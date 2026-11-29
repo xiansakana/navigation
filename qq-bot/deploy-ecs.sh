@@ -29,8 +29,11 @@ if [ ! -f config.json ]; then
 fi
 
 echo "==> 启动 qq-bot..."
+source "$APP_DIR/../scripts/load-deployed-postgres-env.sh"
+load_pm2_postgres_env qq-bot
 pm2 delete qq-bot 2>/dev/null || true
 pm2 start src/server.js --name qq-bot
+verify_pm2_postgres_env qq-bot
 pm2 save
 pm2 startup systemd -u root --hp /root 2>/dev/null || true
 

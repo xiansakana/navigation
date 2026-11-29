@@ -9,7 +9,7 @@ postgres_env=/etc/navigation/postgres.env
 if [[ -f "$postgres_env" ]]; then
     # shellcheck disable=SC1090
     source "$APP_DIR/../scripts/load-deployed-postgres-env.sh"
-    load_deployed_postgres_env
+    load_pm2_postgres_env stock-manage
 fi
 
 if [ ! -f config.json ]; then
@@ -58,6 +58,7 @@ test "$pid" -gt 0
 test "$(readlink -f "/proc/$pid/exe")" = "$STOCK_MANAGE_NODE"
 if [[ "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
     tr '\0' '\n' < "/proc/$pid/environ" | grep -x 'NAVIGATION_DATABASE_ENGINE=postgres' >/dev/null
+    if [[ -f "$postgres_env" ]]; then verify_pm2_postgres_env stock-manage; fi
 fi
 if [[ -n "${NAVIGATION_STOCK_UID:-}" ]]; then
     test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_STOCK_UID"

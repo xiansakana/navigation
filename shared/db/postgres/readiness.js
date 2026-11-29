@@ -18,6 +18,7 @@ export async function verifyPostgresSchema(db, { expectedDatabase, expectedVersi
 
 export async function verifyPostgresApplicationTarget(db, database) {
   const schema = await verifyPostgresSchema(db, { expectedDatabase: database, expectedVersion: APPLICATION_SCHEMA_VERSION });
+  const expectedRole = process.env.NAVIGATION_POSTGRES_APP_ROLE || null;
   try {
     const { rows: [role] } = await db.query(`SELECT current_setting('transaction_read_only') = 'off'
       AND NOT pg_is_in_recovery()
@@ -25,6 +26,12 @@ export async function verifyPostgresApplicationTarget(db, database) {
       AND to_regclass('navigation.torn_company_monitor_state') IS NOT NULL
       AND to_regclass('navigation.qq_bot_state') IS NOT NULL
       AND has_schema_privilege('navigation', 'USAGE')
+      AND ($1::text IS NULL OR (
+        current_user = $1 AND NOT has_schema_privilege('navigation', 'CREATE')
+        AND EXISTS (SELECT FROM pg_roles WHERE rolname = current_user
+          AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+        AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = current_user::regrole)
+      ))
       AND NOT EXISTS (
         SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname='navigation' AND (
@@ -34,7 +41,7 @@ export async function verifyPostgresApplicationTarget(db, database) {
                 OR NOT has_table_privilege(c.oid,'DELETE')))))
           OR (c.relkind='S' AND NOT has_sequence_privilege(c.oid,'USAGE'))
         )
-      ) AS writable`);
+      ) AS writable`, [expectedRole]);
     if (role?.writable) return schema;
   } catch {
     // Keep services out of readiness when the target cannot accept business writes.

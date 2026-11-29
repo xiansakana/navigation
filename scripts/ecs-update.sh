@@ -1,10 +1,11 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,knowledge-storage-worker,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/load-deployed-postgres-env.sh"
 
 SKIP_PULL=false
 ONLY=""
@@ -103,6 +104,20 @@ if [[ -n "$ONLY" ]] && should_run codex-update; then
     systemctl enable --now navigation-codex-update.timer
 fi
 
+if [[ -n "$ONLY" ]] && should_run postgres-app-role; then
+    bash "$ROOT/scripts/activate-postgres-app-role.sh"
+fi
+
+if [[ -n "$ONLY" ]] && should_run knowledge-storage-worker; then
+    (
+        load_deployed_postgres_env
+        systemctl restart knowledge-storage-worker.service
+        systemctl is-active knowledge-storage-worker.service
+        pid="$(systemctl show -p MainPID --value knowledge-storage-worker.service)"
+        verify_application_postgres_process "$pid" knowledge-storage-worker
+    )
+fi
+
 if should_run portal || should_run stock-manage || should_run qqq-dip; then
     node "$ROOT/scripts/configure-portfolio-proxy.mjs"
 fi
@@ -113,8 +128,12 @@ if should_run qq-bot; then
     npm ci --omit=dev
     npm run build
     if pm2 describe qq-bot >/dev/null 2>&1; then
-        pm2 restart qq-bot
-        verify_service_ready qq-bot 8787
+        (
+            load_pm2_postgres_env qq-bot
+            pm2 restart qq-bot --update-env
+            verify_service_ready qq-bot 8787
+            verify_pm2_postgres_env qq-bot
+        )
     else
         echo "qq-bot 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
     fi
@@ -184,12 +203,16 @@ if should_run portal; then
     fi
     npm run build:views
     if pm2 describe portal >/dev/null 2>&1; then
-        if [[ "$ROOT" = /opt/navigation ]]; then
-            bash "$ROOT/scripts/install-resource-collector.sh"
-            NAVIGATION_RESOURCE_SOCKET=/run/navigation-resource-collector.sock NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
-        else
+        (
+            load_pm2_postgres_env portal
+            if [[ "$ROOT" = /opt/navigation ]]; then
+                bash "$ROOT/scripts/install-resource-collector.sh"
+                export NAVIGATION_RESOURCE_SOCKET=/run/navigation-resource-collector.sock
+            fi
             NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
-        fi
+            verify_service_ready portal 8080
+            verify_pm2_postgres_env portal
+        )
     else
         echo "portal 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
     fi
@@ -208,13 +231,13 @@ if should_run qqq-dip; then
     if pm2 describe qqq-dip >/dev/null 2>&1; then
         if [[ -f /etc/navigation/postgres.env ]]; then
             (
-                source "$ROOT/scripts/load-deployed-postgres-env.sh"
-                load_deployed_postgres_env
+                load_pm2_postgres_env qqq-dip
                 identities="$(bash "$ROOT/scripts/configure-market-service-user.sh" qqq-dip)"
                 read -r NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID <<< "$identities"
                 export NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID
                 pm2 startOrRestart ecosystem.config.cjs --update-env
                 verify_service_ready qqq-dip 5001
+                verify_pm2_postgres_env qqq-dip
                 pid="$(pm2 pid qqq-dip | tail -n 1)"
                 test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_QQQ_UID"
                 tr '\0' '\n' < "/proc/$pid/environ" | grep -x 'NAVIGATION_DATABASE_ENGINE=postgres' >/dev/null
@@ -304,7 +327,10 @@ fi
 
 if should_run portal || should_run qq-bot; then
     bash "$ROOT/scripts/start-platform-workers.sh"
-    node "$ROOT/scripts/verify-platform.mjs"
+    (
+        if [[ -f /etc/navigation/postgres.env ]]; then load_deployed_postgres_env; fi
+        node "$ROOT/scripts/verify-platform.mjs"
+    )
 fi
 pm2 save 2>/dev/null || true
 echo "==> 更新完成"
