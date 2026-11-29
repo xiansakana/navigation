@@ -57,7 +57,12 @@ cat > "$dropin" <<EOF
 [Service]
 EnvironmentFile=
 EnvironmentFile=$config
-InaccessiblePaths=-/etc/navigation/postgres.env -/etc/navigation/application-postgres-password -/opt/navigation-postgres -/run/docker.sock
+ReadWritePaths=
+ReadWritePaths=$root/portal/data/knowledge
+CapabilityBoundingSet=
+InaccessiblePaths=-/etc/navigation -/opt/navigation-postgres -/run/docker.sock -/var/lib/docker
+InaccessiblePaths=-$root/portal/config.json -$root/portal/data/knowledge-provider.key -$root/portal/data/knowledge-bilibili.key
+InaccessiblePaths=-$root/qq-bot/config.json -$root/data/codex.json -$root/data/integrations.json -$root/alist/data
 EOF
 chmod 0644 "$dropin"
 systemctl daemon-reload
@@ -73,11 +78,13 @@ verify_worker() {
     /usr/bin/node --input-type=module - "$pid" <<'JS'
 import { readFileSync } from 'node:fs';
 const env = readFileSync('/proc/' + process.argv[2] + '/environ', 'utf8').split('\0');
+const status = readFileSync('/proc/' + process.argv[2] + '/status', 'utf8');
 const urls = env.filter(value => /^NAVIGATION_(?:.+_)?POSTGRES_URL=/.test(value));
 if (!env.includes('NAVIGATION_KNOWLEDGE_STORAGE_POSTGRES_ROLE=1') ||
     urls.length !== 1 || new URL(urls[0].slice(urls[0].indexOf('=') + 1)).username !== 'navigation_knowledge_storage') {
   throw new Error('Knowledge storage worker is missing its scoped database connection');
 }
+if (!/^CapEff:[ \t]+0+$/m.test(status)) throw new Error('Knowledge storage worker retained Linux capabilities');
 console.log('Knowledge storage worker database role verified');
 JS
 }
