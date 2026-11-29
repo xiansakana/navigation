@@ -8,6 +8,8 @@ PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/d
 
 AList 用固定的 Alpine 3.24 镜像运行上游发布的二进制和入口脚本。部署通过容器健康检查验收，并保留可回滚的前一个镜像。`alist/data` 仅服务所属的本机账号可读写。重新运行配置脚本时，同一个 B2 存储桶和端点会沿用现有 AList 凭据。新建或轮换独立密钥时，通过受保护的环境同时提供 `ALIST_B2_ACCESS_KEY_ID` 和 `ALIST_B2_SECRET_ACCESS_KEY`。
 
+在独立构建环境先执行 `docker compose -f alist/docker-compose.yml build alist` 构建运行层，再用 `docker build -f alist/Dockerfile.security -t <候选镜像> alist` 编译指定上游提交与固定 Go 依赖。复扫并验证候选后，可用 `alist/.env` 的 `ALIST_IMAGE` 指定已导入的候选镜像，再通过 `--only alist` 部署。
+
 PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。
 
 NapCat 使用 `qq-bot/napcat/Dockerfile` 在固定的 QQ 镜像上安装 Ubuntu 安全更新。现有实例升级时保留 `/opt/napcat/config` 和 `/opt/napcat/ntqq`，并复查 QQ 在线状态和记账连接。管理界面可通过 SSH 隧道访问。

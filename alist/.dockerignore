@@ -1,2 +1,6 @@
 *
 !Dockerfile
+!Dockerfile.security
+!security/
+!security/go.mod
+!security/go.sum
