@@ -87,6 +87,10 @@ $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom
 if ($previous -and $previous.python -and $previous.ffmpeg -and (Test-Path -LiteralPath $previous.python) -and (Test-Path -LiteralPath $previous.ffmpeg)) {
   $python = $previous.python; $ffmpeg = $previous.ffmpeg
   $config.asr = $previous.asr
+  $pillowPin = Get-Content -LiteralPath (Join-Path $releaseRoot 'portal/workers/requirements.txt') | Where-Object { $_ -match '^Pillow==\d+(\.\d+)+$' }
+  if (-not $pillowPin) { throw 'Pillow dependency version missing.' }
+  & $python -m pip install --disable-pip-version-check $pillowPin
+  Assert-NativeExit 'Image processing dependency'
 } else {
   $pythonBase = Join-Path $runtime 'python311/python.exe'
   if (-not (Test-Path -LiteralPath $pythonBase)) {

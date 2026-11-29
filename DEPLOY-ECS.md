@@ -55,6 +55,8 @@ cd navigation
 
 按顺序配置并 `./deploy-ecs.sh`：`qq-bot` → `torn-toolbox-desktop` → `stock-manage` → `qqq-dip` → `portal`。
 
+股票服务的 PDF 解析需要 Node.js 22.13 或更高版本。现有 ECS 可并行安装 Node 22，将其可执行文件置于 `/opt/navigation-runtime/node22/bin/node`，或通过 `STOCK_MANAGE_NODE` 指定绝对路径。股票部署脚本会校验版本，并用这个运行时安装、构建和启动股票服务。其他服务的 Node 运行时由各自的部署配置决定。
+
 详见各目录内 `config.ecs.example.json`。
 
 ### 从旧仓库 xiansakana-torn-scripts 迁移

@@ -38,7 +38,7 @@ export function getDatabase(options = {}) {
     return dbInstance;
   }
 
-  const Database = loadBetterSqlite3();
+  const Database = options.Database ?? loadBetterSqlite3();
   if (!Database) {
     throw new Error('better-sqlite3 未安装，请在 portal 与 stock-manage 目录执行 npm install');
   }

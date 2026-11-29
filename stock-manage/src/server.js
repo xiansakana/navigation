@@ -20,6 +20,7 @@ import { createPortfolioBackend } from '../../shared/db/portfolio-runtime.js';
 import { getBookkeepingBackend } from '../../portal/src/bookkeeping-runtime.js';
 import { configureQuoteNetwork } from '../../shared/quote-network.js';
 import express from 'express';
+import Database from 'better-sqlite3';
 import pg from 'pg';
 import path from 'node:path';
 import XLSX from 'xlsx';
@@ -63,7 +64,7 @@ try {
 const portfolioUrl = postgresUrlFor('portfolio');
 const portfolioDatabase = portfolioUrl && createPostgresPool(pg.Pool, portfolioUrl, 'navigation-stock-manage');
 if (portfolioDatabase) await verifyConfiguredPostgres(portfolioDatabase);
-const portfolioDb = portfolioDatabase ? null : getDatabase({ dbPath: config.dbPath });
+const portfolioDb = portfolioDatabase ? null : getDatabase({ dbPath: config.dbPath, Database });
 if (portfolioDb) {
   ensureUserPortfolioSchema(portfolioDb);
   ensureFundHoldings(portfolioDb);
