@@ -4,9 +4,9 @@
 
 思源笔记和思源分享从固定上游版本构建镜像。使用 `--only siyuan,siyuan-share` 部署时会先构建或校验 Alpine 安全修补，再更新容器。
 
-PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/deploy-ecs.sh --build-only` 构建候选镜像，再按正常流程部署 `--only piclist`。
+PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/deploy-ecs.sh --build-only` 构建候选镜像，再按正常流程部署 `--only piclist`。容器根文件系统为只读，上传暂存使用已有的数据卷及受限的 `/tmp`。
 
-AList 部署将 `alist/data` 限制为服务所属的本机账号可读写。恢复或重新运行 AList 配置脚本时，同一个 B2 存储桶和端点会沿用现有 AList 存储凭据。
+AList 部署将 `alist/data` 限制为服务所属的本机账号可读写。恢复或重新运行 AList 配置脚本时，同一个 B2 存储桶和端点会沿用现有 AList 存储凭据。新建或轮换 AList 的独立 B2 密钥时，通过受保护的环境同时提供 `ALIST_B2_ACCESS_KEY_ID` 和 `ALIST_B2_SECRET_ACCESS_KEY`。
 
 PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。
 

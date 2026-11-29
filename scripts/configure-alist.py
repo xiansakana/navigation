@@ -213,6 +213,11 @@ def resolve_admin_password():
 
 
 def main():
+    alist_key_id = os.environ.get("ALIST_B2_ACCESS_KEY_ID", "").strip()
+    alist_secret_key = os.environ.get("ALIST_B2_SECRET_ACCESS_KEY", "").strip()
+    if bool(alist_key_id) != bool(alist_secret_key):
+        raise SystemExit("ALIST_B2_ACCESS_KEY_ID 与 ALIST_B2_SECRET_ACCESS_KEY 必须配对提供")
+
     password = resolve_admin_password()
     token = login(password)
     apply_settings(token)
@@ -254,8 +259,8 @@ def main():
             "bucket": b2["bucketName"],
             "endpoint": b2.get("endpoint") or "https://s3.us-east-005.backblazeb2.com",
             "region": b2.get("region") or "us-east-005",
-            "access_key_id": b2["accessKeyID"],
-            "secret_access_key": b2["secretAccessKey"],
+            "access_key_id": alist_key_id or b2["accessKeyID"],
+            "secret_access_key": alist_secret_key or b2["secretAccessKey"],
             "session_token": "",
             "custom_host": custom_host,
             "enable_custom_host_presign": False,
@@ -284,7 +289,7 @@ def main():
                 "order_direction": "asc",
                 "addition": json.dumps(addition, ensure_ascii=False),
             },
-            preserve_s3_credentials=True,
+            preserve_s3_credentials=not alist_key_id,
         )
     else:
         print("skip B2: piclist B2 credentials not found in", PICLIST_CFG)
