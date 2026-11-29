@@ -184,7 +184,12 @@ if should_run portal; then
     fi
     npm run build:views
     if pm2 describe portal >/dev/null 2>&1; then
-        NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
+        if [[ "$ROOT" = /opt/navigation ]]; then
+            bash "$ROOT/scripts/install-resource-collector.sh"
+            NAVIGATION_RESOURCE_SOCKET=/run/navigation-resource-collector.sock NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
+        else
+            NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
+        fi
     else
         echo "portal 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
     fi

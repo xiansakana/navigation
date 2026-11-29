@@ -1,0 +1,20 @@
+[Unit]
+Description=Navigation service resources collection
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/navigation
+ExecStart=/usr/bin/node /opt/navigation/scripts/collect-service-resources.mjs
+Environment=HOME=/root PM2_HOME=/root/.pm2
+TimeoutStartSec=12s
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX

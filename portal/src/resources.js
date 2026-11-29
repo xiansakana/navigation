@@ -2,6 +2,7 @@ import os from 'node:os';
 import { readFile, readdir, statfs, access } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { createConnection } from 'node:net';
 import { promisify } from 'node:util';
 import { hasPermission } from './rbac.js';
 
@@ -131,7 +132,7 @@ async function readHost() {
     uptimeSeconds: os.uptime(), load: os.loadavg(), host: os.hostname(), collectedAt: Date.now() };
 }
 
-async function readServices() {
+export async function collectServiceResources() {
   const providers = await Promise.allSettled([
     access(path.join(process.env.PM2_HOME || path.join(os.homedir(), '.pm2'), 'rpc.sock'))
       .then(() => command('pm2', ['jlist'])).then(parsePm2Output),
@@ -149,7 +150,34 @@ async function readServices() {
     ? [['PM2 服务信息暂不可用', 'Docker 容器信息暂不可用', 'Docker 资源统计暂不可用'][i]] : []) };
 }
 
-export function createResourceMonitor({ hostReader = readHost, serviceReader = readServices, moduleReader = async () => [], clock = Date.now, cacheMs = 10000 } = {}) {
+export async function readServiceResources(socketPath) {
+  const unavailable = { processes: [], containers: [], sources: { pm2: false, docker: false, dockerStats: false },
+    warnings: ['服务与容器监控暂不可用'] };
+  try {
+    const payload = await new Promise((resolve, reject) => {
+      const socket = createConnection(socketPath);
+      const chunks = [];
+      let size = 0;
+      socket.setTimeout(10000, () => socket.destroy(new Error('Resource collector timed out')));
+      socket.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > 512 * 1024) return socket.destroy(new Error('Resource collector response is too large'));
+        chunks.push(chunk);
+      });
+      socket.once('error', reject);
+      socket.once('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    });
+    const data = JSON.parse(payload);
+    if (Array.isArray(data?.processes) && Array.isArray(data.containers) && Array.isArray(data.warnings) && data.sources) return data;
+  } catch { /* Keep host and module statistics available if the collector is unavailable. */ }
+  return unavailable;
+}
+
+const serviceResourceReader = () => process.env.NAVIGATION_RESOURCE_SOCKET
+  ? readServiceResources(process.env.NAVIGATION_RESOURCE_SOCKET)
+  : collectServiceResources();
+
+export function createResourceMonitor({ hostReader = readHost, serviceReader = serviceResourceReader, moduleReader = async () => [], clock = Date.now, cacheMs = 10000 } = {}) {
   let previous = null, cached = null, pending = null, updatedAt = 0;
   const history = [];
   return {

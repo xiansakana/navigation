@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canViewResources, parseMemory, parseNetwork, parseDiskIo, parsePm2Output, publicPm2, publicContainers, counterRate, createResourceMonitor, handleResourceApi } from './resources.js';
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import { canViewResources, parseMemory, parseNetwork, parseDiskIo, parsePm2Output, publicPm2, publicContainers, counterRate, createResourceMonitor, handleResourceApi, readServiceResources } from './resources.js';
 import { resolveRoute } from './router.js';
 import { buildMenusFromServices, ensureGuestAccess, getVisibleMenus } from './rbac.js';
 
@@ -69,6 +71,27 @@ test('PM2 and Docker projection never exposes environment, commands, paths or la
   const containers = publicContainers([{ ID: 'abc', Names: 'alist', State: 'exited', Labels: 'SECRET', Command: 'SECRET' }], []);
   assert.equal(containers[0].cpuPercent, null);
   assert.doesNotMatch(JSON.stringify(containers), /SECRET/);
+});
+
+test('collector socket accepts metrics and fails closed on malformed or oversized responses', async (t) => {
+  const name = 'navigation-resource-test-' + randomUUID();
+  const endpoint = process.platform === 'win32' ? '\\\\.\\pipe\\' + name : '\0' + name;
+  const snapshot = { processes: [{ name: 'portal' }], containers: [{ name: 'alist' }],
+    sources: { pm2: true, docker: true, dockerStats: true }, warnings: [] };
+  let payload = JSON.stringify(snapshot);
+  const server = createServer((socket) => {
+    socket.on('error', () => {});
+    socket.end(payload);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await new Promise((resolve, reject) => server.once('error', reject).listen(endpoint, resolve));
+  assert.deepEqual(await readServiceResources(endpoint), snapshot);
+  for (payload of ['{invalid', '{}', 'x'.repeat(512 * 1024 + 1)]) {
+    const unavailable = await readServiceResources(endpoint);
+    assert.deepEqual(unavailable.sources, { pm2: false, docker: false, dockerStats: false });
+    assert.deepEqual(unavailable.processes, []);
+    assert.equal(unavailable.warnings.length, 1);
+  }
 });
 
 test('snapshots coalesce concurrent readers, cache expensive collection and calculate real deltas', async () => {

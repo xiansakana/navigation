@@ -95,6 +95,8 @@ cd /opt/navigation
 
 将 `portal` 换成实际受影响服务列表；共享代码变更应包含所有受影响服务。脚本会核对部署提交与传入的 SHA 一致。只有已提交的代码可以声明与生产一致。
 
+标准路径 `/opt/navigation` 的定向 Portal 更新会启用 `navigation-resource-collector.socket`，并在重启 Portal 前验证 PM2 和 Docker 指标。资源管理走本机 Unix 套接字，采集进程仅返回既有监控数据。若采集暂时不可用，页面仍显示主机和模块数据，可用 `journalctl -u 'navigation-resource-collector@*'` 查询采集实例日志。
+
 如需在 ECS 交互式执行：
 
 ```bash
