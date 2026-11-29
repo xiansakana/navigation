@@ -17,13 +17,18 @@ test('Torn PostgreSQL role permits worker state and keeps other business and log
     const previous = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
     try {
       await client.query(sql('003-runtime-state.sql'));
+      const database = new URL(url).pathname.slice(1);
+      assert.match(database, /^navigation_test_[a-z0-9]+$/);
+      await client.query(`REVOKE CONNECT ON DATABASE "${database}" FROM PUBLIC`);
       await client.query(sql('torn-worker-permissions.sql'));
+      const grant = await client.query("SELECT has_database_privilege('navigation_torn_worker', current_database(), 'CONNECT') AS allowed");
+      assert.equal(grant.rows[0].allowed, true);
       const payload = { users: [{ id: 'worker-fixture', username: 'fixture', roleIds: ['monitor'], passwordHash: 'private-hash', salt: 'private-salt' }],
         roles: [{ id: 'monitor', permissions: ['torn-users:view'] }], revokedPortalSessions: { private: 123 } };
       await client.query('INSERT INTO navigation.rbac_snapshot(id,payload) VALUES(1,$1)', [JSON.stringify(payload)]);
       await client.query('SET ROLE navigation_torn_worker');
       Object.assign(process.env, { NAVIGATION_DATABASE_ENGINE: 'postgres', NAVIGATION_POSTGRES_URL: url,
-        NAVIGATION_POSTGRES_DATABASE: new URL(url).pathname.slice(1), NAVIGATION_TORN_POSTGRES_RESTRICTED: '1' });
+        NAVIGATION_POSTGRES_DATABASE: database, NAVIGATION_TORN_POSTGRES_RESTRICTED: '1' });
       assert.equal((await verifyConfiguredPostgres(client)).version, '003-runtime-state');
       for (const query of [
         'SELECT * FROM navigation.rbac_snapshot',

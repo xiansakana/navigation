@@ -3,6 +3,7 @@ BEGIN
   IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'navigation_torn_worker') THEN
     CREATE ROLE navigation_torn_worker NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
   END IF;
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO navigation_torn_worker', current_database());
 END
 $role$;
 
