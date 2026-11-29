@@ -13,6 +13,7 @@ test "$uid" -ne 0
 test "$gid" -ne 0
 test "$(id -G "$account")" = "$gid"
 test -x /usr/bin/setpriv
+test -x /usr/bin/unshare
 getent passwd "$account" | grep -q '/nologin$'
 
 media_root="$root/portal/data/blog-media"
@@ -55,6 +56,8 @@ try {
   assert.match(status, new RegExp('^Uid:\\s+' + uid + '\\s+' + uid + '\\s+' + uid + '\\s+' + uid + '$', 'm'));
   assert.match(status, /^NoNewPrivs:\s+1$/m);
   assert.match(status, /^CapEff:\s+0+$/m);
+  const childNetwork = await runMediaCommand('readlink', ['/proc/self/ns/net']);
+  assert.notEqual(childNetwork.trim(), await fs.readlink('/proc/self/ns/net'));
 } finally {
   await removeUploadFiles(id);
 }

@@ -14,8 +14,8 @@ test('production media subprocesses drop privilege and receive no application se
   assert.throws(() => blogMediaInvocation('ffmpeg', args, { NAVIGATION_BLOG_MEDIA_UID: '0', NAVIGATION_BLOG_MEDIA_GID: '991' }));
   assert.throws(() => blogMediaInvocation('ffprobe', args, { NAVIGATION_BLOG_MEDIA_UID: '991' }));
   const launch = blogMediaInvocation('ffmpeg', args, { NAVIGATION_BLOG_MEDIA_UID: '991', NAVIGATION_BLOG_MEDIA_GID: '992', SECRET: 'private' });
-  assert.deepEqual(launch, { binary: '/usr/bin/setpriv',
-    args: ['--reuid', '991', '--regid', '992', '--clear-groups', '--no-new-privs',
+  assert.deepEqual(launch, { binary: '/usr/bin/unshare',
+    args: ['--net', '--', '/usr/bin/setpriv', '--reuid', '991', '--regid', '992', '--clear-groups', '--no-new-privs',
       '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--', 'ffmpeg', ...args],
     env: { PATH: '/usr/local/bin:/usr/bin:/bin' } });
 });

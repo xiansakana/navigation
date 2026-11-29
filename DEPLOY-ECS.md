@@ -97,7 +97,7 @@ cd /opt/navigation
 
 标准路径 `/opt/navigation` 的定向 Portal 更新会启用 `navigation-resource-collector.socket`，并在重启 Portal 前验证 PM2 和 Docker 指标。资源管理走本机 Unix 套接字，采集进程仅返回既有监控数据。若采集暂时不可用，页面仍显示主机和模块数据，可用 `journalctl -u 'navigation-resource-collector@*'` 查询采集实例日志。
 
-标准路径的 Portal 部署同时为博客的 FFmpeg 和 FFprobe 配置 `navigation-media` 系统账户。部署先用临时本地样例验证读文件、缩略图和转码，再重载 Portal 与后台进程。媒体子进程只收到二进制查找路径，不继承业务环境变量、Linux capabilities 或附加组。博客媒体原工作目录保持不变。
+标准路径的 Portal 部署同时为博客的 FFmpeg 和 FFprobe 配置 `navigation-media` 系统账户。部署先用临时本地样例验证读文件、缩略图和转码，再重载 Portal 与后台进程。媒体子进程进入独立的网络命名空间，只收到二进制查找路径，不继承业务环境变量、Linux capabilities 或附加组。博客媒体原工作目录保持不变。
 
 如需在 ECS 交互式执行：
 

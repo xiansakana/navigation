@@ -29,8 +29,8 @@ export function blogMediaInvocation(binary, args, env = process.env) {
     throw new Error('媒体处理账户配置无效');
   }
   return {
-    binary: '/usr/bin/setpriv',
-    args: ['--reuid', uid, '--regid', gid, '--clear-groups', '--no-new-privs',
+    binary: '/usr/bin/unshare',
+    args: ['--net', '--', '/usr/bin/setpriv', '--reuid', uid, '--regid', gid, '--clear-groups', '--no-new-privs',
       '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--', binary, ...args],
     env: { PATH: '/usr/local/bin:/usr/bin:/bin' }
   };
