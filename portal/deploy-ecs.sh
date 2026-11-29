@@ -38,9 +38,12 @@ echo "==> 启动 portal..."
 npm install --production
 npm run build:views
 npm install -g pm2 2>/dev/null || true
+source "$ROOT/scripts/blog-media-service-env.sh"
+load_blog_media_user
 pm2 delete portal 2>/dev/null || true
 pm2 start src/server.js --name portal
 verify_pm2_postgres_env portal
+verify_blog_media_user portal
 pm2 save
 pm2 startup systemd -u root --hp /root 2>/dev/null || true
 

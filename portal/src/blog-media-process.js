@@ -22,9 +22,24 @@ export function withMediaProcessor(operation) {
   return result;
 }
 
+export function blogMediaInvocation(binary, args, env = process.env) {
+  const { NAVIGATION_BLOG_MEDIA_UID: uid, NAVIGATION_BLOG_MEDIA_GID: gid } = env;
+  if (uid === undefined && gid === undefined) return { binary, args };
+  if (!/^[1-9]\d*$/.test(uid) || !/^[1-9]\d*$/.test(gid)) {
+    throw new Error('媒体处理账户配置无效');
+  }
+  return {
+    binary: '/usr/bin/setpriv',
+    args: ['--reuid', uid, '--regid', gid, '--clear-groups', '--no-new-privs',
+      '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--', binary, ...args],
+    env: { PATH: '/usr/local/bin:/usr/bin:/bin' }
+  };
+}
+
 export function runMediaCommand(binary, args, onOutput = () => {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const launch = blogMediaInvocation(binary, args);
+    const child = spawn(launch.binary, launch.args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: launch.env });
     let output = '', diagnostic = '';
     const timeout = setTimeout(() => child.kill('SIGKILL'), 6 * 3600000);
     child.stdout.on('data', chunk => { output = (output + chunk).slice(-20000); onOutput(String(chunk)); });

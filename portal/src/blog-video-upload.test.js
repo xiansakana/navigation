@@ -5,8 +5,20 @@ import { initSchema } from '../../shared/db/schema.js';
 import { VIDEO_CHUNK_BYTES, validateVideoUpload, validateVideoPart, findVideoUpload, completedVideoParts, forgetVideoUpload, startVideoUpload, writeVideoPart, abortVideoUpload } from './blog-video-upload.js';
 import { Readable } from 'node:stream';
 import fsp from 'node:fs/promises';
-import { joinVideoParts, uploadDirectory } from './blog-media-process.js';
+import { blogMediaInvocation, joinVideoParts, uploadDirectory } from './blog-media-process.js';
 import { isPortalApi } from './router.js';
+
+test('production media subprocesses drop privilege and receive no application secrets', () => {
+  const args = ['-i', '/media/input', '/media/output.mp4'];
+  assert.deepEqual(blogMediaInvocation('ffmpeg', args, {}), { binary: 'ffmpeg', args });
+  assert.throws(() => blogMediaInvocation('ffmpeg', args, { NAVIGATION_BLOG_MEDIA_UID: '0', NAVIGATION_BLOG_MEDIA_GID: '991' }));
+  assert.throws(() => blogMediaInvocation('ffprobe', args, { NAVIGATION_BLOG_MEDIA_UID: '991' }));
+  const launch = blogMediaInvocation('ffmpeg', args, { NAVIGATION_BLOG_MEDIA_UID: '991', NAVIGATION_BLOG_MEDIA_GID: '992', SECRET: 'private' });
+  assert.deepEqual(launch, { binary: '/usr/bin/setpriv',
+    args: ['--reuid', '991', '--regid', '992', '--clear-groups', '--no-new-privs',
+      '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--', 'ffmpeg', ...args],
+    env: { PATH: '/usr/local/bin:/usr/bin:/bin' } });
+});
 
 test('multipart videos accept over 50MB and enforce actual part lengths, file signature and complete ordered parts', () => {
   const db = new DatabaseSync(':memory:');

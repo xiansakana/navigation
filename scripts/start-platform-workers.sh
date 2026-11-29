@@ -3,15 +3,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
+source "$ROOT/scripts/blog-media-service-env.sh"
 if node --input-type=module -e "import {loadConfig} from './portal/src/config.js';process.exit(loadConfig().runtime?.externalWorkers?0:1)"; then
   (
     load_pm2_postgres_env portal-background
+    load_blog_media_user
     if pm2 describe portal-background >/dev/null 2>&1; then
       pm2 restart portal-background --update-env
     else
       pm2 start "$ROOT/portal/src/background.js" --cwd "$ROOT/portal" --name portal-background --kill-timeout 3600000
     fi
     verify_pm2_postgres_env portal-background
+    verify_blog_media_user portal-background
   )
 fi
 if node --input-type=module -e "import {codexConfig} from './shared/runtime-config.js';process.exit(codexConfig()?.externalExecutor?0:1)"; then

@@ -6,6 +6,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
+source "$ROOT/scripts/blog-media-service-env.sh"
 
 SKIP_PULL=false
 ONLY=""
@@ -207,9 +208,11 @@ if should_run portal; then
                 bash "$ROOT/scripts/install-resource-collector.sh"
                 export NAVIGATION_RESOURCE_SOCKET=/run/navigation-resource-collector.sock
             fi
+            load_blog_media_user
             NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
             verify_service_ready portal 8080
             verify_pm2_postgres_env portal
+            verify_blog_media_user portal
         )
     else
         echo "portal 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
