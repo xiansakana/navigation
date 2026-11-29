@@ -13,6 +13,11 @@ case "${1:-}" in
         secret=/etc/navigation/application-postgres-password
         grants=application-permissions.sql
         ;;
+    knowledge-storage)
+        role=navigation_knowledge_storage
+        secret=/etc/navigation/knowledge-storage-postgres-password
+        grants=knowledge-storage-permissions.sql
+        ;;
     *) exit 2 ;;
 esac
 exec 9>"$secret.lock"

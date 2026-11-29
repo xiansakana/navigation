@@ -41,3 +41,7 @@ export function postgresUrlFor(scope, env = process.env) {
 export function usesScopedTornPostgres(env = process.env) {
   return env.NAVIGATION_TORN_POSTGRES_RESTRICTED === '1';
 }
+
+export function usesScopedKnowledgeStoragePostgres(env = process.env) {
+  return env.NAVIGATION_KNOWLEDGE_STORAGE_POSTGRES_ROLE === '1';
+}

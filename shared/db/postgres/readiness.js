@@ -1,4 +1,4 @@
-import { postgresProductionTarget, usesScopedTornPostgres } from './config.js';
+import { postgresProductionTarget, usesScopedTornPostgres, usesScopedKnowledgeStoragePostgres } from './config.js';
 
 const SCHEMA_VERSIONS = ['001-initial', '002-qqq-dip-state', '003-runtime-state'];
 const APPLICATION_SCHEMA_VERSION = SCHEMA_VERSIONS.at(-1);
@@ -83,8 +83,41 @@ async function verifyTornPostgresTarget(db, database) {
   throw Object.assign(new Error('Torn 工作器数据库权限不匹配'), { status: 503, code: 'POSTGRES_TORN_PERMISSIONS' });
 }
 
+async function verifyKnowledgeStoragePostgresTarget(db, database) {
+  const version = await verifyPostgresSchema(db, { expectedDatabase: database, expectedVersion: APPLICATION_SCHEMA_VERSION });
+  const { rows: [role] } = await db.query(`SELECT
+    current_setting('transaction_read_only') = 'off' AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_roles WHERE rolname = current_user AND rolname = 'navigation_knowledge_storage'
+      AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = current_user::regrole)
+    AND has_schema_privilege('navigation', 'USAGE') AND NOT has_schema_privilege('navigation', 'CREATE')
+    AND has_function_privilege('navigation.finish_knowledge_storage_delete(text,text,text)', 'EXECUTE')
+    AND has_table_privilege('navigation.knowledge_sources', 'SELECT')
+    AND EXISTS (SELECT FROM pg_trigger WHERE tgrelid='navigation.knowledge_sources'::regclass
+      AND tgname='knowledge_storage_state_guard' AND tgenabled IN ('O','A'))
+    AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'navigation' AND c.relkind IN ('r','p','v','m','f')
+      AND (has_any_column_privilege(c.oid, 'INSERT, REFERENCES') OR has_table_privilege(c.oid, 'DELETE, TRUNCATE, TRIGGER')
+        OR (c.relname <> 'knowledge_sources' AND has_any_column_privilege(c.oid, 'UPDATE')))
+    )
+    AND NOT EXISTS (
+      SELECT FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='navigation' AND c.relkind IN ('r','p','v','m','f') AND a.attnum>0 AND NOT a.attisdropped
+      AND (has_column_privilege(c.oid,a.attnum,'SELECT') <>
+        (c.relname IN ('navigation_schema_migrations','knowledge_sources')
+         OR (c.relname='knowledge_documents' AND a.attname=ANY($1)))
+        OR has_column_privilege(c.oid,a.attnum,'UPDATE') <> (c.relname='knowledge_sources' AND a.attname=ANY($2)))
+    ) AS allowed`, [['id', 'user_id', 'byte_size', 'original_name'],
+    ['lease', 'heartbeat', 'attempts', 'state', 'sha1', 'sha256', 'verified_at', 'error', 'next_retry',
+      'upload_started_at', 'upload_ms', 'verification_started_at', 'verification_ms']]);
+  if (role?.allowed) return version;
+  throw Object.assign(new Error('知识库归档工作器数据库权限不匹配'), { status: 503, code: 'POSTGRES_KNOWLEDGE_STORAGE_PERMISSIONS' });
+}
+
 export function verifyConfiguredPostgres(db) {
   const target = postgresProductionTarget();
   if (target && usesScopedTornPostgres()) return verifyTornPostgresTarget(db, target.database);
+  if (target && usesScopedKnowledgeStoragePostgres()) return verifyKnowledgeStoragePostgresTarget(db, target.database);
   return target ? verifyPostgresApplicationTarget(db, target.database) : verifyPostgresSchema(db);
 }

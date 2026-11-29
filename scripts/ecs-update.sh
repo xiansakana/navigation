@@ -113,13 +113,7 @@ if [[ -n "$ONLY" ]] && should_run postgres-admin-rotate; then
 fi
 
 if [[ -n "$ONLY" ]] && should_run knowledge-storage-worker; then
-    (
-        load_deployed_postgres_env
-        systemctl restart knowledge-storage-worker.service
-        systemctl is-active knowledge-storage-worker.service
-        pid="$(systemctl show -p MainPID --value knowledge-storage-worker.service)"
-        verify_application_postgres_process "$pid" knowledge-storage-worker
-    )
+    bash "$ROOT/scripts/configure-knowledge-storage-postgres.sh"
 fi
 
 if should_run portal || should_run stock-manage || should_run qqq-dip; then
