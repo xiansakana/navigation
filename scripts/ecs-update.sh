@@ -110,7 +110,7 @@ fi
 if should_run qq-bot; then
     echo "==> qq-bot"
     cd "$ROOT/qq-bot"
-    npm install --production
+    npm ci --omit=dev
     npm run build
     if pm2 describe qq-bot >/dev/null 2>&1; then
         pm2 restart qq-bot
@@ -131,7 +131,7 @@ fi
 if [ "$TORN_WORKER" = false ] && { should_run undercut || should_run company; }; then
     echo "==> torn-toolbox-desktop"
     cd "$ROOT/torn-toolbox-desktop"
-    npm install --production
+    npm ci --omit=dev
     if [ -f config.json ] && { [ ! -f config.undercut.json ] || [ ! -f config.company.json ]; }; then
         node scripts/migrate-config.mjs
     fi
@@ -178,7 +178,7 @@ if should_run portal; then
         python3 "$ROOT/scripts/sync-share-site-url.py" || true
     fi
     cd "$ROOT/portal"
-    npm install --production
+    npm ci --omit=dev
     npm run build:views
     if pm2 describe portal >/dev/null 2>&1; then
         NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
@@ -195,7 +195,7 @@ fi
 if should_run qqq-dip; then
     echo "==> qqq-dip"
     cd "$ROOT/qqq-dip"
-    npm install --production
+    npm ci --omit=dev
     npm run build
     if pm2 describe qqq-dip >/dev/null 2>&1; then
         NAVIGATION_REQUIRE_PORTAL_PROXY=1 TRUST_PROXY=1 pm2 restart qqq-dip --update-env

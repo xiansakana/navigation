@@ -22,13 +22,6 @@ mkdir -p data files
 chmod 755 files 2>/dev/null || true
 
 echo "==> 启动 AList（127.0.0.1:${PORT}）..."
-if docker image inspect xhofe/alist:latest >/dev/null 2>&1; then
-    echo "==> 本地已有镜像 xhofe/alist:latest"
-else
-    echo "==> 拉取 xhofe/alist:latest ..."
-    docker compose pull || docker pull xhofe/alist:latest
-fi
-
 docker compose up -d
 
 echo "==> 等待 AList 生成配置..."

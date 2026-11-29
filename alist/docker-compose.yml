@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   alist:
-    image: xhofe/alist:latest
+    image: xhofe/alist@sha256:e8d255bf64eef6c3934d22bff471126b26b1e4abf956550589a2a73412cabf77
     container_name: alist
     restart: unless-stopped
     ports:

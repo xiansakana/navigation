@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   siyuan-share-web:
-    image: b8l8u8e8/siyuan-share-web:latest
+    image: navigation-siyuan-share:263921d55fc0
     container_name: siyuan-share-web
     restart: unless-stopped
     ports:

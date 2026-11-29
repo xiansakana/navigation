@@ -24,7 +24,7 @@ if [ ! -f docker-compose.yml ]; then
     cat > docker-compose.yml << 'EOF'
 services:
   napcat:
-    image: mlikiowa/napcat-docker:latest
+    image: mlikiowa/napcat-docker@sha256:a6a4828778d3badfbc11316e4b0e09859b3309210329d19a9a6930e62540a8a0
     container_name: napcat
     hostname: napcat
     restart: always
