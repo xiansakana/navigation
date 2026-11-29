@@ -11,7 +11,7 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 if [ ! -f .env ]; then
-    cp .env.example .env
+    install -m 0600 .env.example .env
     echo "已创建 .env（请编辑 PICLIST_SERVER_KEY 与 B2 凭证）"
 fi
 # shellcheck disable=SC1091
@@ -28,7 +28,7 @@ fi
 mkdir -p data
 
 if [ ! -f data/config.json ]; then
-    cp config.example.json data/config.json
+    install -m 0600 config.example.json data/config.json
     echo "已创建 data/config.json（请填入 Backblaze B2 Application Key）"
 fi
 

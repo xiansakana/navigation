@@ -1,5 +1,6 @@
 import { codexConfig, integrationConfig } from '../../shared/runtime-config.js';
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSlackWebhookUrl } from './slack.js';
@@ -65,9 +66,13 @@ export function loadConfig() {
 
 export function saveConfig(config) {
     var normalized = normalizeConfig(config);
-    var tempPath = CONFIG_PATH + '.tmp';
-    fs.writeFileSync(tempPath, JSON.stringify(normalized, null, 2) + '\n', 'utf8');
-    fs.renameSync(tempPath, CONFIG_PATH);
+    const tempPath = CONFIG_PATH + '.tmp-' + randomUUID();
+    try {
+        fs.writeFileSync(tempPath, JSON.stringify(normalized, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+        fs.renameSync(tempPath, CONFIG_PATH);
+    } finally {
+        fs.rmSync(tempPath, { force: true });
+    }
     return normalized;
 }
 

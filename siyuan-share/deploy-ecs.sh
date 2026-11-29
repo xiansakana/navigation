@@ -4,6 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT/siyuan-share"
+chmod go-rwx .
 
 PORT="${SIYUAN_SHARE_PORT:-6807}"
 PUBLIC_URL="${SIYUAN_SHARE_PUBLIC_URL:-https://share.saoyu.fun}"

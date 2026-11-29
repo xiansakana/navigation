@@ -15,7 +15,7 @@ echo "==> 安装依赖..."
 npm install --production
 
 if [ ! -f config.json ]; then
-    cp config.example.json config.json
+    install -m 0600 config.example.json config.json
     echo "已创建 config.json，请填入 API Key / QQ token 后重新运行"
     exit 1
 fi

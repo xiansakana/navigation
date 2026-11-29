@@ -27,6 +27,7 @@ def main():
         "picListApiKey": PICLIST_KEY,
     }
     CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CFG_PATH.chmod(0o600)
     CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print("已写入思源 PicGo 外部配置:", CFG_PATH)
     print("  useBundledPicgo=false, picgoType=app")

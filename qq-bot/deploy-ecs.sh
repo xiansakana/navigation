@@ -18,7 +18,7 @@ echo "==> 安装 pm2..."
 npm install -g pm2
 
 if [ ! -f config.json ]; then
-    cp config.example.json config.json
+    install -m 0600 config.example.json config.json
     echo "已创建 config.json，请编辑后重新运行本脚本"
     echo "  nano config.json"
     echo "必改项:"

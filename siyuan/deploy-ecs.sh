@@ -12,11 +12,10 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 if [ ! -f .env ]; then
-    cp .env.example .env
-    AUTH="$(openssl rand -hex 8 2>/dev/null || echo "siyuan-$(date +%s)")"
+    AUTH="$(openssl rand -hex 16)"
+    install -m 0600 .env.example .env
     sed -i "s/请改成强密码/${AUTH}/" .env
-    echo "已创建 siyuan/.env，锁屏密码: ${AUTH}"
-    echo "（首次经 Portal /notes/ 打开时需在思源界面输入此密码）"
+    echo "已将思源锁屏凭据写入 siyuan/.env"
 fi
 
 mkdir -p data/siyuan
