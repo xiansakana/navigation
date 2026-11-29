@@ -25,6 +25,14 @@ for file in "$root/torn-toolbox-desktop/config.undercut.json" "$root/torn-toolbo
     fi
     setfacl -m "g::---,o::---,u:$account:rw-" "$file"
 done
+legacy="$root/torn-toolbox-desktop/config.json"
+if [[ -e "$legacy" || -L "$legacy" ]]; then
+    if [[ ! -f "$legacy" || -L "$legacy" || "$(stat -c %u "$legacy")" != 0 ]]; then
+        echo "Invalid legacy Torn config: $legacy" >&2
+        exit 1
+    fi
+    chmod 0600 "$legacy"
+fi
 
 cd "$root"
 runuser -u "$account" -- /usr/bin/node --input-type=module <<'JS'
