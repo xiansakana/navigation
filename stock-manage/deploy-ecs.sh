@@ -50,6 +50,11 @@ npm ci --omit=dev
 npm run build
 
 mkdir -p data
+if [[ -f "$postgres_env" && "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
+    identities="$(bash "$APP_DIR/../scripts/configure-stock-service-user.sh")"
+    read -r NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID <<< "$identities"
+    export NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID
+fi
 pm2 startOrRestart ecosystem.config.cjs --update-env
 port="$(node -p 'require("./config.json").server?.port || 5000')"
 curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused \
@@ -60,5 +65,8 @@ test "$pid" -gt 0
 test "$(readlink -f "/proc/$pid/exe")" = "$STOCK_MANAGE_NODE"
 if [[ "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
     tr '\0' '\n' < "/proc/$pid/environ" | grep -x 'NAVIGATION_DATABASE_ENGINE=postgres' >/dev/null
+fi
+if [[ -n "${NAVIGATION_STOCK_UID:-}" ]]; then
+    test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_STOCK_UID"
 fi
 pm2 save
