@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadServiceConfig, saveServiceConfig } from './config.js';
 import { UndercutMonitor } from './undercut-monitor.js';
 import { createPostgresUndercutStore, createUndercutStore } from './undercut-store.js';
-import { getDatabase } from '../../shared/db/index.js';
+import { getDatabase } from '../../shared/db/connection.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
 import { fetchItems } from './torn-api.js';

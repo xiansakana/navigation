@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { getDatabase, closeDatabase } from '../shared/db/index.js';
+import { getDatabase, closeDatabase } from '../shared/db/connection.js';
 import { loadConfig } from '../portal/src/config.js';
 import { resolveSessionUser } from '../portal/src/auth.js';
 import { findModuleApi } from '../portal/src/modules.js';

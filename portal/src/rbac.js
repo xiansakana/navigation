@@ -9,7 +9,7 @@ export { hasPermission, resolveUserPermissions } from '../../shared/auth/permiss
 import { PORTAL_MODULES, moduleMenu } from './modules.js';
 import { ensureAccessPolicy } from './access-policy.js';
 import crypto from 'node:crypto';
-import { getDatabase } from '../../shared/db/index.js';
+import { getDatabase } from '../../shared/db/connection.js';
 import { loadRbacBlob, saveRbacBlob, rbacRevision, copyRbac } from '../../shared/db/rbac-store.js';
 
 var rbacCache = null;

@@ -1,5 +1,5 @@
 import { readJson, sameOriginWrite } from '../../shared/http.js';
-import { getDatabase } from '../../shared/db/index.js';
+import { getDatabase } from '../../shared/db/connection.js';
 import { hasPermission } from './rbac.js';
 import { resolveSessionUser } from './auth.js';
 import { resolveDataAccess } from './access-policy.js';
