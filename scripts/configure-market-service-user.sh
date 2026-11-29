@@ -32,6 +32,11 @@ if [[ "$service" == stock-manage ]]; then setfacl -m "u:$account:--x" "$root/por
 setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/$service/src" "$root/$service/public" \
     "$root/$service/node_modules" "${extra_dirs[@]}"
 setfacl -m "u:$account:r--" "$root/$service/config.json" "$root/data/portal-portfolio.key" "${extra_files[@]}"
+if id navigation-qqq >/dev/null 2>&1; then
+    setfacl -m u:navigation-qqq:--x "$root/stock-manage"
+    setfacl -RP -m u:navigation-qqq:r-X "$root/stock-manage/src" "$root/stock-manage/public" "$root/stock-manage/node_modules"
+    runuser -u navigation-qqq -- test -r "$root/stock-manage/public/js/trade-asset-type.js"
+fi
 runuser -u "$account" -- test -r "$root/$service/config.json"
 runuser -u "$account" -- test -r "$root/data/portal-portfolio.key"
 printf '%s %s\n' "$uid" "$gid"
