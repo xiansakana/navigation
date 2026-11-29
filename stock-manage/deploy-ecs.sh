@@ -7,16 +7,9 @@ cd "$APP_DIR"
 
 postgres_env=/etc/navigation/postgres.env
 if [[ -f "$postgres_env" ]]; then
-    if [[ -L "$postgres_env" || "$(stat -c %u "$postgres_env")" != 0 ]] || (( (8#$(stat -c %a "$postgres_env") & 077) != 0 )); then
-        echo 'PostgreSQL 环境文件权限无效。' >&2
-        exit 1
-    fi
-    set -a
     # shellcheck disable=SC1090
-    source "$postgres_env"
-    set +a
-    test "$NAVIGATION_DATABASE_ENGINE" = postgres
-    test -n "$NAVIGATION_POSTGRES_URL" && test -n "$NAVIGATION_POSTGRES_DATABASE"
+    source "$APP_DIR/../scripts/load-deployed-postgres-env.sh"
+    load_deployed_postgres_env
 fi
 
 if [ ! -f config.json ]; then
@@ -51,7 +44,7 @@ npm run build
 
 mkdir -p data
 if [[ -f "$postgres_env" && "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
-    identities="$(bash "$APP_DIR/../scripts/configure-stock-service-user.sh")"
+    identities="$(bash "$APP_DIR/../scripts/configure-market-service-user.sh" stock-manage)"
     read -r NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID <<< "$identities"
     export NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID
 fi

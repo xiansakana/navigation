@@ -198,7 +198,22 @@ if should_run qqq-dip; then
     npm ci --omit=dev
     npm run build
     if pm2 describe qqq-dip >/dev/null 2>&1; then
-        NAVIGATION_REQUIRE_PORTAL_PROXY=1 TRUST_PROXY=1 pm2 restart qqq-dip --update-env
+        if [[ -f /etc/navigation/postgres.env ]]; then
+            (
+                source "$ROOT/scripts/load-deployed-postgres-env.sh"
+                load_deployed_postgres_env
+                identities="$(bash "$ROOT/scripts/configure-market-service-user.sh" qqq-dip)"
+                read -r NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID <<< "$identities"
+                export NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID
+                pm2 startOrRestart ecosystem.config.cjs --update-env
+                verify_service_ready qqq-dip 5001
+                pid="$(pm2 pid qqq-dip | tail -n 1)"
+                test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_QQQ_UID"
+                tr '\0' '\n' < "/proc/$pid/environ" | grep -x 'NAVIGATION_DATABASE_ENGINE=postgres' >/dev/null
+            )
+        else
+            NAVIGATION_REQUIRE_PORTAL_PROXY=1 TRUST_PROXY=1 pm2 restart qqq-dip --update-env
+        fi
         verify_service_ready qqq-dip 5001
     else
         echo "qqq-dip 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
