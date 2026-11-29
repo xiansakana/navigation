@@ -31,7 +31,7 @@ test('Torn PostgreSQL role permits worker state and keeps other business and log
         'SELECT * FROM navigation.meta',
         'DELETE FROM navigation.torn_monitor_runs',
         "UPDATE navigation.meta SET value='changed'",
-        "UPDATE navigation.torn_worker_rbac SET payload='{}'",
+        'UPDATE navigation.torn_worker_rbac SET revision=revision+1',
       ]) {
         await assert.rejects(client.query(query), { code: '42501' });
       }
