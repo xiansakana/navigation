@@ -8,3 +8,6 @@ RUN sed -i -e 's|http://archive.ubuntu.com/ubuntu/|https://mirrors.aliyun.com/ub
     && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 \
         upgrade -y --no-install-recommends --no-remove \
     && rm -rf /var/lib/apt/lists/*
+
+# Linux QQ and NapCat run prebuilt binaries. Kernel headers are only needed when compiling.
+RUN apt-get purge -y linux-libc-dev
