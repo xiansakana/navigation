@@ -9,6 +9,8 @@ RUN git init -q \
     && curl --fail --location --retry 2 'https://github.com/AlistGo/alist-web/releases/download/3.66.0/dist.tar.gz' -o /tmp/dist.tar.gz \
     && echo 'f0e42134d4c2cead509f7847304c0e8b52e299e3cfe6e8ab033fb8c2eb9248df  /tmp/dist.tar.gz' | sha256sum -c \
     && tar xf /tmp/dist.tar.gz -C public
+COPY security/oidc-v3.patch /tmp/oidc-v3.patch
+RUN git apply /tmp/oidc-v3.patch
 COPY security/go.mod security/go.sum ./
 ENV GOTOOLCHAIN=local CGO_ENABLED=1
 RUN --mount=type=cache,target=/go/pkg/mod \

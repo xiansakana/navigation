@@ -1,0 +1,12 @@
+diff --git a/server/handles/ssologin.go b/server/handles/ssologin.go
+--- a/server/handles/ssologin.go
++++ b/server/handles/ssologin.go
+@@ -20,7 +20,7 @@ import (
+ 	"github.com/alist-org/alist/v3/pkg/utils"
+ 	"github.com/alist-org/alist/v3/pkg/utils/random"
+ 	"github.com/alist-org/alist/v3/server/common"
+-	"github.com/coreos/go-oidc"
++	"github.com/coreos/go-oidc/v3/oidc"
+ 	"github.com/gin-gonic/gin"
+ 	"github.com/go-resty/resty/v2"
+ 	"golang.org/x/oauth2"
