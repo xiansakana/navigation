@@ -156,7 +156,11 @@ export function registerTradeImportRoutes(app, {
     });
   }
 
-  app.post('/api/trades/import/preview', express.raw({
+  function authorizeImport(req, res, next) {
+    if (requireStockPermission(req, res, 'import', 'edit')) next();
+  }
+
+  app.post('/api/trades/import/preview', authorizeImport, express.raw({
     type: importContentTypes,
     limit: '20mb'
   }), async (req, res) => {
@@ -164,7 +168,6 @@ export function registerTradeImportRoutes(app, {
     if (!buf.length) return res.status(400).json({ error: '空文件' });
     const reply = progressResponse(req, res, true);
     try {
-      if (isBrokerPdf(buf) && !requireStockPermission(req, res, 'import', 'edit')) return;
       const trades = await importRequestTrades(buf, req, reply.progress);
       if (!trades.length && !isBrokerImport(trades)) return reply.finish({ error: '未解析到有效记录' }, 400);
       reply.progress('match');
@@ -188,7 +191,7 @@ export function registerTradeImportRoutes(app, {
     }
   });
 
-  app.post('/api/trades/import', express.raw({
+  app.post('/api/trades/import', authorizeImport, express.raw({
     type: importContentTypes,
     limit: importFileLimit + importHistoryMetaLimit + 4
   }), async (req, res) => {
@@ -198,7 +201,6 @@ export function registerTradeImportRoutes(app, {
     try {
       const { file, selection } = decodeImportHistory(buf, req.query.historicalSelection === '1');
       if (file.length > importFileLimit) throw new Error('文件不能超过 20 MB');
-      if (isBrokerPdf(file) && !requireStockPermission(req, res, 'import', 'edit')) return;
       const imported = await importRequestTrades(file, req, reply.progress);
       if (!imported.length) return reply.finish({ error: isBrokerImport(imported) ? '单据没有本次支持的可导入交易，请查看预览中的未导入原因' : '未解析到有效记录' }, 400);
       reply.progress('match');
