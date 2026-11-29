@@ -88,10 +88,15 @@ if [[ -f /etc/navigation/postgres.env ]]; then
   previous_uid=
   if pm2 describe torn-monitor-worker >/dev/null 2>&1; then
     pid="$(pm2 pid torn-monitor-worker | tail -n 1)"
+    scoped=false
     if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
       previous_uid="$(ps -p "$pid" -o euid= | tr -d ' ')"
+      if tr '\0' '\n' < "/proc/$pid/environ" | grep -Fx 'NAVIGATION_TORN_POSTGRES_RESTRICTED=1' >/dev/null; then
+        scoped=true
+      fi
     fi
-    if [[ "$previous_uid" != "$NAVIGATION_TORN_UID" ]]; then
+    if [[ "$previous_uid" != "$NAVIGATION_TORN_UID" || "$scoped" != true ]]; then
+      # Recreate on the first database-role cutover so no old credentials are retained.
       pm2 delete torn-monitor-worker
     fi
   fi
