@@ -18,7 +18,7 @@ fi
 source .env 2>/dev/null || true
 
 PORT="${PICLIST_PORT:-36677}"
-PUBLIC_URL="${PICLIST_PUBLIC_URL:-http://123.56.235.12:${PORT}}"
+PUBLIC_URL="${PICLIST_PUBLIC_URL:-https://saoyu.fun/piclist-upload}"
 KEY="${PICLIST_SERVER_KEY:-changeme}"
 
 if [ "$KEY" = "changeme" ] || [ "$KEY" = "换成强密钥" ]; then
@@ -60,5 +60,4 @@ echo "上传接口: ${PUBLIC_URL}/upload?key=<PICLIST_SERVER_KEY>"
 echo "下一步:"
 echo "  1. 编辑 piclist/.env → 设置 PICLIST_SERVER_KEY"
 echo "  2. 编辑 piclist/data/config.json → 填入 B2 accessKeyID / secretAccessKey"
-echo "  3. 安全组放行 TCP ${PORT}"
-echo "  4. 客户端（Typora / Obsidian / PicHoro）服务器地址填 ${PUBLIC_URL}，密钥填 PICLIST_SERVER_KEY"
+echo "  3. 客户端（Typora / Obsidian / PicHoro）服务器地址填 ${PUBLIC_URL}，密钥填 PICLIST_SERVER_KEY"

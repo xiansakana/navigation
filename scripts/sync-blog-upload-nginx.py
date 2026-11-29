@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure streaming uploads and a maintenance switch on the origin HTTPS site."""
+"""Configure upload paths and a maintenance switch on the origin HTTPS site."""
 import pathlib
 import re
 import subprocess
@@ -47,7 +47,19 @@ MAINTENANCE = '''    # BEGIN navigation maintenance
 '''
 
 
-def patch(text):
+def piclist_upload(port):
+    return f'''    location = /piclist-upload/upload {{
+        limit_except POST PUT {{ deny all; }}
+        access_log off;
+        proxy_http_version 1.1;
+        proxy_set_header Cookie "";
+        proxy_pass http://127.0.0.1:{port}/upload;
+    }}
+'''
+
+
+def patch(text, piclist_port=36677):
+    block = BLOCK.replace(END, piclist_upload(piclist_port) + END)
     marker = '    # BEGIN navigation maintenance'
     end = '    # END navigation maintenance'
     if marker in text or end in text:
@@ -62,11 +74,25 @@ def patch(text):
     if START in text:
         if text.count(START) != 1 or text.count(END) != 1:
             raise ValueError('Invalid blog upload config markers')
-        return re.sub(re.escape(START) + r'.*?' + re.escape(END) + r'\n?', lambda _: BLOCK, text, count=1, flags=re.S)
+        return re.sub(re.escape(START) + r'.*?' + re.escape(END) + r'\n?', lambda _: block, text, count=1, flags=re.S)
     anchor = '    location / {'
     if text.count(anchor) != 1:
         raise ValueError('Expected one origin proxy location; refusing to change nginx config')
-    return text.replace(anchor, BLOCK + '\n' + anchor, 1)
+    return text.replace(anchor, block + '\n' + anchor, 1)
+
+
+def resolve_piclist_port():
+    env_file = pathlib.Path(__file__).resolve().parents[1] / 'piclist' / '.env'
+    if not env_file.exists():
+        return 36677
+    for line in env_file.read_text().splitlines():
+        key, _, value = line.strip().partition('=')
+        if key == 'PICLIST_PORT':
+            port = int(value.strip().strip('"\''))
+            if not 1 <= port <= 65535:
+                raise ValueError('Invalid PICLIST_PORT')
+            return port
+    return 36677
 
 
 def main():
@@ -75,7 +101,7 @@ def main():
         print('blog upload nginx: origin HTTPS config absent, skipped')
         return
     original = site.read_text()
-    updated = patch(original)
+    updated = patch(original, resolve_piclist_port())
     if updated == original:
         print('blog upload nginx: already configured')
         return

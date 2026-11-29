@@ -12,7 +12,7 @@ cp config.example.json data/config.json   # 首次由 deploy-ecs.sh 自动复制
 bash deploy-ecs.sh
 ```
 
-ECS 默认对外端口：**http://123.56.235.12:36677**（需在安全组放行 **36677**）
+公网客户端使用 **https://saoyu.fun/piclist-upload**。此前使用 HTTP 直连的客户端可保留原上传密钥，仅更新服务器地址。完成迁移后可关闭原端口的公网访问。
 
 仓库根目录执行 `./scripts/ecs-update.sh --only piclist` 可重建镜像并重启容器。
 
@@ -22,8 +22,8 @@ ECS 默认对外端口：**http://123.56.235.12:36677**（需在安全组放行 
 
 | 项 | 值 |
 |----|-----|
-| 服务地址 | `http://123.56.235.12:36677` |
-| 上传接口 | `POST/PUT http://123.56.235.12:36677/upload?key=<密钥>` |
+| 服务地址 | `https://saoyu.fun/piclist-upload` |
+| 上传接口 | `POST/PUT https://saoyu.fun/piclist-upload/upload?key=<密钥>` |
 | 鉴权 | URL 参数 `key`，对应 `.env` 的 `PICLIST_SERVER_KEY` |
 
 Portal 中为已授权账号提供 `/piclist/manage` 管理页，可查看 HTTP / Docker 状态、
@@ -38,16 +38,16 @@ Portal 中为已授权账号提供 `/piclist/manage` 管理页，可查看 HTTP 
 
 1. 偏好设置 → 图像 → 上传服务：**PicGo (app)**
 2. PicGo 路径可留空；PicList ≥ 1.6 可选 PicList
-3. API 地址：`http://123.56.235.12:36677/upload?key=你的密钥`
+3. API 地址：`https://saoyu.fun/piclist-upload/upload?key=你的密钥`
 
 ### Obsidian（Image Auto Upload Plugin）
 
 - Default Uploader：PicGo(app)
-- API Endpoint：`http://123.56.235.12:36677/upload?key=你的密钥`
+- API Endpoint：`https://saoyu.fun/piclist-upload/upload?key=你的密钥`
 
 ### PicHoro（手机）
 
-- 服务器地址：`http://123.56.235.12:36677`
+- 服务器地址：`https://saoyu.fun/piclist-upload`
 - 密钥：与 `PICLIST_SERVER_KEY` 相同
 
 ## 图床存储（Backblaze B2）
@@ -81,7 +81,7 @@ cd piclist && docker compose restart
 | 变量 | 默认 | 说明 |
 |------|------|------|
 | `PICLIST_PORT` | `36677` | 宿主机监听端口 |
-| `PICLIST_PUBLIC_URL` | `http://123.56.235.12:36677` | 文档与客户端使用的公网地址 |
+| `PICLIST_PUBLIC_URL` | `https://saoyu.fun/piclist-upload` | 文档与客户端使用的公网地址 |
 | `PICLIST_SERVER_KEY` | — | HTTP 上传鉴权密钥（必填） |
 
 ## 数据目录

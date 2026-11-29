@@ -31,7 +31,6 @@ def main():
     print("已写入思源 PicGo 外部配置:", CFG_PATH)
     print("  useBundledPicgo=false, picgoType=app")
     print("  picListApiUrl=", upload_url)
-    print("  picListApiKey=", PICLIST_KEY)
 
 
 if __name__ == "__main__":
