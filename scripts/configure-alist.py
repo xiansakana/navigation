@@ -127,11 +127,19 @@ def list_storages(token):
     return data.get("content") or []
 
 
-def upsert_storage(token, payload):
+def upsert_storage(token, payload, *, preserve_s3_credentials=False):
     existing = {s.get("mount_path"): s for s in list_storages(token)}
     mount = payload["mount_path"]
     if mount in existing:
         body = dict(existing[mount])
+        if preserve_s3_credentials and body.get("driver") == "S3":
+            previous = json.loads(body.get("addition") or "{}")
+            addition = json.loads(payload["addition"])
+            if previous.get("bucket") == addition["bucket"] and previous.get("endpoint") == addition["endpoint"]:
+                for field in ("access_key_id", "secret_access_key", "session_token"):
+                    if field in previous:
+                        addition[field] = previous[field]
+                payload = {**payload, "addition": json.dumps(addition, ensure_ascii=False)}
         body.update(payload)
         body["id"] = existing[mount]["id"]
         ensure_ok(api("POST", "/api/admin/storage/update", token, body), "update " + mount)
@@ -276,6 +284,7 @@ def main():
                 "order_direction": "asc",
                 "addition": json.dumps(addition, ensure_ascii=False),
             },
+            preserve_s3_credentials=True,
         )
     else:
         print("skip B2: piclist B2 credentials not found in", PICLIST_CFG)

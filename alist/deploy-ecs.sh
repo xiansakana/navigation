@@ -19,6 +19,7 @@ fi
 PORT="${ALIST_PORT:-5244}"
 
 mkdir -p data files
+chmod 700 data
 chmod 755 files 2>/dev/null || true
 
 echo "==> 启动 AList（127.0.0.1:${PORT}）..."

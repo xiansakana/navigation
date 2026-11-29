@@ -6,6 +6,8 @@
 
 PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/deploy-ecs.sh --build-only` 构建候选镜像，再按正常流程部署 `--only piclist`。
 
+AList 部署将 `alist/data` 限制为服务所属的本机账号可读写。恢复或重新运行 AList 配置脚本时，同一个 B2 存储桶和端点会沿用现有 AList 存储凭据。
+
 PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。
 
 NapCat 使用 `qq-bot/napcat/Dockerfile` 在固定的 QQ 镜像上安装 Ubuntu 安全更新。现有实例升级时保留 `/opt/napcat/config` 和 `/opt/napcat/ntqq`，并复查 QQ 在线状态和记账连接。管理界面可通过 SSH 隧道访问。
