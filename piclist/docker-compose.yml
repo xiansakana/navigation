@@ -5,7 +5,7 @@ services:
     container_name: piclist
     restart: unless-stopped
     ports:
-      - "${PICLIST_PORT:-36677}:36677"
+      - "127.0.0.1:${PICLIST_PORT:-36677}:36677"
     volumes:
       - ./data:/root/.piclist
     environment:

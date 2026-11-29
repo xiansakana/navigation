@@ -12,7 +12,7 @@ cp config.example.json data/config.json   # 首次由 deploy-ecs.sh 自动复制
 bash deploy-ecs.sh
 ```
 
-公网客户端使用 **https://saoyu.fun/piclist-upload**。此前使用 HTTP 直连的客户端可保留原上传密钥，仅更新服务器地址。完成迁移后可关闭原端口的公网访问。
+公网客户端使用 **https://saoyu.fun/piclist-upload**。此前使用 HTTP 直连的客户端可保留原上传密钥，仅更新服务器地址。容器端口只绑定回环接口，安全组无需开放上传端口。
 
 仓库根目录执行 `./scripts/ecs-update.sh --only piclist` 可重建镜像并重启容器。
 
