@@ -1,7 +1,9 @@
 name: navigation-postgres
 services:
   postgres:
-    image: postgres:17-alpine
+    image: ${NAVIGATION_POSTGRES_IMAGE:-navigation-postgres:17.12-alpine-security}
+    build:
+      context: .
     network_mode: host
     restart: unless-stopped
     mem_limit: 192m
