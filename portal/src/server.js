@@ -98,6 +98,7 @@ function json(res, status, body) {
     var text = JSON.stringify(body);
     res.writeHead(status, {
         'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'private, no-store',
         'Content-Length': Buffer.byteLength(text, 'utf8')
     });
     res.end(text);

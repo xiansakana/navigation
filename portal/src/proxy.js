@@ -7,6 +7,16 @@ import { portfolioProxyHeader } from '../../shared/portfolio-user.js';
 
 export { siyuanEntryPath } from './router.js';
 
+function isPortalCookie(value) {
+    const name = value.split('=', 1)[0].trim();
+    return name === 'portal_session' || name === 'portal_oauth_state' || name.startsWith('portal_scope_');
+}
+
+function serviceCookies(value) {
+    return String(value || '').split(';').map(cookie => cookie.trim())
+        .filter(cookie => cookie && !isPortalCookie(cookie)).join('; ');
+}
+
 function pickHeaders(reqHeaders, extra, opts) {
     var options = opts || {};
     var keys = [
@@ -21,7 +31,7 @@ function pickHeaders(reqHeaders, extra, opts) {
     if (options.allowEncoding) keys.push('accept-encoding');
     var out = {};
     keys.forEach(function(key) {
-        var val = reqHeaders[key];
+        var val = key === 'cookie' ? serviceCookies(reqHeaders[key]) : reqHeaders[key];
         if (val) out[key] = val;
     });
     if (extra) Object.assign(out, extra);
@@ -494,6 +504,11 @@ export async function proxyHttpRequest(service, req, res) {
             upstreamRes.on('error', () => fail());
             upstreamRes.on('aborted', () => fail());
             var headers = Object.assign({}, upstreamRes.headers);
+            if (headers['set-cookie']) {
+                const cookies = headers['set-cookie'].filter(cookie => !isPortalCookie(cookie));
+                if (cookies.length) headers['set-cookie'] = cookies;
+                else delete headers['set-cookie'];
+            }
             if (headers.location) {
                 headers.location = rewriteLocation(
                     headers.location,
@@ -573,6 +588,7 @@ export function proxyWebSocket(service, req, socket, head) {
         var lines = [req.method + ' ' + target.pathname + target.search + ' HTTP/' + req.httpVersion];
         var host = service.id === 'notes' ? (req.headers.host || target.host) : target.host;
         var headers = Object.assign({}, req.headers, { host: host });
+        headers.cookie = serviceCookies(headers.cookie) || undefined;
         Object.keys(headers).forEach(function(key) {
             var val = headers[key];
             if (val == null) return;
