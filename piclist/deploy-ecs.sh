@@ -23,7 +23,6 @@ fi
 # shellcheck disable=SC1091
 source .env 2>/dev/null || true
 
-PORT="${PICLIST_PORT:-36677}"
 PUBLIC_URL="${PICLIST_PUBLIC_URL:-https://saoyu.fun/piclist-upload}"
 KEY="${PICLIST_SERVER_KEY:-changeme}"
 
