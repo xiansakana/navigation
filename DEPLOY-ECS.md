@@ -4,6 +4,8 @@
 
 思源笔记和思源分享从固定上游版本构建镜像。使用 `--only siyuan,siyuan-share` 部署时会先构建或校验 Alpine 安全修补，再更新容器。
 
+PicList 从 `piclist/package-lock.json` 构建。升级前可运行 `bash piclist/deploy-ecs.sh --build-only` 构建候选镜像，再按正常流程部署 `--only piclist`。
+
 Torn 的五类后台监控统一运行于 `torn-monitor-worker`，迁移、启停恢复及回滚边界见 [Torn监控工作器](docs/torn-monitor-worker.md)。首次切换使用 `scripts/ecs-update.sh --expected-sha <SHA> --only torn-monitor-worker,portal`；后续只更新Portal页面时使用 `--only portal`，不会重启该监控进程。修改扫描实现时须包含 `torn-monitor-worker`。旧 `--only company` / `--only undercut` 在已迁移环境会更新统一worker。
 
 **ECS 路径：** `/opt/navigation`

@@ -10,6 +10,12 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 1
 fi
 
+echo "==> 从锁文件构建 PicList 镜像..."
+docker compose build
+if [[ "${1:-}" == --build-only ]]; then
+    exit 0
+fi
+
 if [ ! -f .env ]; then
     install -m 0600 .env.example .env
     echo "已创建 .env（请编辑 PICLIST_SERVER_KEY 与 B2 凭证）"
@@ -32,28 +38,19 @@ if [ ! -f data/config.json ]; then
     echo "已创建 data/config.json（请填入 Backblaze B2 Application Key）"
 fi
 
-build_piclist_image() {
-    echo "==> 从 npm 构建 PicList 镜像（国内源，约 2–5 分钟）..."
-    docker compose build --pull=false
-}
-
-if docker image inspect piclist-server:local >/dev/null 2>&1; then
-    echo "==> 本地已有镜像 piclist-server:local，跳过构建"
-else
-    build_piclist_image
-fi
-
 echo "==> 启动 PicList（${PUBLIC_URL}）..."
-docker compose up -d
-
-sleep 3
-if curl -sf -o /dev/null "http://127.0.0.1:${PORT}/" 2>/dev/null \
-    || docker compose ps --status running | grep -q piclist; then
-    echo "PicList 已就绪: ${PUBLIC_URL}"
-else
-    echo "容器已启动，等待就绪…"
-    docker compose logs --tail 30
+previous_id="$(docker inspect --format '{{.Image}}' piclist 2>/dev/null || true)"
+if [[ -n "$previous_id" ]]; then
+    docker image tag "$previous_id" piclist-server:rollback
 fi
+if ! docker compose up -d --wait --wait-timeout 50; then
+    if [[ -n "$previous_id" ]]; then
+        PICLIST_IMAGE=piclist-server:rollback docker compose up -d
+    fi
+    echo 'PicList 更新未通过容器就绪检查。' >&2
+    exit 1
+fi
+echo "PicList 已就绪: ${PUBLIC_URL}"
 
 echo ""
 echo "上传接口: ${PUBLIC_URL}/upload?key=<PICLIST_SERVER_KEY>"

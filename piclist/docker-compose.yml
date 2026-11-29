@@ -1,6 +1,6 @@
 services:
   piclist:
-    image: piclist-server:local
+    image: ${PICLIST_IMAGE:-piclist-server:3.1.2}
     build: .
     container_name: piclist
     restart: unless-stopped
@@ -14,7 +14,7 @@ services:
       - -k
       - ${PICLIST_SERVER_KEY:-changeme}
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:36677/ || exit 0"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:36677/').then(r => { if (r.status >= 500) process.exit(1) }, () => process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3
