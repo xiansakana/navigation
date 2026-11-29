@@ -5,6 +5,20 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$APP_DIR"
 
+postgres_env=/etc/navigation/postgres.env
+if [[ -f "$postgres_env" ]]; then
+    if [[ -L "$postgres_env" || "$(stat -c %u "$postgres_env")" != 0 ]] || (( (8#$(stat -c %a "$postgres_env") & 077) != 0 )); then
+        echo 'PostgreSQL 环境文件权限无效。' >&2
+        exit 1
+    fi
+    set -a
+    # shellcheck disable=SC1090
+    source "$postgres_env"
+    set +a
+    test "$NAVIGATION_DATABASE_ENGINE" = postgres
+    test -n "$NAVIGATION_POSTGRES_URL" && test -n "$NAVIGATION_POSTGRES_DATABASE"
+fi
+
 if [ ! -f config.json ]; then
     install -m 0600 config.example.json config.json
     echo "已创建 config.json，请确认后重新运行"
@@ -23,6 +37,14 @@ export STOCK_MANAGE_NODE="$(readlink -f "$stock_node")"
 export PATH="$(dirname "$STOCK_MANAGE_NODE"):$PATH"
 command -v pm2 >/dev/null
 
+previous_pid="$(pm2 pid stock-manage | tail -n 1)"
+if [[ "$previous_pid" =~ ^[0-9]+$ && -r "/proc/$previous_pid/environ" ]]; then
+    if tr '\0' '\n' < "/proc/$previous_pid/environ" | grep -x 'NAVIGATION_DATABASE_ENGINE=postgres' >/dev/null && [[ "${NAVIGATION_DATABASE_ENGINE:-}" != postgres ]]; then
+        echo '股票服务正在使用 PostgreSQL，缺少部署环境变量，已保留原进程。' >&2
+        exit 1
+    fi
+fi
+
 echo "==> 安装依赖并构建..."
 npm ci --omit=dev
 npm run build
@@ -36,4 +58,7 @@ printf '\n'
 pid="$(pm2 pid stock-manage | tail -n 1)"
 test "$pid" -gt 0
 test "$(readlink -f "/proc/$pid/exe")" = "$STOCK_MANAGE_NODE"
+if [[ "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
+    tr '\0' '\n' < "/proc/$pid/environ" | grep -x 'NAVIGATION_DATABASE_ENGINE=postgres' >/dev/null
+fi
 pm2 save
