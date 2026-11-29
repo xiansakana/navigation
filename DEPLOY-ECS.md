@@ -8,6 +8,8 @@ PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/d
 
 PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。
 
+NapCat 使用 `qq-bot/napcat/Dockerfile` 在固定的 QQ 镜像上安装 Ubuntu 安全更新。现有实例升级时保留 `/opt/napcat/config` 和 `/opt/napcat/ntqq`，并复查 QQ 在线状态和记账连接。管理界面可通过 SSH 隧道访问。
+
 Torn 的五类后台监控统一运行于 `torn-monitor-worker`，迁移、启停恢复及回滚边界见 [Torn监控工作器](docs/torn-monitor-worker.md)。首次切换使用 `scripts/ecs-update.sh --expected-sha <SHA> --only torn-monitor-worker,portal`；后续只更新Portal页面时使用 `--only portal`，不会重启该监控进程。修改扫描实现时须包含 `torn-monitor-worker`。旧 `--only company` / `--only undercut` 在已迁移环境会更新统一worker。
 
 **ECS 路径：** `/opt/navigation`

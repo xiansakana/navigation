@@ -1,6 +1,7 @@
 #!/bin/bash
 # ECS 安装 Docker + NapCat（在任意目录执行，会创建 /opt/napcat）
 set -e
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "==> 安装 Docker..."
 if ! command -v docker >/dev/null 2>&1; then
@@ -21,10 +22,11 @@ mkdir -p /opt/napcat/config /opt/napcat/ntqq
 cd /opt/napcat
 
 if [ ! -f docker-compose.yml ]; then
+    docker build -t navigation-napcat:jammy-security "$APP_DIR/napcat"
     cat > docker-compose.yml << 'EOF'
 services:
   napcat:
-    image: mlikiowa/napcat-docker@sha256:a6a4828778d3badfbc11316e4b0e09859b3309210329d19a9a6930e62540a8a0
+    image: navigation-napcat:jammy-security
     container_name: napcat
     hostname: napcat
     restart: always
@@ -46,14 +48,17 @@ services:
 EOF
 fi
 
-echo "==> 拉取并启动 NapCat..."
-docker compose pull
+echo "==> 启动 NapCat..."
+if docker compose config --images | grep -Fxq 'navigation-napcat:jammy-security' &&
+   ! docker image inspect navigation-napcat:jammy-security >/dev/null 2>&1; then
+    docker build -t navigation-napcat:jammy-security "$APP_DIR/napcat"
+fi
 docker compose up -d
 
 echo ""
 echo "NapCat 已启动。下一步："
-echo "  1. 阿里云安全组放行 6099（仅你的 IP 更好）"
-echo "  2. 浏览器打开: http://$(curl -s --connect-timeout 2 ifconfig.me || echo '123.56.235.12'):6099/webui"
+echo "  1. 在本机建立 SSH 隧道：ssh -N -L 6099:127.0.0.1:6099 <ECS SSH 地址>"
+echo "  2. 浏览器打开: http://127.0.0.1:6099/webui"
 echo "  3. 扫码登录 QQ → 网络配置 → 启用 HTTP 端口 3000，复制 HTTP Token"
 echo "  4. 编辑 /opt/qq-bot/config.json 填入 accessToken，server.host 保持 127.0.0.1"
 echo "  5. cd /opt/qq-bot && bash deploy-ecs.sh"
