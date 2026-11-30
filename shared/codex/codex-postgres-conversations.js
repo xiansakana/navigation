@@ -95,7 +95,8 @@ export function createPostgresCodexConversations(db, { formatReply, queue } = {}
       return scope.run(async client => {
         const { rows: [linked] } = await client.query('SELECT conversation_id FROM navigation.qq_codex_jobs WHERE id=$1 AND user_id=$2', [job.id, job.user_id]);
         let id = linked?.conversation_id || job.conversation_id || '';
-        if (job.origin !== 'web' && id) {
+        if (!id) return;
+        if (job.origin !== 'web') {
           const { rows: [existing] } = await client.query(`SELECT id FROM navigation.codex_conversations
             WHERE user_id=$1 AND project=$2 AND group_id=$3 AND session_id=$4 AND source='qq' AND id<>$5
             ORDER BY created_at,_sqlite_rowid LIMIT 1`, [job.user_id, job.project, job.group_id || '', sessionId, id]);
@@ -107,7 +108,7 @@ export function createPostgresCodexConversations(db, { formatReply, queue } = {}
           }
         }
         await client.query('UPDATE navigation.codex_conversations SET session_id=$3,updated_at=$4 WHERE user_id=$1 AND id=$2',
-          [job.user_id, sessionId, Date.now(), id]);
+          [job.user_id, id, sessionId, Date.now()]);
       });
     },
     async progress(job, event) {

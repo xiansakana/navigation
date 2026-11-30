@@ -49,6 +49,8 @@ test('the Codex worker claims and completes tasks without access to other servic
       const promoted = await worker.todos.promote(ready, {}, Date.now());
       const web = await worker.claim();
       assert.equal(web.id, promoted);
+      await worker.captureSession(web, 'web-fixture-thread');
+      assert.equal((await worker.conversations.get('owner', web.conversation_id)).session_id, 'web-fixture-thread');
       assert.equal(await worker.conversations.progress(web, {type:'turn.started'}), true);
       await worker.finish(web, {state:'succeeded',result:'web complete',sessionId:'web-fixture-thread'});
       await worker.todos.reconcile(Date.now());
