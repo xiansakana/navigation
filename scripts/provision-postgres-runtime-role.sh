@@ -28,6 +28,11 @@ case "${1:-}" in
         secret=/etc/navigation/qq-bot-postgres-password
         grants=qq-bot-permissions.sql
         ;;
+    codex-worker)
+        role=navigation_codex_worker
+        secret=/etc/navigation/codex-worker-postgres-password
+        grants=codex-worker-permissions.sql
+        ;;
     *) exit 2 ;;
 esac
 exec 9>"$secret.lock"

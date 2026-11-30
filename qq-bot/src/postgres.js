@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { createPostgresPool } from '../../shared/db/postgres/pool.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
-import { postgresUrlFor, usesScopedQqBotPostgres } from '../../shared/db/postgres/config.js';
+import { postgresUrlFor, usesScopedCodexWorkerPostgres, usesScopedQqBotPostgres } from '../../shared/db/postgres/config.js';
 import { createPostgresRbacStore } from '../../shared/db/postgres/rbac-store.js';
 
 const connections = new Map();
@@ -27,7 +27,7 @@ export function getPostgresMonitoring() {
 export async function getPostgresCodexIdentity() {
   const url = postgresUrlFor('identity');
   if (!url) return undefined;
-  const store = createPostgresRbacStore(await getPostgresDatabase(url), { readOnly: usesScopedQqBotPostgres() });
+  const store = createPostgresRbacStore(await getPostgresDatabase(url), { readOnly: usesScopedQqBotPostgres() || usesScopedCodexWorkerPostgres() });
   return async () => {
     const snapshot = await store.load();
     if (!snapshot) throw new Error('PostgreSQL 权限数据库未初始化');

@@ -107,6 +107,8 @@ Portal 的资源面板通过 `navigation-resource-collector.socket` 读取 PM2 �
 
 生产 PostgreSQL 环境中，标准 Portal 更新以 `navigation-portal` 启动主进程，只保留绑定低端口所需的 `CAP_NET_BIND_SERVICE`。切换前在回环临时端口用相同账号检查页面与 API，临时实例暂停领取队列任务。首次从 root 切换如果未通过生产验证，脚本恢复原进程身份。部署继续核对实际进程的 UID、GID 和 Linux capabilities。
 
+用 `--only codex-worker` 安装或恢复 Codex 工作器的 PostgreSQL 角色，再重启工作器。它可领取及完成任务、调度待办、追加回执，并只能访问共享 `meta` 中自己的心跳和认证监控记录。重新部署 Portal 或 QQ Bot 时，工作器继续使用已配置的专用角色。
+
 如需在 ECS 交互式执行：
 
 ```bash

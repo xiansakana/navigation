@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -365,12 +365,18 @@ if should_run napcat; then
     fi
 fi
 
+if [[ -n "$ONLY" && "$ROOT" == /opt/navigation ]] && should_run codex-worker; then
+    bash "$ROOT/scripts/provision-postgres-runtime-role.sh" codex-worker
+fi
+
 if should_run portal || should_run qq-bot; then
     bash "$ROOT/scripts/start-platform-workers.sh"
     (
         if [[ -f /etc/navigation/postgres.env ]]; then load_deployed_postgres_env; fi
         node "$ROOT/scripts/verify-platform.mjs"
     )
+elif should_run codex-worker; then
+    bash "$ROOT/scripts/start-platform-workers.sh" --only-codex
 fi
 pm2 save 2>/dev/null || true
 echo "==> 更新完成"

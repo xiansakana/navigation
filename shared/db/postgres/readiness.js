@@ -1,5 +1,5 @@
 import { postgresProductionTarget, usesScopedTornPostgres, usesScopedKnowledgeStoragePostgres,
-  usesScopedPortalBackgroundPostgres, usesScopedQqBotPostgres } from './config.js';
+  usesScopedPortalBackgroundPostgres, usesScopedQqBotPostgres, usesScopedCodexWorkerPostgres } from './config.js';
 
 const SCHEMA_VERSIONS = ['001-initial', '002-qqq-dip-state', '003-runtime-state'];
 const APPLICATION_SCHEMA_VERSION = SCHEMA_VERSIONS.at(-1);
@@ -171,11 +171,37 @@ async function verifyQqBotPostgresTarget(db, database) {
   throw Object.assign(new Error('QQ Bot 数据库权限不匹配'), { status: 503, code: 'POSTGRES_QQ_BOT_PERMISSIONS' });
 }
 
+async function verifyCodexWorkerPostgresTarget(db, database) {
+  const version = await verifyPostgresSchema(db, { expectedDatabase: database, expectedVersion: APPLICATION_SCHEMA_VERSION });
+  const { rows: [role] } = await db.query(`SELECT
+    current_setting('transaction_read_only') = 'off' AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_roles WHERE rolname = current_user AND rolname = 'navigation_codex_worker'
+      AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = current_user::regrole)
+    AND has_schema_privilege('navigation', 'USAGE') AND NOT has_schema_privilege('navigation', 'CREATE')
+    AND row_security_active('navigation.meta')
+    AND has_table_privilege('navigation.torn_worker_rbac', 'SELECT')
+    AND has_column_privilege('navigation.qq_codex_jobs', 'heartbeat', 'UPDATE')
+    AND has_column_privilege('navigation.codex_todos', 'job_id', 'UPDATE')
+    AND has_column_privilege('navigation.qq_codex_outbox', 'message', 'INSERT')
+    AND NOT has_any_column_privilege('navigation.qq_codex_outbox', 'SELECT,UPDATE')
+    AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname='navigation' AND c.relkind IN ('r','p','v','m','f')
+      AND (has_table_privilege(c.oid, 'TRUNCATE, TRIGGER') OR has_any_column_privilege(c.oid, 'REFERENCES')
+        OR (c.relname <> ALL($1) AND (has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE') OR has_table_privilege(c.oid, 'DELETE'))))
+    ) AS allowed`, [['navigation_schema_migrations', 'torn_worker_rbac', 'meta', 'qq_codex_jobs', 'qq_codex_settings',
+    'qq_codex_outbox', 'qq_codex_sessions', 'qq_codex_group_sessions', 'codex_conversations', 'codex_job_progress', 'codex_todos']]);
+  if (role?.allowed) return version;
+  throw Object.assign(new Error('Codex 工作器数据库权限不匹配'), { status: 503, code: 'POSTGRES_CODEX_WORKER_PERMISSIONS' });
+}
+
 export function verifyConfiguredPostgres(db) {
   const target = postgresProductionTarget();
   if (target && usesScopedTornPostgres()) return verifyTornPostgresTarget(db, target.database);
   if (target && usesScopedKnowledgeStoragePostgres()) return verifyKnowledgeStoragePostgresTarget(db, target.database);
   if (target && usesScopedPortalBackgroundPostgres()) return verifyPortalBackgroundPostgresTarget(db, target.database);
   if (target && usesScopedQqBotPostgres()) return verifyQqBotPostgresTarget(db, target.database);
+  if (target && usesScopedCodexWorkerPostgres()) return verifyCodexWorkerPostgresTarget(db, target.database);
   return target ? verifyPostgresApplicationTarget(db, target.database) : verifyPostgresSchema(db);
 }

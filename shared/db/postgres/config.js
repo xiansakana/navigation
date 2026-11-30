@@ -53,3 +53,7 @@ export function usesScopedPortalBackgroundPostgres(env = process.env) {
 export function usesScopedQqBotPostgres(env = process.env) {
   return env.NAVIGATION_QQ_BOT_POSTGRES_ROLE === '1';
 }
+
+export function usesScopedCodexWorkerPostgres(env = process.env) {
+  return env.NAVIGATION_CODEX_WORKER_POSTGRES_ROLE === '1';
+}
