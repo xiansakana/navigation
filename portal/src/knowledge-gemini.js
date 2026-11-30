@@ -10,7 +10,8 @@ import { createKnowledgeStore } from './knowledge-store.js';
 import { createPostgresKnowledgeStore } from './knowledge-postgres-store.js';
 import { downloadVideo } from './knowledge-download.js';
 import { hashFile, OpenListStorage, storageConfig } from './knowledge-storage.js';
-import { BAZI_VISUAL_POLICY, SOURCE_POLICY, assembleLearningNote, timestamp, runProcess } from './knowledge-model.js';
+import { BAZI_VISUAL_POLICY, SOURCE_POLICY, assembleLearningNote, timestamp } from './knowledge-model.js';
+import { runKnowledgeMedia } from './knowledge-media-process.js';
 import { parseVisualEvidence, visualChartAppendix } from './knowledge-visual-evidence.js';
 import { validateKnowledgeResult } from './knowledge-worker-api.js';
 import { geminiServerConfig } from './knowledge-gemini-config.js';
@@ -352,7 +353,7 @@ async function videoFile(store, row, directory, signal) {
     target, (range, attemptSignal) => storage.download(source.object_path, range, attemptSignal), signal);
 }
 
-export async function runGeminiJob(db, directoryFor, authorize, { accounts, generate = generateGeminiVideo, probe = runProcess, capture = runProcess } = {}) {
+export async function runGeminiJob(db, directoryFor, authorize, { accounts, generate = generateGeminiVideo, probe = runKnowledgeMedia, capture = runKnowledgeMedia } = {}) {
   const store = db.query ? createPostgresKnowledgeStore(db) : createKnowledgeStore(db);
   const credentials = knowledgeProviderCredentials(db);
   const server = accounts ? {} : geminiServerConfig();
@@ -412,7 +413,7 @@ export async function runGeminiJob(db, directoryFor, authorize, { accounts, gene
     if (!format) throw new Error('Gemini 视频格式不受支持');
     const duration = Number((await probe(process.env.KNOWLEDGE_IMPORT_FFPROBE || 'ffprobe',
       ['-v', 'error', '-protocol_whitelist', 'file', '-f', format,
-        '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], { signal, timeout: 20000 })).trim());
+        '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], { signal, timeout: 20000, inputs: [file] })).trim());
     if (!(duration > 0 && duration <= 14400)) throw new Error('视频时长无效或超过4小时');
     const checkpoint = await documentCheckpoint({ directory: directoryFor(id), uid, row, run: await store.reanalysis.get(uid, id),
       file, duration, model: primary, apiKey, ensureLease: progress });
@@ -440,9 +441,9 @@ export async function runGeminiJob(db, directoryFor, authorize, { accounts, gene
       try {
         const seek = Math.min(time, Math.max(0, duration - 0.05));
         await capture(process.env.KNOWLEDGE_IMPORT_FFMPEG || 'ffmpeg', [
-          '-nostdin', '-v', 'error', '-protocol_whitelist', 'file', '-ss', seek.toFixed(3), '-f', format, '-i', file,
+          '-nostdin', '-y', '-v', 'error', '-protocol_whitelist', 'file', '-ss', seek.toFixed(3), '-f', format, '-i', file,
           '-map', '0:V:0', '-frames:v', '1', '-vf', "scale='min(1280,iw)':-2", '-q:v', '4', target
-        ], { signal, timeout: 20000 });
+        ], { signal, timeout: 20000, inputs: [file], output: target });
         const { size: bytes } = await fsp.stat(target);
         if (bytes < 20 || bytes > 450000) throw new Error('截图文件大小无效');
         const jpeg = await fsp.readFile(target);

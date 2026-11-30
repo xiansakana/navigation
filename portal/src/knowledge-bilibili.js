@@ -3,7 +3,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { runProcess } from './knowledge-model.js';
+import { runKnowledgeMedia } from './knowledge-media-process.js';
 import { qualitySettings } from './knowledge-bilibili-account.js';
 
 const headers = { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' };
@@ -145,7 +145,7 @@ async function download(url, file, budget, fetcher, signal, progress) {
   } });
   await pipeline(Readable.fromWeb(response.body), limit, fs.createWriteStream(file, { mode: 0o600 }), { signal });
 }
-export async function downloadBilibili(input, directory, { fetcher = fetch, signal, cookie = '', quality = 80, strict = true, progress = () => {}, run = runProcess } = {}) {
+export async function downloadBilibili(input, directory, { fetcher = fetch, signal, cookie = '', quality = 80, strict = true, progress = () => {}, run = runKnowledgeMedia } = {}) {
   const meta = await inspectBilibili(input, { fetcher, signal, cookie });
   const data = await playback(meta, qualitySettings({ quality, strict }), fetcher, signal, cookie);
   const media = selectBilibiliMedia(data, { quality, strict }), urls = media.urls, budget = { remaining: IMPORT_LIMIT, downloaded: 0 };
@@ -154,14 +154,17 @@ export async function downloadBilibili(input, directory, { fetcher = fetch, sign
   try {
     for (let i = 0; i < urls.length; i++) await download(urls[i], path.join(temp, String(i)), budget, fetcher, signal, progress);
     const output = path.join(temp, 'merged.mp4');
-    const inputs = urls.flatMap((_, i) => ['-i', path.join(temp, String(i))]);
-    try { await run(process.env.KNOWLEDGE_IMPORT_FFMPEG || 'ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...inputs,
-      '-map', '0:v:0', '-map', (urls.length > 1 ? '1' : '0') + ':a:0', '-c', 'copy', '-movflags', '+faststart', output], { signal, timeout: 180000 }); }
+    const inputs = urls.map((_, i) => path.join(temp, String(i)));
+    try { await run(process.env.KNOWLEDGE_IMPORT_FFMPEG || 'ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
+      ...inputs.flatMap(file => ['-protocol_whitelist', 'file,pipe', '-i', file]),
+      '-map', '0:v:0', '-map', (urls.length > 1 ? '1' : '0') + ':a:0', '-c', 'copy', '-movflags', '+faststart', output],
+    { signal, timeout: 180000, inputs, output }); }
     catch { throw new Error('音视频合并失败，请检查服务器FFmpeg或改用上传文件'); }
     const size = (await fsp.stat(output)).size;
     if (size < 12 || size > IMPORT_LIMIT) throw new Error('下载的视频为空或超过1GB限制');
     let probe;
-    try { probe = JSON.parse(await run(process.env.KNOWLEDGE_IMPORT_FFPROBE || 'ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height', '-of', 'json', output], { signal, timeout: 20000 })); }
+    try { probe = JSON.parse(await run(process.env.KNOWLEDGE_IMPORT_FFPROBE || 'ffprobe', ['-v', 'error', '-protocol_whitelist', 'file,pipe',
+      '-show_entries', 'stream=codec_type,width,height', '-of', 'json', output], { signal, timeout: 20000, inputs: [output] })); }
     catch { throw new Error('无法验证下载视频的实际分辨率，请检查FFprobe'); }
     const v = probe.streams?.find(s => s.codec_type === 'video');
     if (!v || !Number.isSafeInteger(v.width) || !Number.isSafeInteger(v.height) || v.width <= 0 || v.height <= 0 || !probe.streams.some(s => s.codec_type === 'audio')) throw new Error('下载视频缺少有效画面或音轨');
