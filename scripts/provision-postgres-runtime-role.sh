@@ -23,6 +23,11 @@ case "${1:-}" in
         secret=/etc/navigation/portal-background-postgres-password
         grants=portal-background-permissions.sql
         ;;
+    qq-bot)
+        role=navigation_qq_bot
+        secret=/etc/navigation/qq-bot-postgres-password
+        grants=qq-bot-permissions.sql
+        ;;
     *) exit 2 ;;
 esac
 exec 9>"$secret.lock"

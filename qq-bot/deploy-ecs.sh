@@ -33,7 +33,9 @@ fi
 
 echo "==> 启动 qq-bot..."
 source "$APP_DIR/../scripts/load-deployed-postgres-env.sh"
+source "$ROOT/scripts/qq-bot-postgres-env.sh"
 load_pm2_postgres_env qq-bot
+load_qq_bot_postgres_env
 pm2 delete qq-bot 2>/dev/null || true
 pm2 start ecosystem.config.cjs
 verify_pm2_postgres_env qq-bot

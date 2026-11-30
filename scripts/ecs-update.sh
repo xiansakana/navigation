@@ -6,6 +6,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
+source "$ROOT/scripts/qq-bot-postgres-env.sh"
 source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
@@ -143,6 +144,7 @@ if should_run qq-bot; then
     if pm2 describe qq-bot >/dev/null 2>&1; then
         (
             load_pm2_postgres_env qq-bot
+            load_qq_bot_postgres_env
             pm2 startOrRestart ecosystem.config.cjs --update-env
             verify_service_ready qq-bot 8787
             verify_pm2_postgres_env qq-bot

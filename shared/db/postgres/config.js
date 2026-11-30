@@ -49,3 +49,7 @@ export function usesScopedKnowledgeStoragePostgres(env = process.env) {
 export function usesScopedPortalBackgroundPostgres(env = process.env) {
   return env.NAVIGATION_PORTAL_BACKGROUND_POSTGRES_ROLE === '1';
 }
+
+export function usesScopedQqBotPostgres(env = process.env) {
+  return env.NAVIGATION_QQ_BOT_POSTGRES_ROLE === '1';
+}

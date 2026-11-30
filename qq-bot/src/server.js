@@ -22,6 +22,7 @@ import { sendSlack } from './slack.js';
 import { createWatchdogStore, startLoginWatchdog } from './watchdog.js';
 import { getPostgresCodexIdentity, getPostgresMonitoring } from './postgres.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
+import { usesScopedQqBotPostgres } from '../../shared/db/postgres/config.js';
 import { startTiboResetMonitor } from './tibo-reset-monitor.js';
 import { createBusinessService } from './business.js';
 import { loadQqBotState, saveQqBotState } from './state-store.js';
@@ -256,6 +257,9 @@ export function createNotificationServer(initialConfig, options) {
 
 async function main() {
     var config = loadConfig();
+    if (usesScopedQqBotPostgres() && config.codex?.enabled && !config.codex.externalExecutor) {
+        throw new Error('独立数据库角色需要启用 Codex 外部工作器');
+    }
     var host = config.server.host || '127.0.0.1';
     var port = config.server.port || 8787;
     const [monitoringDb, readCodexRbac] = await Promise.all([getPostgresMonitoring(), getPostgresCodexIdentity()]);
