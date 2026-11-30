@@ -2,9 +2,10 @@ import os from 'node:os';
 import { readFile, readdir, statfs, access } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { createConnection } from 'node:net';
 import { promisify } from 'node:util';
 import { hasPermission } from './rbac.js';
+import { readServiceResources } from './resource-collector-client.js';
+export { readServiceResources } from './resource-collector-client.js';
 
 const runFile = promisify(execFile);
 const number = (value) => value == null || value === '' ? null : Number.isFinite(Number(value)) ? Number(value) : null;
@@ -148,29 +149,6 @@ export async function collectServiceResources() {
     sources: { pm2: providers[0].status === 'fulfilled', docker: providers[1].status === 'fulfilled', dockerStats: providers[2].status === 'fulfilled' },
     warnings: providers.flatMap((result, i) => result.status === 'rejected'
     ? [['PM2 服务信息暂不可用', 'Docker 容器信息暂不可用', 'Docker 资源统计暂不可用'][i]] : []) };
-}
-
-export async function readServiceResources(socketPath) {
-  const unavailable = { processes: [], containers: [], sources: { pm2: false, docker: false, dockerStats: false },
-    warnings: ['服务与容器监控暂不可用'] };
-  try {
-    const payload = await new Promise((resolve, reject) => {
-      const socket = createConnection(socketPath);
-      const chunks = [];
-      let size = 0;
-      socket.setTimeout(10000, () => socket.destroy(new Error('Resource collector timed out')));
-      socket.on('data', (chunk) => {
-        size += chunk.length;
-        if (size > 512 * 1024) return socket.destroy(new Error('Resource collector response is too large'));
-        chunks.push(chunk);
-      });
-      socket.once('error', reject);
-      socket.once('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    });
-    const data = JSON.parse(payload);
-    if (Array.isArray(data?.processes) && Array.isArray(data.containers) && Array.isArray(data.warnings) && data.sources) return data;
-  } catch { /* Keep host and module statistics available if the collector is unavailable. */ }
-  return unavailable;
 }
 
 const serviceResourceReader = () => process.env.NAVIGATION_RESOURCE_SOCKET

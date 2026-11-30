@@ -101,6 +101,8 @@ cd /opt/navigation
 
 标准路径的 Portal 部署通过 `navigation-portal-codex-control.socket` 提供 Codex 模型、状态、额度、历史及默认模型设置。套接字仅向 root 和 `navigation-portal` 组开放。部署先用专用账号通过套接字完成就绪探测，再更新 Portal。登录状态和历史沿用现有 Codex 目录，默认模型保存继续校验配置版本。套接字通过固定操作访问 Codex，启动参数及登录目录由服务端决定。
 
+Portal 的资源面板通过 `navigation-resource-collector.socket` 读取 PM2 和 Docker 指标。部署使用 `navigation-portal` 专用账号检查采集结果。该账号仅需连接采集套接字。
+
 如需在 ECS 交互式执行：
 
 ```bash

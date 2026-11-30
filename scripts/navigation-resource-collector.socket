@@ -4,6 +4,7 @@ Description=Navigation service resources socket
 [Socket]
 ListenStream=/run/navigation-resource-collector.sock
 Accept=yes
+SocketGroup=navigation-portal
 SocketMode=0660
 RemoveOnStop=yes
 MaxConnections=2

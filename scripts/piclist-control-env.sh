@@ -3,10 +3,8 @@
 load_piclist_control() {
     [[ "$ROOT" == /opt/navigation ]] || return 0
     local account=navigation-portal socket=/run/navigation-piclist-control.sock
-    if ! id "$account" >/dev/null 2>&1; then
-        useradd --system --user-group --no-create-home --home-dir /nonexistent --shell "$(command -v nologin)" "$account" || return
-    fi
-    [[ "$(id -u "$account")" != 0 && "$(id -G "$account")" == "$(id -g "$account")" ]] || return
+    source "$ROOT/scripts/portal-service-account.sh" || return
+    ensure_portal_service_account || return
     setfacl -m "u:$account:--x" "$ROOT" "$ROOT/portal" "$ROOT/portal/src" || return
     setfacl -m "u:$account:r--" "$ROOT/portal/src/piclist-control.js" || return
     install -m 0644 "$ROOT/scripts/navigation-piclist-control.socket" "$ROOT/scripts/navigation-piclist-control@.service" /etc/systemd/system/ || return
