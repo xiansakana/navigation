@@ -40,7 +40,7 @@ test('QQQ dip can record trades for its existing owner while other portfolios an
       await store.setSettings({intervalSeconds:45});
       assert.equal(store.getSettings().intervalSeconds,45);
       const result=await appendTradesApplyCash([{type:'buy',symbol:'QQQ',currency:'USD',shares:1,price:20,source:'qqq-dip',
-        name:'Fixture',trade_date:'2026-01-02',account_id:accountId}],{strategyFundId:accountId});
+        name:'Fixture',trade_date:new Date().toISOString(),account_id:accountId}],{strategyFundId:accountId});
       assert.equal(result.trades.length,1);
       assert.equal((await store.getCash()).strategyCashUsd,80);
       assert.deepEqual((await db.query('SELECT user_id FROM navigation.portfolio_users')).rows,[{user_id:'owner'}]);
