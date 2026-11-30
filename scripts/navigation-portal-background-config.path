@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch PicList configuration for Portal background
+
+[Path]
+PathChanged=/opt/navigation/piclist/data/config.json
+
+[Install]
+WantedBy=multi-user.target

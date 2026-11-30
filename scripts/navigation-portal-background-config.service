@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh private Portal background configuration
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/navigation
+ExecStart=/usr/bin/node /opt/navigation/scripts/project-portal-background-config.mjs
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/etc/navigation/portal-background
