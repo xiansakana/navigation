@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,knowledge-storage-worker,node-systemd-helpers,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -125,6 +125,10 @@ if [[ -n "$ONLY" && "$ROOT" == /opt/navigation ]] && should_run node-systemd-hel
         "$ROOT/scripts/navigation-codex-update.service" /etc/systemd/system/
     bash "$ROOT/scripts/install-resource-collector.sh"
     systemctl start navigation-portal-background-config.service
+fi
+
+if [[ "$ONLY" == pm2-node ]]; then
+    bash "$ROOT/scripts/migrate-pm2-node.sh"
 fi
 
 if should_run portal || should_run stock-manage || should_run qqq-dip; then
