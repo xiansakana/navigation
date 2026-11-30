@@ -6,11 +6,14 @@ import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { callNapCat } from '../integrations/napcat.js';
 
 export const MAX_ATTACHMENTS = 6;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+const execFileAsync = promisify(execFile);
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const mediaRoot = config => path.resolve(config.mediaDirectory || (config.logDirectory ? path.join(config.logDirectory, '..', 'media') : fileURLToPath(new URL('../../qq-bot/data/codex-media', import.meta.url))));
 const scopePath = (config, uid, group) => path.join(mediaRoot(config), hash(String(uid)), hash(String(group || '')));
@@ -170,13 +173,36 @@ export async function collectCodexArtifacts(config, job, media) {
     catch (error) { if (error.code !== 'EEXIST') throw error; }
     artifacts.push({jobId:job.id,file,name:entry.name,kind:imageExtension(bytes) && bytes.length <= 10 * 1024 * 1024 ? 'image' : 'file',size:bytes.length,sha256:digest});
   }
+  await shareCodexArtifacts(config, job, artifacts);
   return artifacts;
 }
 
-export async function sendCodexArtifact(config, target, artifact, { userId, groupId = '', api = callNapCat } = {}) {
+function artifactFilename(artifact) {
   if (!/^[a-f0-9]{64}\.bin$/.test(artifact.file || '') || artifact.sha256 + '.bin' !== artifact.file) throw new Error('返回文件标识无效');
+  return artifact.file;
+}
+
+export async function shareCodexArtifacts(config, job, artifacts, reader = process.env.NAVIGATION_CODEX_ARTIFACT_READER_UID) {
+  if (!reader || job.origin === 'web' || !artifacts.length) return;
+  if (!/^[1-9]\d*$/.test(reader)) throw new Error('QQ 附件读取账户无效');
+  const base = mediaRoot(config);
+  const scope = scopePath(config, job.user_id, job.group_id);
+  const root = jobPath(config, job);
+  const sent = path.join(root, 'sent');
+  if (await fs.realpath(sent) !== sent) throw new Error('附件目录不能包含符号链接');
+  const files = artifacts.map(artifact => path.join(sent, artifactFilename(artifact)));
+  for (const file of files) {
+    const info = await fs.lstat(file);
+    if (!info.isFile() || info.nlink !== 1) throw new Error('返回文件必须为普通文件');
+  }
+  const options = { timeout: 5000, env: { PATH: '/usr/bin:/bin' } };
+  await execFileAsync('/usr/bin/setfacl', ['-m', `u:${reader}:--x`, '--', base, path.dirname(scope), scope, root, sent], options);
+  await execFileAsync('/usr/bin/setfacl', ['-m', `u:${reader}:r--`, '--', ...files], options);
+}
+
+export async function sendCodexArtifact(config, target, artifact, { userId, groupId = '', api = callNapCat } = {}) {
   const root = jobPath(config.codex,{id:artifact.jobId,user_id:userId,group_id:groupId});
-  const bytes = await readRegularFile(path.join(root,'sent'),path.join(root,'sent',artifact.file));
+  const bytes = await readRegularFile(path.join(root,'sent'),path.join(root,'sent',artifactFilename(artifact)));
   if (hash(bytes) !== artifact.sha256 || bytes.length !== artifact.size) throw new Error('返回文件校验失败');
   const file = 'base64://' + bytes.toString('base64');
   const group = target.type === 'group';
