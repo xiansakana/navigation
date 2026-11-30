@@ -334,6 +334,7 @@ async function handleApi(req, res, url, session) {
     }
 
     if (url.pathname.startsWith('/api/piclist/')) {
+        if (!sameOriginWrite(req)) return json(res, 403, { ok: false, error: '不允许跨站写入' });
         let access;
         try {
             access = requestDataAccess(req, session, 'piclist', config, undefined, session.rbac);
@@ -362,8 +363,8 @@ async function handleApi(req, res, url, session) {
         }
         if (req.method === 'PUT' && url.pathname === '/api/piclist/config') {
             try {
-                var piclistBody = await readJson(req);
-                var saved = savePiclistConfig(piclistBody);
+                var piclistBody = await readJson(req, 64 * 1024);
+                var saved = await savePiclistConfig(piclistBody);
                 try {
                     var restarted = await restartPiclist();
                     return json(res, 200, { ok: true, config: saved, restart: restarted });

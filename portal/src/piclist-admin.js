@@ -3,7 +3,9 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { requestPiclistControl } from './piclist-control.js';
+import { requestPiclistConfig } from './piclist-config-client.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -126,12 +128,22 @@ export function applyPiclistConfigPatch(doc, input) {
     return doc;
 }
 
-export function savePiclistConfig(input) {
+export function writePiclistConfig(input) {
     var doc = applyPiclistConfigPatch(readPiclistConfig(), input);
-    var tempPath = CONFIG_PATH + '.tmp-' + process.pid;
-    fs.writeFileSync(tempPath, JSON.stringify(doc, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tempPath, CONFIG_PATH);
-    return publicPiclistConfig(doc);
+    const publicConfig = publicPiclistConfig(doc);
+    const tempPath = CONFIG_PATH + '.tmp-' + randomUUID();
+    const file = fs.openSync(tempPath, 'wx', 0o600);
+    try {
+        try { fs.writeFileSync(file, JSON.stringify(doc, null, 2) + '\n', 'utf8'); }
+        finally { fs.closeSync(file); }
+        fs.renameSync(tempPath, CONFIG_PATH);
+    } finally { fs.rmSync(tempPath, { force: true }); }
+    return publicConfig;
+}
+
+export function savePiclistConfig(input) {
+    const socket = process.env.NAVIGATION_PICLIST_CONFIG_SOCKET;
+    return socket ? requestPiclistConfig(socket, 'save', input) : writePiclistConfig(input);
 }
 
 async function inspectContainer() {

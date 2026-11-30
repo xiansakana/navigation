@@ -27,6 +27,9 @@ test('PicList viewers receive HTTP status and editors receive management details
   assert.equal(editor.data.status.config.bucketName, 'fixture-bucket');
   assert.equal(editor.data.status.config.endpoint, 'https://storage.example.invalid');
   assert.ok(editor.data.status.container);
+  const crossOrigin = { headers: { Origin: 'https://other.example.invalid' }, body: {} };
+  assert.equal((await f.request('/api/piclist/config', { ...crossOrigin, method: 'PUT' })).status, 403);
+  assert.equal((await f.request('/api/piclist/restart', { ...crossOrigin, method: 'POST' })).status, 403);
 });
 
 test('real Portal enforces shared read/write scopes, spoofing protection, policy revocation and audit identity', { timeout: 20000 }, async () => {

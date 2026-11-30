@@ -4,6 +4,7 @@ import { readCodexCatalog, readCodexStatus, writeCodexDefaults } from '../shared
 import { readCodexUsage } from '../shared/codex/codex-usage.js';
 import { nativeSessionReader } from '../portal/src/codex-server-sessions.js';
 import { codexControlRequestLimit, codexControlResponseLimit } from '../portal/src/codex-control-socket.js';
+import { readLocalJsonRequest } from '../portal/src/local-json-control.js';
 
 const invalid = 'Codex 控制请求无效';
 const unavailable = '服务器 Codex 控制服务暂不可用';
@@ -18,24 +19,6 @@ const safeErrors = new Set([
 function exactKeys(input, keys) {
   return input && typeof input === 'object' && !Array.isArray(input)
     && Object.keys(input).length === keys.length && keys.every(key => Object.hasOwn(input, key));
-}
-
-async function readRequest(stream) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of stream) {
-    size += chunk.length;
-    if (size > codexControlRequestLimit) break;
-    const end = chunk.indexOf(10);
-    if (end === -1) chunks.push(chunk);
-    else {
-      if (end !== chunk.length - 1) break;
-      chunks.push(chunk.subarray(0, end));
-      try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-      catch { break; }
-    }
-  }
-  throw new Error(invalid);
 }
 
 export async function runCodexControl(request, { load = codexConfig, catalog = readCodexCatalog,
@@ -68,7 +51,7 @@ export async function runCodexControl(request, { load = codexConfig, catalog = r
 if (import.meta.main) {
   try {
     const timer = setTimeout(() => stdin.destroy(), 4000);
-    const request = await readRequest(stdin).finally(() => clearTimeout(timer));
+    const request = await readLocalJsonRequest(stdin, codexControlRequestLimit, invalid).finally(() => clearTimeout(timer));
     const value = await runCodexControl(request);
     const response = JSON.stringify({ ok: true, value });
     if (Buffer.byteLength(response) > codexControlResponseLimit) throw new Error(unavailable);

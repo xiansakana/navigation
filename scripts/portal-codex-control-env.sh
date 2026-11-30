@@ -13,7 +13,7 @@ load_portal_codex_control() {
         echo 'Portal account must not have access to the root home directory' >&2
         return 1
     fi
-    setfacl -m "u:$account:r--" "$ROOT/portal/src/codex-control-socket.js" || return
+    setfacl -m "u:$account:r--" "$ROOT/portal/src/codex-control-socket.js" "$ROOT/portal/src/local-json-control.js" || return
     (
         cd "$ROOT" || exit
         runuser -u "$account" -- node --input-type=module - "$socket" <<'JS'
