@@ -60,8 +60,8 @@ if (process.argv.includes('--portal-account')) {
   if (!knowledge.ok || !(await knowledge.json()).ok) throw new Error('Knowledge list check failed');
   const bookkeeping = await probe('/api/bookkeeping/accounts');
   if (!bookkeeping.ok || !(await bookkeeping.json()).ok) throw new Error('Bookkeeping accounts check failed');
-  const blog = await probe('/blog/');
-  if (!blog.ok || !(await blog.text()).includes('blog')) throw new Error('Blog page check failed');
+  const blog = await probe('/api/blog/posts');
+  if (!blog.ok || !(await blog.json()).ok) throw new Error('Blog feed check failed');
   const piclist = await probe('/api/piclist/status');
   const imageService = await piclist.json();
   if (!piclist.ok || !imageService.status?.config || !imageService.status.config.serverKeyConfigured || !imageService.status.container?.running) {
