@@ -1,4 +1,5 @@
-import { getDatabase, loadRbacBlob } from '../db/index.js';
+import { getDatabase } from '../db/connection.js';
+import { loadRbacBlob } from '../db/rbac-store.js';
 import { hasPermission, resolveUserPermissions } from '../auth/permissions.js';
 import { createCodexStoreRuntime } from './codex-store-runtime.js';
 import { createTodoScheduler } from './codex-todos.js';

@@ -1,4 +1,4 @@
-import { getDatabase } from '../db/index.js';
+import { getDatabase } from '../db/connection.js';
 import { createCodexStore } from './codex-store.js';
 import { createPostgresCodexStore } from './codex-postgres-store.js';
 

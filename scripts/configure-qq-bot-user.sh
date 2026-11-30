@@ -38,7 +38,6 @@ JS
 
 setfacl -m "u:$account:--x" "$root" "$root/qq-bot" "$root/qq-bot/data" /etc/navigation
 setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/qq-bot/src" "$root/qq-bot/public" "$root/qq-bot/node_modules"
-bash "$root/scripts/share-portfolio-module-code.sh" "$account"
 
 settings=/etc/navigation/qq-bot
 [[ ! -L "$settings" ]]
