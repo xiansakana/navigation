@@ -18,6 +18,11 @@ case "${1:-}" in
         secret=/etc/navigation/knowledge-storage-postgres-password
         grants=knowledge-storage-permissions.sql
         ;;
+    portal-background)
+        role=navigation_portal_background
+        secret=/etc/navigation/portal-background-postgres-password
+        grants=portal-background-permissions.sql
+        ;;
     *) exit 2 ;;
 esac
 exec 9>"$secret.lock"

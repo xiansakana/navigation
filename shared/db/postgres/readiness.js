@@ -1,4 +1,5 @@
-import { postgresProductionTarget, usesScopedTornPostgres, usesScopedKnowledgeStoragePostgres } from './config.js';
+import { postgresProductionTarget, usesScopedTornPostgres, usesScopedKnowledgeStoragePostgres,
+  usesScopedPortalBackgroundPostgres } from './config.js';
 
 const SCHEMA_VERSIONS = ['001-initial', '002-qqq-dip-state', '003-runtime-state'];
 const APPLICATION_SCHEMA_VERSION = SCHEMA_VERSIONS.at(-1);
@@ -115,9 +116,39 @@ async function verifyKnowledgeStoragePostgresTarget(db, database) {
   throw Object.assign(new Error('知识库归档工作器数据库权限不匹配'), { status: 503, code: 'POSTGRES_KNOWLEDGE_STORAGE_PERMISSIONS' });
 }
 
+async function verifyPortalBackgroundPostgresTarget(db, database) {
+  const version = await verifyPostgresSchema(db, { expectedDatabase: database, expectedVersion: APPLICATION_SCHEMA_VERSION });
+  const { rows: [role] } = await db.query(`SELECT
+    current_setting('transaction_read_only') = 'off' AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_roles WHERE rolname = current_user AND rolname = 'navigation_portal_background'
+      AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = current_user::regrole)
+    AND has_schema_privilege('navigation', 'USAGE') AND NOT has_schema_privilege('navigation', 'CREATE')
+    AND has_function_privilege('navigation.touch_portal_background_heartbeat()', 'EXECUTE')
+    AND has_function_privilege('navigation.lock_background_video_post(text)', 'EXECUTE')
+    AND has_table_privilege('navigation.torn_worker_rbac', 'SELECT')
+    AND has_column_privilege('navigation.blog_video_uploads', 'state', 'UPDATE')
+    AND has_column_privilege('navigation.blog_media', 'thumbnail_data', 'UPDATE')
+    AND has_table_privilege('navigation.bookkeeping_asset_snapshots', 'INSERT')
+    AND NOT has_any_column_privilege('navigation.rbac_snapshot', 'SELECT, INSERT, UPDATE')
+    AND NOT has_any_column_privilege('navigation.blog_posts', 'SELECT, INSERT, UPDATE')
+    AND NOT has_any_column_privilege('navigation.portfolio_users', 'INSERT, UPDATE')
+    AND NOT has_any_column_privilege('navigation.bookkeeping_entries', 'INSERT, UPDATE')
+    AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname='navigation' AND c.relkind IN ('r','p','v','m','f')
+      AND (has_table_privilege(c.oid, 'TRUNCATE, TRIGGER')
+        OR has_any_column_privilege(c.oid, 'REFERENCES')
+        OR (c.relname <> 'blog_media_cleanup' AND has_table_privilege(c.oid, 'DELETE')))
+    ) AS allowed`);
+  if (role?.allowed) return version;
+  throw Object.assign(new Error('Portal 后台数据库权限不匹配'), { status: 503, code: 'POSTGRES_PORTAL_BACKGROUND_PERMISSIONS' });
+}
+
 export function verifyConfiguredPostgres(db) {
   const target = postgresProductionTarget();
   if (target && usesScopedTornPostgres()) return verifyTornPostgresTarget(db, target.database);
   if (target && usesScopedKnowledgeStoragePostgres()) return verifyKnowledgeStoragePostgresTarget(db, target.database);
+  if (target && usesScopedPortalBackgroundPostgres()) return verifyPortalBackgroundPostgresTarget(db, target.database);
   return target ? verifyPostgresApplicationTarget(db, target.database) : verifyPostgresSchema(db);
 }

@@ -45,3 +45,7 @@ export function usesScopedTornPostgres(env = process.env) {
 export function usesScopedKnowledgeStoragePostgres(env = process.env) {
   return env.NAVIGATION_KNOWLEDGE_STORAGE_POSTGRES_ROLE === '1';
 }
+
+export function usesScopedPortalBackgroundPostgres(env = process.env) {
+  return env.NAVIGATION_PORTAL_BACKGROUND_POSTGRES_ROLE === '1';
+}

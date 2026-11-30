@@ -1,5 +1,5 @@
 import { getDatabase, closeDatabase } from '../../shared/db/index.js';
-import { postgresUrlFor } from '../../shared/db/postgres/config.js';
+import { postgresUrlFor, usesScopedPortalBackgroundPostgres } from '../../shared/db/postgres/config.js';
 import { portalPostgresDatabase } from './postgres.js';
 import { loadConfig } from './config.js';
 import { startMediaCleanup } from './blog-media-cleanup.js';
@@ -23,7 +23,9 @@ void resumeBlog();
 const videos = setInterval(resumeBlog, 10000);
 const heartbeat = setInterval(async () => {
   try {
-    if (heartbeatDb) {
+    if (heartbeatDb && usesScopedPortalBackgroundPostgres()) {
+      await heartbeatDb.query('SELECT navigation.touch_portal_background_heartbeat()');
+    } else if (heartbeatDb) {
       await heartbeatDb.query(`INSERT INTO navigation.meta(key,value) VALUES('portal_background_heartbeat',$1)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [String(Date.now())]);
     } else {

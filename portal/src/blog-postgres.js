@@ -4,6 +4,7 @@ import { contentSearchText, normalizeContent, normalizeLocation, normalizeSearch
 import { normalizeMediaPosition } from './blog-media-storage.js';
 import { presentBlogPosts } from './blog-read.js';
 import { normalizeVisibility, postWriteAccess, visibilityFilter } from './blog-visibility.js';
+import { usesScopedPortalBackgroundPostgres } from '../../shared/db/postgres/config.js';
 
 const key = () => randomUUID().replaceAll('-', '');
 const date = () => new Date().toISOString();
@@ -143,7 +144,10 @@ export function createPostgresBlogRepository(db) {
     },
     completeVideo(upload, session, item) {
       return db.transaction(async client => {
-        const access = postWriteAccess(await getPost(client, upload.post_id, true), session);
+        const post = usesScopedPortalBackgroundPostgres()
+          ? await first(client, 'SELECT author_id FROM navigation.lock_background_video_post($1)', [upload.post_id])
+          : await getPost(client, upload.post_id, true);
+        const access = postWriteAccess(post, session);
         if (access.status !== 200) return access;
         const current = await first(client, 'SELECT state FROM navigation.blog_video_uploads WHERE id=$1 FOR UPDATE', [upload.id]);
         if (!current || current.state !== 'storing') return { status: 404 };

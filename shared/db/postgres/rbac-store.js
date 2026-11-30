@@ -1,7 +1,7 @@
 import { revisionKey, staleRbacError } from '../rbac-store.js';
 
-export function createPostgresRbacStore(db, { tornWorker = false } = {}) {
-  const table = tornWorker ? 'navigation.torn_worker_rbac' : 'navigation.rbac_snapshot';
+export function createPostgresRbacStore(db, { readOnly = false } = {}) {
+  const table = readOnly ? 'navigation.torn_worker_rbac' : 'navigation.rbac_snapshot';
   return {
     async revision() {
       const { rows } = await db.query(`SELECT revision FROM ${table} WHERE id = 1`);
@@ -10,12 +10,12 @@ export function createPostgresRbacStore(db, { tornWorker = false } = {}) {
     async load() {
       const { rows: [row] } = await db.query(`SELECT payload, revision FROM ${table} WHERE id = 1`);
       if (!row) return null;
-      const data = tornWorker ? row.payload : JSON.parse(row.payload);
+      const data = readOnly ? row.payload : JSON.parse(row.payload);
       Object.defineProperty(data, revisionKey, { value: BigInt(row.revision), writable: true, configurable: true });
       return data;
     },
     async save(data) {
-      if (tornWorker) throw new Error('Torn worker identity is read-only');
+      if (readOnly) throw new Error('Worker identity is read-only');
       const expected = BigInt(data[revisionKey] ?? 0);
       const payload = JSON.stringify(data);
       const { rows } = expected === 0n
