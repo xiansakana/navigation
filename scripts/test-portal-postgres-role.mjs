@@ -61,7 +61,7 @@ test('Portal retains business operations using a dedicated database role', async
       assert.equal(accounts.find(account => account.id === linkedId)?.balance, 200);
       assert.deepEqual(await ledger.accounts('other'), []);
 
-      await store.saveSettings('owner', { groupReply: 'group' });
+      await store.saveSettings('owner', { groups: ['33333333'], groupReply: 'group' });
       assert.equal((await store.settings('owner')).groupReply, 'group');
       await store.saveRuntime('owner', '', { model: 'fixture-model' });
       assert.equal((await store.runtime('owner')).model, 'fixture-model');
@@ -76,7 +76,7 @@ test('Portal retains business operations using a dedicated database role', async
       const [legacy] = await store.conversations.list('legacy');
       assert.equal((await store.conversations.jobs('legacy', legacy.id))[0].prompt, 'historic QQ task');
       const todo = await store.todos.create('owner', '12345678', { title: 'Fixture', project: 'navigation',
-        prompt: 'fixture task', runtime: {}, requestId: 'portal-todo-1' });
+        prompt: 'fixture task', runtime: {}, autoRun: true, requestId: 'portal-todo-1' });
       assert.equal((await store.todos.list('owner'))[0].id, todo.id);
       assert.ok((await moduleInventoryPostgres(db)).some(module => module.id === 'codex-cli'));
 
