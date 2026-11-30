@@ -61,7 +61,7 @@ switch_daemon() {
     verify_navigation_systemd_node "$unit" || return
     sleep 2
     "$NAVIGATION_NODE" scripts/verify-pm2-restoration.mjs "$backup/dump.pm2" "$NAVIGATION_NODE" "$cli" || return
-    "$NAVIGATION_NODE" scripts/verify-platform.mjs || return
+    "$NAVIGATION_NODE" scripts/verify-platform.mjs --all-pm2-services || return
     "$NAVIGATION_NODE" "$cli" save
 }
 
@@ -76,7 +76,7 @@ if ! switch_daemon; then
     install -m 0600 "$backup/dump.pm2" "$PM2_HOME/dump.pm2"
     "$old_node" "$cli" resurrect
     "$NAVIGATION_NODE" scripts/verify-pm2-restoration.mjs "$backup/dump.pm2" "$NAVIGATION_NODE" "$cli"
-    "$NAVIGATION_NODE" scripts/verify-platform.mjs
+    "$NAVIGATION_NODE" scripts/verify-platform.mjs --all-pm2-services
     echo 'Restored the previous PM2 daemon and process list after the cutover failed.' >&2
     exit 1
 fi

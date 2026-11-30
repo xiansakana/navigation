@@ -13,6 +13,12 @@ if (config.runtime?.tornMonitorWorker) {
   const { tornWorkerPort } = await import('../portal/src/torn-worker-transport.js');
   readiness.push('http://127.0.0.1:' + tornWorkerPort(config) + '/readyz');
 }
+if (process.argv.includes('--all-pm2-services')) {
+  for (const [service, fallback] of [['stock-manage', 5000], ['qqq-dip', 5001], ['qq-bot', 8787]]) {
+    const { server } = JSON.parse(fs.readFileSync(new URL(`../${service}/config.json`, import.meta.url), 'utf8'));
+    readiness.push(`http://127.0.0.1:${server?.port || fallback}/readyz`);
+  }
+}
 let admin;
 if (postgresUrlFor('identity')) {
   const { portalIdentity } = await import('../portal/src/postgres-rbac.js');
