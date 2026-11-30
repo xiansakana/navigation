@@ -27,8 +27,20 @@ mkdir -p data
 
 echo "==> 启动 qqq-dip..."
 npm install -g pm2 2>/dev/null || true
-pm2 delete qqq-dip 2>/dev/null || true
-TRUST_PROXY=1 pm2 start src/server.js --name qqq-dip --interpreter "${NAVIGATION_NODE:-node}"
+if [[ "$ROOT" == /opt/navigation && -f /etc/navigation/qqq-dip-postgres-password ]]; then
+    source "$ROOT/scripts/load-deployed-postgres-env.sh"
+    source "$ROOT/scripts/qqq-dip-postgres-env.sh"
+    load_pm2_postgres_env qqq-dip
+    load_qqq_dip_postgres_env
+    identities="$(bash "$ROOT/scripts/configure-market-service-user.sh" qqq-dip)"
+    read -r NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID <<< "$identities"
+    export NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID
+    pm2 startOrRestart ecosystem.config.cjs --update-env
+    verify_pm2_postgres_env qqq-dip
+else
+    pm2 delete qqq-dip 2>/dev/null || true
+    TRUST_PROXY=1 pm2 start src/server.js --name qqq-dip --interpreter "${NAVIGATION_NODE:-node}"
+fi
 verify_navigation_node qqq-dip
 pm2 save
 

@@ -10,6 +10,7 @@ source "$ROOT/scripts/qq-bot-postgres-env.sh"
 source "$ROOT/scripts/qq-bot-restart-env.sh"
 source "$ROOT/scripts/qq-bot-catalog-env.sh"
 source "$ROOT/scripts/start-qq-bot.sh"
+source "$ROOT/scripts/qqq-dip-postgres-env.sh"
 source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/piclist-control-env.sh"
@@ -270,6 +271,10 @@ if should_run qqq-dip; then
         if [[ -f /etc/navigation/postgres.env ]]; then
             (
                 load_pm2_postgres_env qqq-dip
+                if [[ "$ROOT" == /opt/navigation ]]; then
+                    if [[ -n "$ONLY" ]]; then bash "$ROOT/scripts/provision-postgres-runtime-role.sh" qqq-dip; fi
+                    load_qqq_dip_postgres_env
+                fi
                 identities="$(bash "$ROOT/scripts/configure-market-service-user.sh" qqq-dip)"
                 read -r NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID <<< "$identities"
                 export NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID

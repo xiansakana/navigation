@@ -1,5 +1,5 @@
 import { postgresProductionTarget, usesScopedTornPostgres, usesScopedKnowledgeStoragePostgres,
-  usesScopedPortalBackgroundPostgres, usesScopedQqBotPostgres, usesScopedCodexWorkerPostgres } from './config.js';
+  usesScopedPortalBackgroundPostgres, usesScopedQqBotPostgres, usesScopedCodexWorkerPostgres, usesScopedQqqDipPostgres } from './config.js';
 
 const SCHEMA_VERSIONS = ['001-initial', '002-qqq-dip-state', '003-runtime-state'];
 const APPLICATION_SCHEMA_VERSION = SCHEMA_VERSIONS.at(-1);
@@ -196,6 +196,29 @@ async function verifyCodexWorkerPostgresTarget(db, database) {
   throw Object.assign(new Error('Codex 工作器数据库权限不匹配'), { status: 503, code: 'POSTGRES_CODEX_WORKER_PERMISSIONS' });
 }
 
+async function verifyQqqDipPostgresTarget(db, database) {
+  const version = await verifyPostgresSchema(db, { expectedDatabase: database, expectedVersion: APPLICATION_SCHEMA_VERSION });
+  const tables = ['qqq_dip_state', 'portfolio_users', 'investment_accounts', 'fund_holdings', 'dip_cash_funds',
+    'bookkeeping_accounts', 'bookkeeping_entries', 'investment_account_audit', 'dip_cash_fund_audit', 'portfolio_user_meta'];
+  const { rows: [role] } = await db.query(`SELECT
+    current_setting('transaction_read_only')='off' AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND rolname='navigation_qqq_dip'
+      AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=current_user::regrole)
+    AND NOT has_schema_privilege('navigation','CREATE') AND navigation.qqq_dip_owner() IS NOT NULL
+    AND (SELECT count(*) FROM pg_policies WHERE schemaname='navigation' AND tablename::text=ANY($1::text[])
+      AND policyname='qqq_dip_owner_scope' AND permissive='RESTRICTIVE' AND roles=ARRAY[current_user]::name[]) = cardinality($1::text[])
+    AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='navigation' AND c.relkind IN ('r','p','v','m','f')
+        AND (has_table_privilege(c.oid,'DELETE, TRUNCATE, TRIGGER') OR has_any_column_privilege(c.oid,'REFERENCES')
+          OR (c.relname::text=ANY($1::text[]) AND NOT row_security_active(c.oid))
+          OR (c.relname::text<>ALL($1::text[]) AND c.relname<>'navigation_schema_migrations' AND has_any_column_privilege(c.oid,'SELECT, INSERT, UPDATE')))
+    ) AS allowed`, [tables]);
+  if (role?.allowed) return version;
+  throw Object.assign(new Error('抄底监控数据库权限不匹配'), { status: 503, code:'POSTGRES_QQQ_DIP_PERMISSIONS' });
+}
+
 export function verifyConfiguredPostgres(db) {
   const target = postgresProductionTarget();
   if (target && usesScopedTornPostgres()) return verifyTornPostgresTarget(db, target.database);
@@ -203,5 +226,6 @@ export function verifyConfiguredPostgres(db) {
   if (target && usesScopedPortalBackgroundPostgres()) return verifyPortalBackgroundPostgresTarget(db, target.database);
   if (target && usesScopedQqBotPostgres()) return verifyQqBotPostgresTarget(db, target.database);
   if (target && usesScopedCodexWorkerPostgres()) return verifyCodexWorkerPostgresTarget(db, target.database);
+  if (target && usesScopedQqqDipPostgres()) return verifyQqqDipPostgresTarget(db, target.database);
   return target ? verifyPostgresApplicationTarget(db, target.database) : verifyPostgresSchema(db);
 }

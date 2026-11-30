@@ -33,6 +33,11 @@ case "${1:-}" in
         secret=/etc/navigation/codex-worker-postgres-password
         grants=codex-worker-permissions.sql
         ;;
+    qqq-dip)
+        role=navigation_qqq_dip
+        secret=/etc/navigation/qqq-dip-postgres-password
+        grants=qqq-dip-permissions.sql
+        ;;
     *) exit 2 ;;
 esac
 exec 9>"$secret.lock"

@@ -104,7 +104,9 @@ function createPostgresBackend(db, options = {}) {
   const defaultUserId = async () => {
     if (defaultUser !== undefined) return defaultUser;
     try {
-      const { rows: [row] } = await db.query("SELECT value FROM navigation.meta WHERE key='portfolio_legacy_owner'");
+      const { rows: [row] } = await db.query(options.scopedDipOwner
+        ? 'SELECT navigation.qqq_dip_owner() AS value'
+        : "SELECT value FROM navigation.meta WHERE key='portfolio_legacy_owner'");
       defaultUser = row?.value || null;
     } catch {
       defaultUser = null;
@@ -142,8 +144,8 @@ function createPostgresBackend(db, options = {}) {
   };
 }
 
-export async function createPortfolioBackend({ dbPath, database = null, sqlite = null, bookkeepingDatabase = null } = {}) {
-  if (database) return createPostgresBackend(database, { sqlite, bookkeepingDatabase });
+export async function createPortfolioBackend({ dbPath, database = null, sqlite = null, bookkeepingDatabase = null, scopedDipOwner = false } = {}) {
+  if (database) return createPostgresBackend(database, { sqlite, bookkeepingDatabase, scopedDipOwner });
   const sqliteDb = sqlite || getDatabase({ dbPath });
   return createSqliteBackend(sqliteDb);
 }

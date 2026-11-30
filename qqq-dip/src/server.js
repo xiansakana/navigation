@@ -4,7 +4,7 @@ import { createPortfolioIdentityMiddleware, currentPortfolioUserId } from '../..
 import { getDatabase } from '../../shared/db/index.js';
 import { createPostgresPool } from '../../shared/db/postgres/pool.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
-import { postgresUrlFor } from '../../shared/db/postgres/config.js';
+import { postgresUrlFor, usesScopedQqqDipPostgres } from '../../shared/db/postgres/config.js';
 import { createPortfolioBackend } from '../../shared/db/portfolio-runtime.js';
 import { configurePortfolioBackend } from '../../shared/db/portfolio-bridge.js';
 import { configureQuoteNetwork } from '../../shared/quote-network.js';
@@ -43,7 +43,7 @@ const bookkeepingDatabase = bookkeepingUrl && createPostgresPool(pg.Pool, bookke
 if (bookkeepingDatabase) await verifyConfiguredPostgres(bookkeepingDatabase);
 const portfolioDb = portfolioDatabase && bookkeepingDatabase ? null : getDatabase({});
 const portfolioBackend = await createPortfolioBackend({
-  database: portfolioDatabase, sqlite: portfolioDb, bookkeepingDatabase
+  database: portfolioDatabase, sqlite: portfolioDb, bookkeepingDatabase, scopedDipOwner: usesScopedQqqDipPostgres()
 });
 configurePortfolioBackend(portfolioBackend);
 

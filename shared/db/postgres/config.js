@@ -57,3 +57,7 @@ export function usesScopedQqBotPostgres(env = process.env) {
 export function usesScopedCodexWorkerPostgres(env = process.env) {
   return env.NAVIGATION_CODEX_WORKER_POSTGRES_ROLE === '1';
 }
+
+export function usesScopedQqqDipPostgres(env = process.env) {
+  return env.NAVIGATION_QQQ_DIP_POSTGRES_ROLE === '1';
+}
