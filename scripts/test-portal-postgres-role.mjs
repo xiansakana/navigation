@@ -63,10 +63,10 @@ test('Portal retains business operations using a dedicated database role', async
 
       await store.saveSettings('owner', { groups: ['33333333'], groupReply: 'group' });
       assert.equal((await store.settings('owner')).groupReply, 'group');
-      await store.saveRuntime('owner', '', { model: 'fixture-model' });
+      await store.saveRuntime('owner', '', { model: 'fixture-model', effort: 'high' });
       assert.equal((await store.runtime('owner')).model, 'fixture-model');
       const conversation = await store.conversations.create('owner', 'navigation');
-      const input = { prompt: 'fixture task', requestId: 'portal-request-1' };
+      const input = { prompt: 'fixture task', runtime: {}, requestId: 'portal-request-1' };
       const job = await store.conversations.enqueue('owner', '12345678', conversation.id, input);
       assert.equal(await store.conversations.enqueue('owner', '12345678', conversation.id, input), job);
       assert.equal(await store.conversations.stop('other', conversation.id), 0);
