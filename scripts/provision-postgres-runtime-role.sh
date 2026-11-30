@@ -6,6 +6,7 @@ root="$(cd "$(dirname "$0")/.." && pwd -P)"
 role=navigation_torn_worker
 secret=/etc/navigation/torn-worker-postgres-password
 grants=torn-worker-permissions.sql
+schema=()
 case "${1:-}" in
     torn) ;;
     application)
@@ -47,6 +48,7 @@ case "${1:-}" in
         role=navigation_portal
         secret=/etc/navigation/portal-postgres-password
         grants=portal-permissions.sql
+        schema+=("$root/shared/db/postgres/knowledge-gemini-cooldowns.sql")
         ;;
     *) exit 2 ;;
 esac
@@ -65,6 +67,6 @@ password="$(cat "$secret")"
 [[ "$password" =~ ^[a-f0-9]{64}$ ]]
 
 psql=(docker exec -i navigation-postgres-postgres-1 psql -X -q -v ON_ERROR_STOP=1 -U navigation_db_admin -d navigation)
-"${psql[@]}" --single-transaction -f - < "$root/shared/db/postgres/$grants"
+cat "${schema[@]}" "$root/shared/db/postgres/$grants" | "${psql[@]}" --single-transaction -f -
 printf '%s\n%s\n' "$password" "$password" | "${psql[@]}" -c "\password $role"
 "${psql[@]}" -c "ALTER ROLE $role LOGIN"

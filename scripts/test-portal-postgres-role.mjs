@@ -23,9 +23,12 @@ test('Portal retains business operations using a dedicated database role', async
         catch (error) { await client.query('ROLLBACK'); throw error; }
       }
     };
+    let provisioned = false;
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('knowledge-gemini-cooldowns.sql'));
       await client.query(sql('portal-permissions.sql'));
+      provisioned = true;
       await client.query(sql('portal-permissions.sql'));
       await client.query(`INSERT INTO navigation.meta(key,value) VALUES ('portfolio_legacy_owner','owner'),
         ('portal_background_heartbeat','1'),('torn_monitor_worker_heartbeat','1'),('codex_worker_heartbeat','1'),('private_worker_key','fixture')`);
@@ -90,8 +93,10 @@ test('Portal retains business operations using a dedicated database role', async
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      await client.query('DROP OWNED BY navigation_portal');
-      await client.query('DROP ROLE navigation_portal');
+      if (provisioned) {
+        await client.query('DROP OWNED BY navigation_portal');
+        await client.query('DROP ROLE navigation_portal');
+      }
     }
   });
 });
