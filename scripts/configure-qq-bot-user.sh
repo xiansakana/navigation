@@ -38,6 +38,7 @@ JS
 
 setfacl -m "u:$account:--x" "$root" "$root/qq-bot" "$root/qq-bot/data" /etc/navigation
 setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/qq-bot/src" "$root/qq-bot/public" "$root/qq-bot/node_modules"
+bash "$root/scripts/share-portfolio-module-code.sh" "$account"
 
 settings=/etc/navigation/qq-bot
 [[ ! -L "$settings" ]]
@@ -48,7 +49,7 @@ systemctl start navigation-qq-bot-config.service
 systemctl enable --now navigation-qq-bot-config.path >&2
 
 for file in /run/docker.sock /root/.pm2/rpc.sock /root/.codex /etc/navigation/postgres.env \
-    "$root/portal/config.json" "$root/data/codex.json" "$root/data/integrations.json" "$legacy"; do
+    "$root/portal/config.json" "$root/stock-manage/config.json" "$root/data/codex.json" "$root/data/integrations.json" "$legacy"; do
     if runuser -u "$account" -- test -r "$file"; then
         echo "Unexpected QQ Bot access to $file" >&2
         exit 1

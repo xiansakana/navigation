@@ -15,11 +15,9 @@ test "$(id -G "$account")" = "$gid"
 getent passwd "$account" | grep -q '/nologin$'
 
 media="$root/portal/data/blog-media"
-setfacl -m "u:$account:--x" "$root" "$root/portal" "$root/portal/data" "$root/stock-manage" \
-    "$root/stock-manage/src" "$root/stock-manage/public" "$root/stock-manage/public/js" /etc/navigation
+setfacl -m "u:$account:--x" "$root" "$root/portal" "$root/portal/data" /etc/navigation
 setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/portal/src" "$root/portal/node_modules"
-setfacl -m "u:$account:r--" "$root/stock-manage/src/trades.js" "$root/stock-manage/src/date-formatters.js" \
-    "$root/stock-manage/src/markets.js" "$root/stock-manage/src/hk-fund-nav.js" "$root/stock-manage/public/js/trade-asset-type.js"
+bash "$root/scripts/share-portfolio-module-code.sh" "$account"
 setfacl -RP -m "u:$account:rwX" "$media"
 find "$media" -type d -exec setfacl -m "d:u:$account:rwx" {} +
 
