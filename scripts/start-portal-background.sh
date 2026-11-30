@@ -10,6 +10,7 @@ start_legacy_portal_background() {
 
 verify_portal_background_process() {
     local pid
+    sleep 1
     pid="$(pm2 pid portal-background | tail -n 1)"
     /usr/bin/node --input-type=module - "$pid" <<'JS'
 import assert from 'node:assert/strict';
