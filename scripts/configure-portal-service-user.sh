@@ -6,16 +6,18 @@ ensure_portal_service_account
 account=navigation-portal
 
 setfacl -m "u:$account:--x" "$root" "$root/data" "$root/portal" "$root/portal/data" \
-    "$root/piclist" "$root/piclist/data" "$root/stock-manage"
+    "$root/piclist" "$root/piclist/data" "$root/stock-manage" "$root/torn-toolbox-desktop" "$root/torn-toolbox-desktop/src"
 setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/portal/src" "$root/portal/public" "$root/portal/node_modules" \
     "$root/stock-manage/src" "$root/stock-manage/public" "$root/stock-manage/node_modules"
 if [[ -d "$root/portal/assets" ]]; then setfacl -RP -m "u:$account:r-X" "$root/portal/assets"; fi
 
 setfacl -m "u:$account:r--" "$root/portal/package.json" "$root/portal/config.json" "$root/data/portal-portfolio.key" \
-    "$root/stock-manage/package.json" "$root/stock-manage/config.json"
+    "$root/stock-manage/package.json" "$root/stock-manage/config.json" "$root/torn-toolbox-desktop/package.json" \
+    "$root/torn-toolbox-desktop/src/config.js" "$root/torn-toolbox-desktop/src/watchers.js"
 for file in "$root/data/codex.json" "$root/data/integrations.json" "$root/piclist/.env" "$root/piclist/data/config.json" \
     "$root/portal/data/knowledge-provider.key" "$root/portal/data/knowledge-bilibili.key" \
-    "$root/portal/data/knowledge-gemini.json" "$root/portal/data/knowledge-storage.json"; do
+    "$root/portal/data/knowledge-gemini.json" "$root/portal/data/knowledge-storage.json" \
+    "$root/torn-toolbox-desktop/config.company.json"; do
     if [[ -f "$file" && ! -L "$file" ]]; then setfacl -m "u:$account:r--" "$file"; fi
 done
 
