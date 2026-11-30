@@ -7,10 +7,11 @@ import { createSessionCookie } from '../portal/src/auth.js';
 import { sessionSecret } from '../portal/src/login-security.js';
 
 const config = loadConfig();
+const base = `http://127.0.0.1:${config.server?.port || 8080}`;
+const readiness = [base + '/healthz', base + '/readyz'];
 if (config.runtime?.tornMonitorWorker) {
   const { tornWorkerPort } = await import('../portal/src/torn-worker-transport.js');
-  const worker = await fetch('http://127.0.0.1:' + tornWorkerPort(config) + '/readyz', { signal: AbortSignal.timeout(5000) });
-  if (!worker.ok || !(await worker.json()).ok) throw new Error('Torn monitor worker readiness check failed');
+  readiness.push('http://127.0.0.1:' + tornWorkerPort(config) + '/readyz');
 }
 let admin;
 if (postgresUrlFor('identity')) {
@@ -21,18 +22,17 @@ if (postgresUrlFor('identity')) {
   admin = loadRbacBlob(getDatabase())?.users?.find(user => user.enabled && user.roleIds?.includes('role_admin'));
 }
 if (!admin) throw new Error('No active administrator');
-const base = `http://127.0.0.1:${config.server?.port || 8080}`;
 const deadline = Date.now() + 15_000;
 while (true) {
   try {
-    for (const route of ['/healthz', '/readyz']) {
+    for (const url of readiness) {
       const timeLeft = Math.max(1, deadline - Date.now());
-      const response = await fetch(base + route, { signal: AbortSignal.timeout(Math.min(timeLeft, 2000)) });
-      if (!response.ok || !(await response.json()).ok) throw new Error(`Unexpected response from ${route}`);
+      const response = await fetch(url, { signal: AbortSignal.timeout(Math.min(timeLeft, 2000)) });
+      if (!response.ok || !(await response.json()).ok) throw new Error(`Unexpected response from ${url}`);
     }
     break;
   } catch (error) {
-    if (Date.now() >= deadline) throw new Error('Portal readiness check failed', { cause: error });
+    if (Date.now() >= deadline) throw new Error('Platform readiness check failed', { cause: error });
     await delay(Math.min(250, deadline - Date.now()));
   }
 }

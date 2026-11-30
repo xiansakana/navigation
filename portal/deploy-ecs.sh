@@ -38,6 +38,7 @@ fi
 
 echo "==> 启动 portal..."
 npm install --production
+bash "$ROOT/scripts/restore-torn-portal-dependency-access.sh"
 npm run build:views
 npm install -g pm2 2>/dev/null || true
 source "$ROOT/scripts/blog-media-service-env.sh"

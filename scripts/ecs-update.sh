@@ -212,6 +212,7 @@ if should_run portal; then
     fi
     cd "$ROOT/portal"
     npm ci --omit=dev
+    bash "$ROOT/scripts/restore-torn-portal-dependency-access.sh"
     if id navigation-gemini >/dev/null 2>&1; then
         bash "$ROOT/siyuan/configure-gemini-gateway-user.sh"
     fi
