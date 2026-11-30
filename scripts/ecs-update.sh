@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,knowledge-storage-worker,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,knowledge-storage-worker,node-systemd-helpers,codex-update,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -118,6 +118,13 @@ fi
 
 if [[ -n "$ONLY" ]] && should_run knowledge-storage-worker; then
     bash "$ROOT/scripts/configure-knowledge-storage-postgres.sh"
+fi
+
+if [[ -n "$ONLY" && "$ROOT" == /opt/navigation ]] && should_run node-systemd-helpers; then
+    install -m 0644 "$ROOT/scripts/navigation-portal-background-config.service" \
+        "$ROOT/scripts/navigation-codex-update.service" /etc/systemd/system/
+    bash "$ROOT/scripts/install-resource-collector.sh"
+    systemctl start navigation-portal-background-config.service
 fi
 
 if should_run portal || should_run stock-manage || should_run qqq-dip; then
@@ -279,6 +286,7 @@ if { should_run siyuan || should_run siyuan-gateway; } && systemctl is-enabled -
     install -m 0644 "$ROOT/siyuan/navigation-siyuan-gemini.service" /etc/systemd/system/
     systemctl daemon-reload
     systemctl restart navigation-siyuan-gemini.service
+    verify_navigation_systemd_node navigation-siyuan-gemini.service
 fi
 
 if should_run siyuan-share; then

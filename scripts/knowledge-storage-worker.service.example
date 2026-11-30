@@ -6,7 +6,7 @@ Wants=network-online.target navigation-115-open.service
 [Service]
 Type=simple
 WorkingDirectory=/opt/navigation
-ExecStart=/usr/bin/node /opt/navigation/scripts/knowledge-storage-worker.mjs
+ExecStart=/opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/knowledge-storage-worker.mjs
 Environment=KNOWLEDGE_STORAGE_CONFIG=/opt/navigation/portal/data/knowledge-storage.json
 Restart=on-failure
 RestartSec=15

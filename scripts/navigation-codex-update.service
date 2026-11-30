@@ -9,5 +9,5 @@ WorkingDirectory=/opt/navigation
 Environment=HOME=/root
 EnvironmentFile=-/etc/navigation/postgres.env
 UMask=0022
-ExecStart=/usr/bin/flock -n /run/navigation-codex-update.lock /usr/bin/node /opt/navigation/scripts/update-codex-cli.mjs
+ExecStart=/usr/bin/flock -n /run/navigation-codex-update.lock /opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/update-codex-cli.mjs
 TimeoutStartSec=12min

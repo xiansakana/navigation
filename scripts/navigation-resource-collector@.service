@@ -5,8 +5,8 @@ CollectMode=inactive-or-failed
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/navigation
-ExecStart=/usr/bin/node /opt/navigation/scripts/collect-service-resources.mjs
-Environment=HOME=/root PM2_HOME=/root/.pm2
+ExecStart=/opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/collect-service-resources.mjs
+Environment=HOME=/root PM2_HOME=/root/.pm2 PATH=/opt/navigation-runtime/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 TimeoutStartSec=12s
 StandardInput=socket
 StandardOutput=socket

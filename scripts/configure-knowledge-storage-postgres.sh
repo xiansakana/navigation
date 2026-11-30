@@ -3,7 +3,11 @@ set -euo pipefail
 umask 077
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
+ROOT="$root"
 cd "$root"
+source "$root/scripts/navigation-node-env.sh"
+load_navigation_node
+worker_node="${NAVIGATION_NODE:-/usr/bin/node}"
 source "$root/scripts/load-deployed-postgres-env.sh"
 load_deployed_postgres_env
 bash "$root/scripts/provision-postgres-runtime-role.sh" knowledge-storage
@@ -14,7 +18,7 @@ dropin_dir=/etc/systemd/system/$service.d
 dropin="$dropin_dir/zz-storage-postgres.conf"
 stage="$(mktemp -d /etc/navigation/.knowledge-storage-role.XXXXXX)"
 trap 'rm -f -- "$stage/env" "$stage/previous"; rmdir -- "$stage"' EXIT
-/usr/bin/node --input-type=module - "$stage/env" <<'JS'
+"$worker_node" --input-type=module - "$stage/env" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 import { postgresProductionTarget } from './shared/db/postgres/config.js';
 import { portalPostgresDatabase } from './portal/src/postgres.js';
@@ -42,7 +46,7 @@ JS
     set -a
     source "$stage/env"
     set +a
-    /usr/bin/node --input-type=module <<'JS'
+    "$worker_node" --input-type=module <<'JS'
 import { portalPostgresDatabase } from './portal/src/postgres.js';
 import { verifyConfiguredPostgres } from './shared/db/postgres/readiness.js';
 const db = portalPostgresDatabase(process.env.NAVIGATION_POSTGRES_URL);
@@ -55,6 +59,8 @@ install -d -m 0755 "$dropin_dir"
 if [[ -f "$dropin" ]]; then cp -p -- "$dropin" "$stage/previous"; fi
 cat > "$dropin" <<EOF
 [Service]
+ExecStart=
+ExecStart=$worker_node $root/scripts/knowledge-storage-worker.mjs
 EnvironmentFile=
 EnvironmentFile=$config
 ReadWritePaths=
@@ -75,7 +81,8 @@ verify_worker() {
     sleep 5
     systemctl is-active --quiet "$service" || return
     [[ "$pid" == "$(systemctl show -p MainPID --value "$service")" ]] || return 1
-    /usr/bin/node --input-type=module - "$pid" <<'JS'
+    verify_navigation_systemd_node "$service" || return
+    "$worker_node" --input-type=module - "$pid" <<'JS'
 import { readFileSync } from 'node:fs';
 const env = readFileSync('/proc/' + process.argv[2] + '/environ', 'utf8').split('\0');
 const status = readFileSync('/proc/' + process.argv[2] + '/status', 'utf8');

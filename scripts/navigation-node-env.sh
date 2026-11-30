@@ -33,3 +33,19 @@ verify_navigation_node() {
     fi
     printf '%s uses Node.js %s\n' "$1" "$("$NAVIGATION_NODE" --version)"
 }
+
+verify_navigation_systemd_node() {
+    [[ -n "${NAVIGATION_NODE:-}" ]] || return 0
+    local attempt pid
+    for attempt in {1..20}; do
+        pid="$(systemctl show -p MainPID --value "$1")" || return
+        if [[ "$pid" =~ ^[1-9][0-9]*$ && "$(readlink -f "/proc/$pid/exe")" == "$NAVIGATION_NODE" ]] &&
+            systemctl is-active --quiet "$1"; then
+            printf '%s uses Node.js %s\n' "$1" "$("$NAVIGATION_NODE" --version)"
+            return 0
+        fi
+        sleep 0.25
+    done
+    echo "Node.js runtime verification failed for $1" >&2
+    return 1
+}
