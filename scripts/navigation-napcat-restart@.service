@@ -1,0 +1,19 @@
+[Unit]
+Description=Restricted NapCat restart request
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/navigation/scripts/napcat-restart-request.sh
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=65s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

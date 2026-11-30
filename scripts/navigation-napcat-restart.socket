@@ -1,0 +1,13 @@
+[Unit]
+Description=Private NapCat restart socket
+
+[Socket]
+ListenStream=/run/navigation-napcat-restart.sock
+Accept=yes
+SocketGroup=navigation-qq-bot
+SocketMode=0660
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

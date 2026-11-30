@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getStatus } from './napcat.js';
 import { getDatabase } from '../../shared/db/connection.js';
+import { requestNapcatRestartSocket } from './napcat-restart.js';
 
 const execFileAsync = promisify(execFile);
 export function createWatchdogStore(db) {
@@ -123,6 +124,9 @@ export function startLoginWatchdog(configOrGetter, hooks = {}) {
         const configured = config.napcat.watchdog.restartCommand;
         const command = Array.isArray(configured) && configured.length ? configured.map(String) : ['docker', 'restart', 'napcat'];
         if (hooks.restart) await hooks.restart(command);
+        else if (process.env.NAVIGATION_NAPCAT_RESTART_SOCKET) {
+          await requestNapcatRestartSocket(process.env.NAVIGATION_NAPCAT_RESTART_SOCKET, 'restart');
+        }
         else await execFileAsync(command[0], command.slice(1), { timeout: 60000 });
         state.failCount = 0;
       } catch { state.lastError = 'NapCat 自动重启失败'; await event('recovery_failed'); await deliverAlerts(); }
