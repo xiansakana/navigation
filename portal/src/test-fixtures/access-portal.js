@@ -24,7 +24,10 @@ export async function startAccessPortal({ extraEnv = {} } = {}) {
   const config = { server: { host: '127.0.0.1', port }, auth: { username: 'fixture-admin', password: 'local-fixture-password', sessionSecret: 'local-fixture-session-secret-1234567890' }, runtime: { externalWorkers: true },
     services: [{ id: 'stock-manage', type: 'proxy', title: '股票管理', path: '/stock-manage', internalUrl: endpoint }, { id: 'torn-company', type: 'proxy', title: '公司监听', path: '/torn-toolbox/company', internalUrl: endpoint }, { id: 'company-team', type: 'proxy', title: '团队独立公司实例', path: '/team-company', internalUrl: endpoint, upstreamPathPrefix: '/team' }] };
   config.services.push({ id: 'notifications', type: 'proxy', title: '通知管理', path: '/notifications', internalUrl: endpoint });
+  config.services.push({ id: 'piclist', type: 'proxy', title: 'PicList', path: '/piclist', internalUrl: endpoint });
   const configFile = path.join(root, 'config.json'); await fs.writeFile(configFile, JSON.stringify(config));
+  const piclistConfigFile = path.join(root, 'piclist.json');
+  await fs.writeFile(piclistConfigFile, JSON.stringify({ picBed: { current: 'aws-s3-plist', 'aws-s3-plist': { bucketName: 'fixture-bucket', endpoint: 'https://storage.example.invalid' } } }));
   let rbac = loadRbac(config);
   rbac.roles.push({ id: 'fixture_member', name: '测试成员', permissions: ['service:stock-manage:view', 'service:stock-manage:edit', 'service:torn-company:view', 'service:torn-company:edit', 'service:notifications:view'] });
   const a = upsertUser(rbac, { username: 'fixture-a', password: 'local-fixture-password', roleIds: ['fixture_member'] });
@@ -40,7 +43,7 @@ export async function startAccessPortal({ extraEnv = {} } = {}) {
   store.saveEntry(b.id, { date: '2026-10-24T12:00:00', type: '支出', amount: 3, accountId: account });
   let output = '';
   const child = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))], { windowsHide: true,
-    env: { ...process.env, ...extraEnv, PORTAL_CONFIG_PATH: configFile, NAVIGATION_EXTERNAL_WORKERS: '1', KNOWLEDGE_DATA_DIR: path.join(root, 'knowledge'), BLOG_MEDIA_WORK_ROOT: path.join(root, 'blog-media'), NODE_TEST_CONTEXT: 'fixture' } });
+    env: { ...process.env, ...extraEnv, PORTAL_CONFIG_PATH: configFile, PICLIST_CONFIG_PATH: piclistConfigFile, PICLIST_ENV_PATH: path.join(root, 'piclist.env'), NAVIGATION_EXTERNAL_WORKERS: '1', KNOWLEDGE_DATA_DIR: path.join(root, 'knowledge'), BLOG_MEDIA_WORK_ROOT: path.join(root, 'blog-media'), NODE_TEST_CONTEXT: 'fixture' } });
   child.stdout.on('data', data => { output += data; }); child.stderr.on('data', data => { output += data; });
   const baseUrl = 'http://127.0.0.1:' + port;
   const cleanup = async () => {

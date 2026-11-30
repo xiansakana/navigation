@@ -33,7 +33,7 @@
             <div>
                 <span class="piclist-eyebrow">IMAGE HOSTING</span>
                 <h1>PicList 图床</h1>
-                <p>查看上传服务与 Backblaze B2 配置，安全更新连接参数。</p>
+                <p>查看上传服务状态。</p>
             </div>
             <button class="btn ghost" id="refresh" type="button">刷新状态</button>
         </section>
@@ -41,22 +41,22 @@
         <section class="piclist-status-grid" aria-live="polite">
             <article class="piclist-status-card">
                 <span>HTTP 服务</span><strong id="http-status">检查中…</strong><small id="http-detail">—</small>
+                <small id="checked-at"></small>
             </article>
-            <article class="piclist-status-card">
+            <article class="piclist-status-card hidden" data-piclist-management>
                 <span>Docker 容器</span><strong id="container-status">检查中…</strong><small id="container-detail">—</small>
             </article>
-            <article class="piclist-status-card">
+            <article class="piclist-status-card hidden" data-piclist-management>
                 <span>当前上传器</span><strong id="uploader-status">—</strong><small id="uploader-detail">—</small>
             </article>
-            <article class="piclist-status-card">
+            <article class="piclist-status-card hidden" data-piclist-management>
                 <span>凭证状态</span><strong id="credential-status">—</strong><small id="credential-detail">—</small>
             </article>
         </section>
 
-        <section class="piclist-panel">
+        <section class="piclist-panel hidden" data-piclist-management>
             <div class="piclist-panel-head">
                 <div><h2>B2 / S3 配置</h2><p>密钥留空会保留服务器上的现有值，不会在页面中回显。</p></div>
-                <span class="piclist-checked" id="checked-at"></span>
             </div>
             <form id="config-form" class="piclist-form">
                 <label>桶名称<input name="bucketName" required autocomplete="off"></label>
@@ -83,6 +83,6 @@
     <script src="/layout.js?v=layout-20261018"></script>
     <script src="/toast.js"></script>
     <script src="/dialog.js"></script>
-    <script src="/piclist-admin.js?v=datetime-20261110"></script>
+    <script src="/piclist-admin.js?v=status-permissions-20261130"></script>
 </body>
 </html>

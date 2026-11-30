@@ -5,6 +5,30 @@ import { createDestructionStore } from './torn-destruction-monitor.js';
 import { modulePolicy } from './access-policy.js';
 import { createFactionStore } from './torn-faction-scan.js';
 
+test('PicList viewers receive HTTP status and editors receive management details', { timeout: 20000 }, async (t) => {
+  const f = await startAccessPortal();
+  t.after(f.cleanup);
+  const statusPath = '/api/piclist/status';
+  assert.equal((await f.request(statusPath)).status, 403);
+
+  f.update(rbac => rbac.roles.find(role => role.id === 'fixture_member').permissions.push('service:piclist:view'));
+  const viewer = await f.request(statusPath);
+  assert.equal(viewer.status, 200);
+  assert.equal(viewer.data.canEdit, false);
+  assert.equal(viewer.data.status.http.ok, true);
+  assert.deepEqual(Object.keys(viewer.data.status).sort(), ['checkedAt', 'http']);
+  assert.equal((await f.request('/api/piclist/restart', { method: 'POST', body: {} })).status, 403);
+
+  f.update(rbac => rbac.roles.find(role => role.id === 'fixture_member').permissions.push('service:piclist:edit'));
+  const editor = await f.request(statusPath);
+  assert.equal(editor.status, 200);
+  assert.equal(editor.data.canEdit, true);
+  assert.equal(editor.data.status.http.ok, true);
+  assert.equal(editor.data.status.config.bucketName, 'fixture-bucket');
+  assert.equal(editor.data.status.config.endpoint, 'https://storage.example.invalid');
+  assert.ok(editor.data.status.container);
+});
+
 test('real Portal enforces shared read/write scopes, spoofing protection, policy revocation and audit identity', { timeout: 20000 }, async () => {
   const f = await startAccessPortal();
   try {

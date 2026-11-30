@@ -41,17 +41,23 @@
     canEdit = !!data.canEdit;
     var status = data.status || {};
     var http = status.http || {};
-    var container = status.container || {};
-    var config = status.config;
     var httpEl = document.getElementById('http-status');
-    var containerEl = document.getElementById('container-status');
 
     httpEl.textContent = http.ok ? '在线' : '不可达';
     statusClass(httpEl, http.ok);
     document.getElementById('http-detail').textContent = http.ok
       ? 'HTTP ' + http.status + ' · ' + http.latencyMs + ' ms'
       : (http.error || '连接失败');
+    document.getElementById('checked-at').textContent = status.checkedAt
+      ? '检查于 ' + new Date(status.checkedAt).toLocaleString('sv-SE') : '';
+    document.querySelectorAll('[data-piclist-management]').forEach(function (element) {
+      element.classList.toggle('hidden', !canEdit);
+    });
+    if (!canEdit) return;
 
+    var container = status.container || {};
+    var config = status.config;
+    var containerEl = document.getElementById('container-status');
     var containerOk = container.running && (!container.health || container.health === 'healthy');
     containerEl.textContent = container.health || container.status || '未知';
     statusClass(containerEl, containerOk);
@@ -71,16 +77,7 @@
       ? 'B2 Key ' + (config.accessKeyConfigured && config.secretKeyConfigured ? '✓' : '✗')
         + ' · Server Key ' + (config.serverKeyConfigured ? '✓' : '✗')
       : '—';
-    document.getElementById('checked-at').textContent = status.checkedAt
-      ? '检查于 ' + new Date(status.checkedAt).toLocaleString('sv-SE') : '';
-
     setForm(config);
-    Array.from(form.elements).forEach(function (element) {
-      if (element.tagName !== 'BUTTON') element.disabled = !canEdit;
-    });
-    saveButton.disabled = !canEdit;
-    restartButton.disabled = !canEdit;
-    if (!canEdit) document.getElementById('permission-hint').textContent = '当前账号只有查看权限。';
   }
 
   async function load() {

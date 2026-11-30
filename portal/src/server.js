@@ -334,8 +334,9 @@ async function handleApi(req, res, url, session) {
     }
 
     if (url.pathname.startsWith('/api/piclist/')) {
+        let access;
         try {
-            const access = requestDataAccess(req, session, 'piclist', config, undefined, session.rbac);
+            access = requestDataAccess(req, session, 'piclist', config, undefined, session.rbac);
             auditDataAccess(req, res, access);
             if (access.binding) { stripPortalIdentity(req); return proxyHttpRequest(access.binding, req, res); }
         }
@@ -344,18 +345,19 @@ async function handleApi(req, res, url, session) {
         if (!piclistService || !canViewService(session.permissions, 'piclist')) {
             return json(res, 403, { ok: false, error: '无权访问 PicList 管理' });
         }
+        const canEdit = !session.isGuest && access.writable && canEditService(session.permissions, 'piclist');
         if (req.method === 'GET' && url.pathname === '/api/piclist/status') {
             try {
                 return json(res, 200, {
                     ok: true,
-                    canEdit: canEditService(session.permissions, 'piclist'),
-                    status: await getPiclistStatus(piclistService)
+                    canEdit,
+                    status: await getPiclistStatus(piclistService, { includeManagement: canEdit })
                 });
             } catch (err) {
                 return json(res, 500, { ok: false, error: err.message });
             }
         }
-        if (!canEditService(session.permissions, 'piclist')) {
+        if (!canEdit) {
             return json(res, 403, { ok: false, error: '无权修改 PicList 配置' });
         }
         if (req.method === 'PUT' && url.pathname === '/api/piclist/config') {

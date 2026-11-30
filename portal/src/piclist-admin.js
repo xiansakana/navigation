@@ -173,13 +173,18 @@ async function probeHttp(internalUrl) {
     }
 }
 
-export async function getPiclistStatus(service) {
+export async function getPiclistStatus(service, { includeManagement = false } = {}) {
+    const httpProbe = probeHttp(service.internalUrl);
+    if (!includeManagement) {
+        const http = await httpProbe;
+        return { checkedAt: new Date().toISOString(), http };
+    }
     var config = null;
     var configError = null;
     try { config = publicPiclistConfig(readPiclistConfig()); }
     catch (err) { configError = err.message; }
     var results = await Promise.all([
-        probeHttp(service.internalUrl),
+        httpProbe,
         inspectContainer()
     ]);
     return {
