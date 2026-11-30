@@ -5,7 +5,7 @@ import { initSchema } from '../../shared/db/schema.js';
 import { VIDEO_CHUNK_BYTES, validateVideoUpload, validateVideoPart, findVideoUpload, completedVideoParts, forgetVideoUpload, startVideoUpload, writeVideoPart, abortVideoUpload } from './blog-video-upload.js';
 import { Readable } from 'node:stream';
 import fsp from 'node:fs/promises';
-import { blogMediaInvocation, joinVideoParts, uploadDirectory } from './blog-media-process.js';
+import { blogMediaInvocation, joinVideoParts, runMediaCommand, uploadDirectory } from './blog-media-process.js';
 import { isPortalApi } from './router.js';
 
 test('production media subprocesses drop privilege and receive no application secrets', () => {
@@ -33,6 +33,14 @@ test('blog parser confines each job to its input and output and drops root befor
   const start = launch.args.indexOf(input) - 1;
   assert.deepEqual(launch.args.slice(start, start + 6), ['--ro-bind', input, '/work/input-0', '--bind', output, '/work/output.mp4']);
   assert.deepEqual(Object.keys(launch.env), ['PATH']);
+});
+
+test('blog media commands forward progress output and return captured stdout', async () => {
+  let progress = '';
+  const output = await runMediaCommand(process.execPath, ['-e', 'process.stdout.write("progress=end")'],
+    { onOutput: text => { progress += text; } });
+  assert.equal(progress, 'progress=end');
+  assert.equal(output, progress);
 });
 
 test('multipart videos accept over 50MB and enforce actual part lengths, file signature and complete ordered parts', () => {

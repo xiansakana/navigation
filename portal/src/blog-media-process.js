@@ -44,14 +44,14 @@ export async function runMediaCommand(binary, args, { inputs = [], output, onOut
   return new Promise((resolve, reject) => {
     const launch = blogMediaInvocation(binary, args, process.env, { inputs, output });
     const child = spawn(launch.binary, launch.args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: launch.env });
-    let output = '', diagnostic = '';
+    let stdout = '', diagnostic = '';
     const timeout = setTimeout(() => child.kill('SIGKILL'), 6 * 3600000);
-    child.stdout.on('data', chunk => { output = (output + chunk).slice(-20000); onOutput(String(chunk)); });
+    child.stdout.on('data', chunk => { stdout = (stdout + chunk).slice(-20000); onOutput(String(chunk)); });
     child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk).slice(-3000); });
     child.once('error', error => { clearTimeout(timeout); reject(new Error('媒体处理程序无法启动：' + error.message)); });
     child.once('close', code => {
       clearTimeout(timeout);
-      if (code === 0) resolve(output);
+      if (code === 0) resolve(stdout);
       else reject(new Error('媒体处理失败：' + diagnostic.slice(-500)));
     });
   });
