@@ -259,6 +259,9 @@ fi
 
 if should_run stock-manage; then
     echo "==> stock-manage"
+    if [[ -n "$ONLY" && "$ROOT" == /opt/navigation && -f /etc/navigation/postgres.env ]]; then
+        bash "$ROOT/scripts/provision-postgres-runtime-role.sh" stock-manage
+    fi
     NAVIGATION_REQUIRE_PORTAL_PROXY=1 bash "$ROOT/stock-manage/deploy-ecs.sh"
 fi
 

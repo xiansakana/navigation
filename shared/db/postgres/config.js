@@ -61,3 +61,7 @@ export function usesScopedCodexWorkerPostgres(env = process.env) {
 export function usesScopedQqqDipPostgres(env = process.env) {
   return env.NAVIGATION_QQQ_DIP_POSTGRES_ROLE === '1';
 }
+
+export function usesScopedStockPostgres(env = process.env) {
+  return env.NAVIGATION_STOCK_POSTGRES_ROLE === '1';
+}

@@ -38,6 +38,11 @@ case "${1:-}" in
         secret=/etc/navigation/qqq-dip-postgres-password
         grants=qqq-dip-permissions.sql
         ;;
+    stock-manage)
+        role=navigation_stock_manage
+        secret=/etc/navigation/stock-manage-postgres-password
+        grants=stock-manage-permissions.sql
+        ;;
     *) exit 2 ;;
 esac
 exec 9>"$secret.lock"

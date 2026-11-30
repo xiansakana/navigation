@@ -923,7 +923,9 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(PUBLIC, 'index.html'));
 });
 
-const { host, port } = config.server;
+const preflightPort = process.env.NAVIGATION_STOCK_PREFLIGHT_PORT;
+if (preflightPort !== undefined && (!/^\d{5}$/.test(preflightPort) || Number(preflightPort) > 65535)) throw new Error('Invalid stock preflight port');
+const { host, port } = preflightPort === undefined ? config.server : {host:'127.0.0.1',port:Number(preflightPort)};
 app.listen(port, host, () => {
   console.log(`stock-manage http://${host}:${port}`);
 });

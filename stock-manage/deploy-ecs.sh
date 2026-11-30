@@ -4,6 +4,7 @@ set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$APP_DIR"
+ROOT="$(cd "$APP_DIR/.." && pwd -P)"
 
 postgres_env=/etc/navigation/postgres.env
 if [[ -f "$postgres_env" ]]; then
@@ -44,9 +45,23 @@ npm run build
 
 mkdir -p data
 if [[ -f "$postgres_env" && "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
+    if [[ "$ROOT" == /opt/navigation ]]; then
+        source "$ROOT/scripts/stock-postgres-env.sh"
+        load_stock_postgres_env
+    fi
     identities="$(bash "$APP_DIR/../scripts/configure-market-service-user.sh" stock-manage)"
     read -r NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID <<< "$identities"
     export NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID
+fi
+if [[ "${NAVIGATION_STOCK_POSTGRES_ROLE:-}" == 1 ]]; then
+    (
+        port="$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
+        NAVIGATION_STOCK_PREFLIGHT_PORT="$port" NAVIGATION_REQUIRE_PORTAL_PROXY=1 \
+            /usr/bin/setpriv --reuid "$NAVIGATION_STOCK_UID" --regid "$NAVIGATION_STOCK_GID" --clear-groups --no-new-privs -- node src/server.js &
+        candidate=$!
+        trap 'kill "$candidate" 2>/dev/null || true; wait "$candidate" 2>/dev/null || true' EXIT
+        node "$ROOT/scripts/verify-stock-postgres-account.mjs" "$port"
+    )
 fi
 pm2 startOrRestart ecosystem.config.cjs --update-env
 port="$(node -p 'require("./config.json").server?.port || 5000')"

@@ -1,5 +1,6 @@
 import { postgresProductionTarget, usesScopedTornPostgres, usesScopedKnowledgeStoragePostgres,
-  usesScopedPortalBackgroundPostgres, usesScopedQqBotPostgres, usesScopedCodexWorkerPostgres, usesScopedQqqDipPostgres } from './config.js';
+  usesScopedPortalBackgroundPostgres, usesScopedQqBotPostgres, usesScopedCodexWorkerPostgres,
+  usesScopedQqqDipPostgres, usesScopedStockPostgres } from './config.js';
 
 const SCHEMA_VERSIONS = ['001-initial', '002-qqq-dip-state', '003-runtime-state'];
 const APPLICATION_SCHEMA_VERSION = SCHEMA_VERSIONS.at(-1);
@@ -219,6 +220,34 @@ async function verifyQqqDipPostgresTarget(db, database) {
   throw Object.assign(new Error('抄底监控数据库权限不匹配'), { status: 503, code:'POSTGRES_QQQ_DIP_PERMISSIONS' });
 }
 
+async function verifyStockPostgresTarget(db, database) {
+  const version = await verifyPostgresSchema(db, { expectedDatabase:database, expectedVersion:APPLICATION_SCHEMA_VERSION });
+  const tables = ['meta','navigation_schema_migrations','portfolio_users','investment_accounts','investment_account_audit',
+    'fund_holdings','dip_cash_funds','dip_cash_fund_audit','portfolio_user_meta','bookkeeping_accounts','bookkeeping_entries',
+    'bookkeeping_groups','bookkeeping_categories','bookkeeping_catalog_init','bookkeeping_security_prices',
+    'bookkeeping_security_history_meta','bookkeeping_asset_snapshots','quant_user_state','quant_backtest_results'];
+  const { rows:[role] } = await db.query(`SELECT
+    current_setting('transaction_read_only')='off' AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND rolname='navigation_stock_manage'
+      AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=current_user::regrole)
+    AND has_schema_privilege('navigation','USAGE') AND NOT has_schema_privilege('navigation','CREATE')
+    AND row_security_active('navigation.meta') AND row_security_active('navigation.bookkeeping_entries')
+    AND (SELECT count(*) FROM pg_policies WHERE schemaname='navigation' AND permissive='RESTRICTIVE' AND roles=ARRAY[current_user]::name[]
+      AND ((tablename='meta' AND policyname='stock_account_metadata') OR (tablename='bookkeeping_entries' AND policyname='stock_unlink_ledger_entry'))) = 2
+    AND has_column_privilege('navigation.portfolio_users','data','UPDATE')
+    AND has_column_privilege('navigation.quant_user_state','data','UPDATE')
+    AND NOT has_any_column_privilege('navigation.bookkeeping_entries','UPDATE')
+    AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='navigation' AND c.relkind IN ('r','p','v','m','f')
+      AND (has_table_privilege(c.oid,'TRUNCATE, TRIGGER') OR has_any_column_privilege(c.oid,'REFERENCES')
+        OR (c.relname NOT IN ('fund_holdings','quant_backtest_results') AND has_table_privilege(c.oid,'DELETE'))
+        OR (c.relname::text<>ALL($1::text[]) AND has_any_column_privilege(c.oid,'SELECT, INSERT, UPDATE')))
+    ) AS allowed`, [tables]);
+  if (role?.allowed) return version;
+  throw Object.assign(new Error('股票管理数据库权限不匹配'), {status:503,code:'POSTGRES_STOCK_PERMISSIONS'});
+}
+
 export function verifyConfiguredPostgres(db) {
   const target = postgresProductionTarget();
   if (target && usesScopedTornPostgres()) return verifyTornPostgresTarget(db, target.database);
@@ -227,5 +256,6 @@ export function verifyConfiguredPostgres(db) {
   if (target && usesScopedQqBotPostgres()) return verifyQqBotPostgresTarget(db, target.database);
   if (target && usesScopedCodexWorkerPostgres()) return verifyCodexWorkerPostgresTarget(db, target.database);
   if (target && usesScopedQqqDipPostgres()) return verifyQqqDipPostgresTarget(db, target.database);
+  if (target && usesScopedStockPostgres()) return verifyStockPostgresTarget(db, target.database);
   return target ? verifyPostgresApplicationTarget(db, target.database) : verifyPostgresSchema(db);
 }
