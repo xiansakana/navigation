@@ -13,7 +13,7 @@ test "$uid" -ne 0
 test "$gid" -ne 0
 test "$(id -G "$account")" = "$gid"
 test -x /usr/bin/setpriv
-test -x /usr/bin/unshare
+test -x /usr/bin/bwrap
 getent passwd "$account" | grep -q '/nologin$'
 
 media_root="$root/portal/data/blog-media"
@@ -31,11 +31,12 @@ for file in /root/.pm2/rpc.sock /run/docker.sock /etc/navigation/postgres.env "$
 done
 
 cd "$root"
-NAVIGATION_BLOG_MEDIA_UID="$uid" NAVIGATION_BLOG_MEDIA_GID="$gid" /usr/bin/node --input-type=module <<'JS'
+NAVIGATION_BLOG_MEDIA_SANDBOX=1 NAVIGATION_BLOG_MEDIA_UID="$uid" NAVIGATION_BLOG_MEDIA_GID="$gid" /usr/bin/node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { compressVideo, makeThumbnail, removeUploadFiles, runMediaCommand, uploadDirectory } from './portal/src/blog-media-process.js';
 
 const id = crypto.randomBytes(16).toString('hex');
@@ -44,7 +45,7 @@ try {
   await fs.mkdir(directory);
   // A different account must be able to read a newly uploaded input and write its outputs.
   const clip = path.join(directory, 'input.mp4');
-  await runMediaCommand('ffmpeg', ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=size=64x64:rate=5',
+  execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=size=64x64:rate=5',
     '-t', '1', '-c:v', 'libx264', '-threads', '1', clip]);
   const source = path.join(directory, 'portal-source.mp4');
   await fs.copyFile(clip, source);
@@ -58,6 +59,9 @@ try {
   assert.match(status, /^CapEff:\s+0+$/m);
   const childNetwork = await runMediaCommand('readlink', ['/proc/self/ns/net']);
   assert.notEqual(childNetwork.trim(), await fs.readlink('/proc/self/ns/net'));
+  const childUserNamespace = await runMediaCommand('readlink', ['/proc/self/ns/user']);
+  assert.notEqual(childUserNamespace.trim(), await fs.readlink('/proc/self/ns/user'));
+  await runMediaCommand('test', ['!', '-e', '/opt/navigation/portal/config.json']);
 } finally {
   await removeUploadFiles(id);
 }

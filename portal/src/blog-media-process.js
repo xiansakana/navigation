@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readBlogMediaRows, writeBlogMediaRow } from './blog-media-db.js';
+import { mediaSandboxInvocation, prepareMediaSandboxFiles } from './media-sandbox.js';
 
 export const mediaWorkRoot = process.env.BLOG_MEDIA_WORK_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/blog-media');
 export function uploadDirectory(id) {
@@ -22,23 +23,26 @@ export function withMediaProcessor(operation) {
   return result;
 }
 
-export function blogMediaInvocation(binary, args, env = process.env) {
+export function blogMediaInvocation(binary, args, env = process.env, { inputs = [], output } = {}, uidOfProcess = process.getuid?.()) {
   const { NAVIGATION_BLOG_MEDIA_UID: uid, NAVIGATION_BLOG_MEDIA_GID: gid } = env;
-  if (uid === undefined && gid === undefined) return { binary, args };
+  const sandbox = env.NAVIGATION_BLOG_MEDIA_SANDBOX === '1';
+  const command = sandbox ? mediaSandboxInvocation(binary, args, inputs, output) : { binary, args };
+  if (uid === undefined && gid === undefined && (!sandbox || uidOfProcess !== 0)) return command;
   if (!/^[1-9]\d*$/.test(uid) || !/^[1-9]\d*$/.test(gid)) {
     throw new Error('媒体处理账户配置无效');
   }
-  return {
-    binary: '/usr/bin/unshare',
-    args: ['--net', '--', '/usr/bin/setpriv', '--reuid', uid, '--regid', gid, '--clear-groups', '--no-new-privs',
-      '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--', binary, ...args],
-    env: { PATH: '/usr/local/bin:/usr/bin:/bin' }
-  };
+  if (sandbox && uidOfProcess !== 0) return command;
+  const drop = ['--reuid', uid, '--regid', gid, '--clear-groups', '--no-new-privs',
+    '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--', command.binary, ...command.args];
+  if (sandbox) return { ...command, binary: '/usr/bin/setpriv', args: drop };
+  return { binary: '/usr/bin/unshare', args: ['--net', '--', '/usr/bin/setpriv', ...drop],
+    env: { PATH: '/usr/local/bin:/usr/bin:/bin' } };
 }
 
-export function runMediaCommand(binary, args, onOutput = () => {}) {
+export async function runMediaCommand(binary, args, { inputs = [], output, onOutput = () => {} } = {}) {
+  if (process.env.NAVIGATION_BLOG_MEDIA_SANDBOX === '1') await prepareMediaSandboxFiles(inputs, output, 0o660);
   return new Promise((resolve, reject) => {
-    const launch = blogMediaInvocation(binary, args);
+    const launch = blogMediaInvocation(binary, args, process.env, { inputs, output });
     const child = spawn(launch.binary, launch.args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: launch.env });
     let output = '', diagnostic = '';
     const timeout = setTimeout(() => child.kill('SIGKILL'), 6 * 3600000);
@@ -62,22 +66,23 @@ export function compressionArguments(input, output) {
 }
 export async function makeThumbnail(input, output) {
   await runMediaCommand(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,jpeg_pipe,png_pipe,mjpeg,image2', '-i', input,
-    '-frames:v', '1', '-vf', 'scale=320:320:force_original_aspect_ratio=decrease', '-threads', '1', '-filter_threads', '1', '-q:v', '5', output]);
+    '-frames:v', '1', '-vf', 'scale=320:320:force_original_aspect_ratio=decrease', '-threads', '1', '-filter_threads', '1', '-q:v', '5', output], { inputs: [input], output });
   const bytes = await fsp.readFile(output);
   if (!bytes.length || bytes.length > 200000) throw new Error('缩略图生成失败');
   return bytes;
 }
 export async function compressVideo(input, output, progress = () => {}) {
-  const info = JSON.parse(await runMediaCommand(ffprobe, ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm', '-show_entries', 'format=duration', '-of', 'json', input]));
+  const info = JSON.parse(await runMediaCommand(ffprobe, ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm', '-show_entries', 'format=duration', '-of', 'json', input], { inputs: [input] }));
   const duration = Number(info.format?.duration);
   let pending = '';
-  await runMediaCommand(ffmpeg, compressionArguments(input, output), chunk => {
+  const onOutput = chunk => {
     pending += chunk;
     const lines = pending.split('\n'); pending = lines.pop();
     for (const line of lines) if (line.startsWith('out_time_us=') && duration > 0) {
       progress(Math.min(99, Math.max(0, Math.round(Number(line.slice(12)) / 1000000 / duration * 100))));
     }
-  });
+  };
+  await runMediaCommand(ffmpeg, compressionArguments(input, output), { inputs: [input], output, onOutput });
   const stat = await fsp.stat(output);
   if (stat.size < 12) throw new Error('视频压缩结果为空');
   return stat.size;

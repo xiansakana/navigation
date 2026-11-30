@@ -20,6 +20,21 @@ test('production media subprocesses drop privilege and receive no application se
     env: { PATH: '/usr/local/bin:/usr/bin:/bin' } });
 });
 
+test('blog parser confines each job to its input and output and drops root before setting up the sandbox', () => {
+  const input = '/media/input';
+  const output = '/media/output.mp4';
+  const launch = blogMediaInvocation('ffmpeg', ['-i', input, output], {
+    NAVIGATION_BLOG_MEDIA_UID: '991', NAVIGATION_BLOG_MEDIA_GID: '992', NAVIGATION_BLOG_MEDIA_SANDBOX: '1', SECRET: 'private'
+  }, { inputs: [input], output }, 0);
+  assert.equal(launch.binary, '/usr/bin/setpriv');
+  assert.deepEqual(launch.args.slice(0, 5), ['--reuid', '991', '--regid', '992', '--clear-groups']);
+  assert.ok(launch.args.includes('/usr/bin/bwrap'));
+  assert.ok(launch.args.includes('--unshare-all'));
+  const start = launch.args.indexOf(input) - 1;
+  assert.deepEqual(launch.args.slice(start, start + 6), ['--ro-bind', input, '/work/input-0', '--bind', output, '/work/output.mp4']);
+  assert.deepEqual(Object.keys(launch.env), ['PATH']);
+});
+
 test('multipart videos accept over 50MB and enforce actual part lengths, file signature and complete ordered parts', () => {
   const db = new DatabaseSync(':memory:');
   try {

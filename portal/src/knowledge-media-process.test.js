@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { knowledgeMediaInvocation } from './knowledge-media-process.js';
+import { mediaSandboxInvocation } from './media-sandbox.js';
 
 test('knowledge media children receive only the requested file mounts and a clean environment', () => {
   const input = '/srv/knowledge/private/video.mp4';
   const output = '/srv/knowledge/private/frame.jpg';
-  const launch = knowledgeMediaInvocation('ffmpeg', ['-i', input, output], [input], output);
+  const launch = mediaSandboxInvocation('ffmpeg', ['-i', input, output], [input], output);
   assert.equal(launch.binary, '/usr/bin/bwrap');
   assert.deepEqual(Object.keys(launch.env), ['PATH']);
   assert.ok(launch.args.includes('--unshare-all'));
