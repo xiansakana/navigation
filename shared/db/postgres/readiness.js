@@ -1,6 +1,6 @@
 import { postgresProductionTarget, usesScopedTornPostgres, usesScopedKnowledgeStoragePostgres,
   usesScopedPortalBackgroundPostgres, usesScopedQqBotPostgres, usesScopedCodexWorkerPostgres,
-  usesScopedQqqDipPostgres, usesScopedStockPostgres } from './config.js';
+  usesScopedQqqDipPostgres, usesScopedStockPostgres, usesScopedPortalPostgres } from './config.js';
 
 const SCHEMA_VERSIONS = ['001-initial', '002-qqq-dip-state', '003-runtime-state'];
 const APPLICATION_SCHEMA_VERSION = SCHEMA_VERSIONS.at(-1);
@@ -248,6 +248,33 @@ async function verifyStockPostgresTarget(db, database) {
   throw Object.assign(new Error('股票管理数据库权限不匹配'), {status:503,code:'POSTGRES_STOCK_PERMISSIONS'});
 }
 
+async function verifyPortalPostgresTarget(db, database) {
+  const version = await verifyPostgresSchema(db, {expectedDatabase:database,expectedVersion:APPLICATION_SCHEMA_VERSION});
+  const {rows:[role]} = await db.query(`SELECT
+    current_setting('transaction_read_only')='off' AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND rolname='navigation_portal'
+      AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=current_user::regrole)
+    AND has_schema_privilege('navigation','USAGE') AND NOT has_schema_privilege('navigation','CREATE')
+    AND row_security_active('navigation.meta')
+    AND EXISTS (SELECT FROM pg_policies WHERE schemaname='navigation' AND tablename='meta'
+      AND policyname='portal_runtime_metadata' AND permissive='RESTRICTIVE' AND roles=ARRAY[current_user]::name[])
+    AND has_column_privilege('navigation.data_access_audit','actor_id','INSERT')
+    AND NOT has_any_column_privilege('navigation.data_access_audit','SELECT,UPDATE')
+    AND NOT has_any_column_privilege('navigation.portfolio_users','INSERT,UPDATE')
+    AND has_column_privilege('navigation.qq_codex_jobs','cancel','UPDATE')
+    AND NOT has_column_privilege('navigation.qq_codex_jobs','heartbeat','UPDATE')
+    AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='navigation' AND c.relkind IN ('r','p','v','m','f')
+      AND (has_table_privilege(c.oid,'TRUNCATE, TRIGGER') OR has_any_column_privilege(c.oid,'REFERENCES')
+        OR (c.relname::text=ANY($1::text[]) AND (has_any_column_privilege(c.oid,'SELECT,INSERT,UPDATE') OR has_table_privilege(c.oid,'DELETE'))))
+    ) AS allowed`, [['qq_bot_state','notification_service_health','qqq_dip_state','quant_user_state','quant_backtest_results',
+    'qq_codex_outbox','qq_codex_pending_files','qq_codex_attachment_receptions','qq_codex_sessions','qq_codex_group_sessions',
+    'torn_undercut_runtime','torn_company_monitor_state']]);
+  if (role?.allowed) return version;
+  throw Object.assign(new Error('Portal 数据库权限不匹配'), {status:503,code:'POSTGRES_PORTAL_PERMISSIONS'});
+}
+
 export function verifyConfiguredPostgres(db) {
   const target = postgresProductionTarget();
   if (target && usesScopedTornPostgres()) return verifyTornPostgresTarget(db, target.database);
@@ -257,5 +284,6 @@ export function verifyConfiguredPostgres(db) {
   if (target && usesScopedCodexWorkerPostgres()) return verifyCodexWorkerPostgresTarget(db, target.database);
   if (target && usesScopedQqqDipPostgres()) return verifyQqqDipPostgresTarget(db, target.database);
   if (target && usesScopedStockPostgres()) return verifyStockPostgresTarget(db, target.database);
+  if (target && usesScopedPortalPostgres()) return verifyPortalPostgresTarget(db, target.database);
   return target ? verifyPostgresApplicationTarget(db, target.database) : verifyPostgresSchema(db);
 }

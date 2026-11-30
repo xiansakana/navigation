@@ -43,6 +43,11 @@ case "${1:-}" in
         secret=/etc/navigation/stock-manage-postgres-password
         grants=stock-manage-permissions.sql
         ;;
+    portal)
+        role=navigation_portal
+        secret=/etc/navigation/portal-postgres-password
+        grants=portal-permissions.sql
+        ;;
     *) exit 2 ;;
 esac
 exec 9>"$secret.lock"

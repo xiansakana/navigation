@@ -8,6 +8,10 @@ module.exports = {
   apps: [{
     name: 'portal',
     cwd: __dirname,
+    env: {
+      ...require('../scripts/application-postgres-pm2.cjs'),
+      NAVIGATION_PORTAL_POSTGRES_ROLE: process.env.NAVIGATION_PORTAL_POSTGRES_ROLE || ''
+    },
     ...(scoped ? {
       script: '/usr/bin/bash',
       interpreter: 'none',

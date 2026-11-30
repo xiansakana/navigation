@@ -65,3 +65,7 @@ export function usesScopedQqqDipPostgres(env = process.env) {
 export function usesScopedStockPostgres(env = process.env) {
   return env.NAVIGATION_STOCK_POSTGRES_ROLE === '1';
 }
+
+export function usesScopedPortalPostgres(env = process.env) {
+  return env.NAVIGATION_PORTAL_POSTGRES_ROLE === '1';
+}

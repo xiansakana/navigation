@@ -62,6 +62,12 @@ if (process.argv.includes('--portal-account')) {
   if (!bookkeeping.ok || !(await bookkeeping.json()).ok) throw new Error('Bookkeeping accounts check failed');
   const blog = await probe('/api/blog/posts');
   if (!blog.ok || !(await blog.json()).ok) throw new Error('Blog feed check failed');
+  if (process.env.NAVIGATION_PORTAL_POSTGRES_ROLE === '1') {
+    for (const path of ['/api/codex-cli/conversations', '/api/codex-cli/todos', '/api/mingli/cases']) {
+      const result = await probe(path);
+      if (!result.ok || !(await result.json()).ok) throw new Error(`Portal database check failed for ${path} (${result.status})`);
+    }
+  }
   const piclist = await probe('/api/piclist/status');
   const imageService = await piclist.json();
   if (!piclist.ok || !imageService.status?.config || !imageService.status.config.serverKeyConfigured || !imageService.status.container?.running) {

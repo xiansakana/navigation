@@ -82,7 +82,7 @@ jobs:
         env:
           NAVIGATION_TEST_POSTGRES_URL: postgresql://rehearsal:rehearsal-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/navigation_rehearsal_ci
       - name: Verify scoped runtime PostgreSQL permissions
-        run: node --test --test-concurrency=1 scripts/test-portal-background-postgres.mjs scripts/test-qq-bot-postgres-role.mjs scripts/test-codex-worker-postgres-role.mjs scripts/test-qqq-dip-postgres-role.mjs scripts/test-stock-postgres-role.mjs
+        run: node --test --test-concurrency=1 scripts/test-portal-background-postgres.mjs scripts/test-qq-bot-postgres-role.mjs scripts/test-codex-worker-postgres-role.mjs scripts/test-qqq-dip-postgres-role.mjs scripts/test-stock-postgres-role.mjs scripts/test-portal-postgres-role.mjs
         env:
           NAVIGATION_TEST_POSTGRES_URL: postgresql://rehearsal:rehearsal-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/navigation_rehearsal_ci
       - name: Verify PostgreSQL archive and restore

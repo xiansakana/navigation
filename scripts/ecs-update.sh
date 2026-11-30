@@ -15,6 +15,7 @@ source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/piclist-control-env.sh"
 source "$ROOT/scripts/portal-codex-control-env.sh"
+source "$ROOT/scripts/portal-postgres-env.sh"
 source "$ROOT/scripts/start-scoped-portal.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
 
@@ -234,6 +235,10 @@ if should_run portal; then
         (
             load_pm2_postgres_env portal
             if [[ "$ROOT" = /opt/navigation ]]; then
+                if [[ "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
+                    bash "$ROOT/scripts/provision-postgres-runtime-role.sh" portal
+                    load_portal_postgres_env
+                fi
                 bash "$ROOT/scripts/install-resource-collector.sh"
                 export NAVIGATION_RESOURCE_SOCKET=/run/navigation-resource-collector.sock
             fi

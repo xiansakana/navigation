@@ -38,7 +38,7 @@ preflight_portal_service_user() (
 )
 
 start_portal() {
-    local config="$ROOT/portal/ecosystem.config.cjs" pid previous_uid
+    local config="$ROOT/portal/ecosystem.config.cjs" pid previous_uid previous_database_role
     if [[ -z "${NAVIGATION_PORTAL_UID:-}" ]]; then
         pm2 startOrRestart "$config" --update-env
         return
@@ -46,9 +46,13 @@ start_portal() {
     preflight_portal_service_user || return
     pid="$(pm2 pid portal | tail -n 1)"
     previous_uid="$(ps -p "$pid" -o euid= 2>/dev/null | tr -d ' ')"
+    if [[ -r "/proc/$pid/environ" ]]; then
+        previous_database_role="$(tr '\0' '\n' < "/proc/$pid/environ" | sed -n 's/^NAVIGATION_POSTGRES_APP_ROLE=//p')"
+    fi
     if [[ "$previous_uid" == 0 ]]; then pm2 delete portal || return; fi
     if pm2 startOrRestart "$config" --update-env \
         && node "$ROOT/scripts/verify-platform.mjs" --portal-account \
+        && verify_pm2_postgres_env portal \
         && verify_portal_service_user "$(pm2 pid portal | tail -n 1)"; then
         return 0
     fi
@@ -57,6 +61,13 @@ start_portal() {
         env -u NAVIGATION_PORTAL_UID -u NAVIGATION_PORTAL_GID pm2 start "$config" || return
         node "$ROOT/scripts/verify-platform.mjs" --portal-account || return
         echo 'Portal account cutover failed and the previous process was restored' >&2
+    elif [[ "$previous_database_role" == navigation_app && "${NAVIGATION_PORTAL_POSTGRES_ROLE:-}" == 1 ]]; then
+        unset NAVIGATION_PORTAL_POSTGRES_ROLE
+        load_pm2_postgres_env portal || return
+        pm2 startOrRestart "$config" --update-env || return
+        node "$ROOT/scripts/verify-platform.mjs" --portal-account || return
+        verify_pm2_postgres_env portal || return
+        echo 'Portal database role cutover failed and the previous role was restored' >&2
     fi
     return 1
 }
