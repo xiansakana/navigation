@@ -8,6 +8,7 @@ cd "$ROOT"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
 source "$ROOT/scripts/qq-bot-postgres-env.sh"
 source "$ROOT/scripts/qq-bot-restart-env.sh"
+source "$ROOT/scripts/qq-bot-catalog-env.sh"
 source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
@@ -147,11 +148,13 @@ if should_run qq-bot; then
             load_pm2_postgres_env qq-bot
             load_qq_bot_postgres_env
             load_qq_bot_restart_socket
+            load_qq_bot_catalog_socket
             pm2 startOrRestart ecosystem.config.cjs --update-env
             verify_service_ready qq-bot 8787
             verify_pm2_postgres_env qq-bot
             verify_navigation_node qq-bot
             verify_qq_bot_restart_socket
+            verify_qq_bot_catalog_socket
         )
     else
         echo "qq-bot 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"

@@ -1,0 +1,13 @@
+[Unit]
+Description=Private QQ Codex model catalog socket
+
+[Socket]
+ListenStream=/run/navigation-qq-codex-catalog.sock
+Accept=yes
+SocketGroup=navigation-qq-bot
+SocketMode=0660
+MaxConnections=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

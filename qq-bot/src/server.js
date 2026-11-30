@@ -1,5 +1,6 @@
 import { createQqCommandReceiver } from './bookkeeping.js';
 import { createCodexService } from './codex.js';
+import { readCodexCatalogSocket } from './codex-catalog-socket.js';
 import { serveUiAsset } from '../../shared/ui-assets.js';
 /**
  * 通知管理服务。
@@ -147,7 +148,9 @@ export function createNotificationServer(initialConfig, options) {
             });
         } : undefined
     }) : null;
+    const catalogSocket = process.env.NAVIGATION_QQ_CODEX_CATALOG_SOCKET;
     var codex = createCodexService({getConfig:()=>config,executeJobs:!config.codex?.externalExecutor,readRbac: options?.readCodexRbac,
+        readCatalog: catalogSocket ? () => readCodexCatalogSocket(catalogSocket) : undefined,
         send:(c,target,message)=>(options?.sendQq || sendMessage)(c.napcat,target,message)});
     if(options?.startMonitors)codex.start();
     var receiver = createQqCommandReceiver({getConfig:()=>config,request:options?.bookkeepingFetch || fetch,onEvent:codex.receive,

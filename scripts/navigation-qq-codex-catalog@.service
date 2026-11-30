@@ -1,0 +1,21 @@
+[Unit]
+Description=Read the configured Codex model catalog
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/navigation
+ExecStart=/opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/read-qq-codex-catalog.mjs
+StandardInput=null
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=38s
+UMask=0077
+Environment=HOME=/root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
