@@ -13,7 +13,7 @@ import { serveUiAsset } from '../../shared/ui-assets.js';
 import { createPortfolioIdentityMiddleware } from '../../shared/portfolio-user.js';
 import { currentPortfolioUserId } from '../../shared/portfolio-user.js';
 import { getDatabase } from '../../shared/db/index.js';
-import { createPostgresPool } from '../../shared/db/postgres/pool.js';
+import { createPostgresPoolRegistry } from '../../shared/db/postgres/pool.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
 import { createPortfolioBackend } from '../../shared/db/portfolio-runtime.js';
@@ -61,17 +61,18 @@ try {
   process.exit(1);
 }
 
-const portfolioUrl = postgresUrlFor('portfolio');
-const portfolioDatabase = portfolioUrl && createPostgresPool(pg.Pool, portfolioUrl, 'navigation-stock-manage');
-if (portfolioDatabase) await verifyConfiguredPostgres(portfolioDatabase);
+const postgres = createPostgresPoolRegistry(pg.Pool, 'navigation-stock-manage');
+const portfolioDatabase = postgres(postgresUrlFor('portfolio'));
+const bookkeepingDatabase = postgres(postgresUrlFor('bookkeeping'));
+const quantDatabase = postgres(postgresUrlFor('quant'));
+const postgresDatabases = [...new Set([portfolioDatabase, bookkeepingDatabase, quantDatabase].filter(Boolean))];
+const checkPostgres = () => Promise.all(postgresDatabases.map(db => verifyConfiguredPostgres(db)));
+await checkPostgres();
 const portfolioDb = portfolioDatabase ? null : getDatabase({ dbPath: config.dbPath, Database });
 if (portfolioDb) {
   ensureUserPortfolioSchema(portfolioDb);
   ensureFundHoldings(portfolioDb);
 }
-const bookkeepingUrl = postgresUrlFor('bookkeeping');
-const bookkeepingDatabase = bookkeepingUrl && createPostgresPool(pg.Pool, bookkeepingUrl, 'navigation-stock-manage');
-if (bookkeepingDatabase) await verifyConfiguredPostgres(bookkeepingDatabase);
 const portfolio = await createPortfolioBackend({
   dbPath: config.dbPath, database: portfolioDatabase, sqlite: portfolioDb,
   bookkeepingDatabase
@@ -87,11 +88,6 @@ const store = {
   write: (data, options) => portfolio.write(data, options)
 };
 const quotes = createQuoteService(config);
-const quantDatabaseUrl = postgresUrlFor('quant');
-const quantDatabase = quantDatabaseUrl && createPostgresPool(pg.Pool, quantDatabaseUrl, 'navigation-stock-manage');
-if (quantDatabase) await verifyConfiguredPostgres(quantDatabase);
-const postgresDatabases = [portfolioDatabase, bookkeepingDatabase, quantDatabase].filter(Boolean);
-const checkPostgres = () => Promise.all(postgresDatabases.map(db => verifyConfiguredPostgres(db)));
 const app = express();
 app.use((req, res, next) => { if (!serveUiAsset(req, res)) next(); });
 

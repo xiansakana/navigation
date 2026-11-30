@@ -20,10 +20,16 @@ if (process.argv.includes('--all-pm2-services')) {
   }
 }
 let admin;
-if (postgresUrlFor('identity')) {
+const identityUrl = postgresUrlFor('identity');
+if (identityUrl) {
   const { portalIdentity } = await import('../portal/src/postgres-rbac.js');
-  const rbac = await portalIdentity.load(config);
-  admin = rbac?.users?.find(user => user.enabled && user.roleIds?.includes('role_admin'));
+  const { portalPostgresDatabase } = await import('../portal/src/postgres.js');
+  try {
+    const rbac = await portalIdentity.load(config);
+    admin = rbac?.users?.find(user => user.enabled && user.roleIds?.includes('role_admin'));
+  } finally {
+    await portalPostgresDatabase(identityUrl).close();
+  }
 } else {
   admin = loadRbacBlob(getDatabase())?.users?.find(user => user.enabled && user.roleIds?.includes('role_admin'));
 }

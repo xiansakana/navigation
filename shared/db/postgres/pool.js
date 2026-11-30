@@ -27,3 +27,14 @@ export function createPostgresPool(Pool, connectionString, applicationName) {
     },
   };
 }
+
+export function createPostgresPoolRegistry(Pool, applicationName) {
+  const pools = new Map();
+  return connectionString => {
+    if (!connectionString) return null;
+    if (!pools.has(connectionString)) {
+      pools.set(connectionString, createPostgresPool(Pool, connectionString, applicationName));
+    }
+    return pools.get(connectionString);
+  };
+}

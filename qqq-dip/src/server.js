@@ -2,7 +2,7 @@ import { registerExecutionRoutes } from './execution-routes.js';
 import { serveUiAsset } from '../../shared/ui-assets.js';
 import { createPortfolioIdentityMiddleware, currentPortfolioUserId } from '../../shared/portfolio-user.js';
 import { getDatabase } from '../../shared/db/index.js';
-import { createPostgresPool } from '../../shared/db/postgres/pool.js';
+import { createPostgresPoolRegistry } from '../../shared/db/postgres/pool.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
 import { postgresUrlFor, usesScopedQqqDipPostgres } from '../../shared/db/postgres/config.js';
 import { createPortfolioBackend } from '../../shared/db/portfolio-runtime.js';
@@ -35,26 +35,21 @@ try {
   process.exit(1);
 }
 
-const portfolioUrl = postgresUrlFor('portfolio');
-const portfolioDatabase = portfolioUrl && createPostgresPool(pg.Pool, portfolioUrl, 'navigation-qqq-dip');
-if (portfolioDatabase) await verifyConfiguredPostgres(portfolioDatabase);
-const bookkeepingUrl = postgresUrlFor('bookkeeping');
-const bookkeepingDatabase = bookkeepingUrl && createPostgresPool(pg.Pool, bookkeepingUrl, 'navigation-qqq-dip');
-if (bookkeepingDatabase) await verifyConfiguredPostgres(bookkeepingDatabase);
+const postgres = createPostgresPoolRegistry(pg.Pool, 'navigation-qqq-dip');
+const portfolioDatabase = postgres(postgresUrlFor('portfolio'));
+const bookkeepingDatabase = postgres(postgresUrlFor('bookkeeping'));
+const monitorDatabase = postgres(postgresUrlFor('qqqDip'));
+const postgresDatabases = [...new Set([portfolioDatabase, bookkeepingDatabase, monitorDatabase].filter(Boolean))];
+const verifyDatabases = () => Promise.all(postgresDatabases.map(db => verifyConfiguredPostgres(db)));
+await verifyDatabases();
+const checkPostgres = monitorDatabase && verifyDatabases;
 const portfolioDb = portfolioDatabase && bookkeepingDatabase ? null : getDatabase({});
 const portfolioBackend = await createPortfolioBackend({
   database: portfolioDatabase, sqlite: portfolioDb, bookkeepingDatabase, scopedDipOwner: usesScopedQqqDipPostgres()
 });
 configurePortfolioBackend(portfolioBackend);
 
-const { store, verifyReady: verifyMonitorStore } = await openStore(config);
-const checkPostgres = verifyMonitorStore && (async () => {
-  await Promise.all([
-    verifyMonitorStore(),
-    portfolioDatabase && verifyConfiguredPostgres(portfolioDatabase),
-    bookkeepingDatabase && verifyConfiguredPostgres(bookkeepingDatabase)
-  ]);
-});
+const store = await openStore(config, monitorDatabase);
 // Repair the legacy use of a strategy instruction as the security name. Only
 // metadata changes; preserve IDs, fills, cash and all user-authored trade names.
 {
