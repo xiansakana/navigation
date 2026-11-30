@@ -3,9 +3,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
+source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/portal-background-postgres-env.sh"
 source "$ROOT/scripts/start-portal-background.sh"
+load_navigation_node
 if node --input-type=module -e "import {loadConfig} from './portal/src/config.js';process.exit(loadConfig().runtime?.externalWorkers?0:1)"; then
   (
     load_pm2_postgres_env portal-background
@@ -18,16 +20,14 @@ if node --input-type=module -e "import {loadConfig} from './portal/src/config.js
     fi
     verify_pm2_postgres_env portal-background
     verify_blog_media_user portal-background
+    verify_navigation_node portal-background
   )
 fi
 if node --input-type=module -e "import {codexConfig} from './shared/runtime-config.js';process.exit(codexConfig()?.externalExecutor?0:1)"; then
   (
     load_pm2_postgres_env codex-worker
-    if pm2 describe codex-worker >/dev/null 2>&1; then
-      pm2 restart codex-worker --update-env
-    else
-      pm2 start "$ROOT/scripts/codex-worker.mjs" --cwd "$ROOT/qq-bot" --name codex-worker --kill-timeout 30000
-    fi
+    pm2 startOrRestart "$ROOT/scripts/codex-worker.ecosystem.config.cjs" --update-env
     verify_pm2_postgres_env codex-worker
+    verify_navigation_node codex-worker
   )
 fi

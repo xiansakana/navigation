@@ -6,6 +6,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
+source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
 
@@ -90,6 +91,7 @@ if [[ -n "$EXPECTED_SHA" ]]; then
     fi
     echo "==> 已核对部署提交: $actual_sha"
 fi
+load_navigation_node
 
 # First platform transition: verify a private off-host archive before changing authentication/runtime.
 if [[ -f data/navigation.db && ! -f data/platform-runtime-v1.json ]]; then
@@ -130,9 +132,10 @@ if should_run qq-bot; then
     if pm2 describe qq-bot >/dev/null 2>&1; then
         (
             load_pm2_postgres_env qq-bot
-            pm2 restart qq-bot --update-env
+            pm2 startOrRestart ecosystem.config.cjs --update-env
             verify_service_ready qq-bot 8787
             verify_pm2_postgres_env qq-bot
+            verify_navigation_node qq-bot
         )
     else
         echo "qq-bot 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
@@ -211,11 +214,12 @@ if should_run portal; then
             fi
             load_blog_media_user
             load_knowledge_media_sandbox
-            NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 restart portal --update-env
+            NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 startOrRestart ecosystem.config.cjs --update-env
             verify_service_ready portal 8080
             verify_pm2_postgres_env portal
             verify_blog_media_user portal
             verify_knowledge_media_sandbox portal
+            verify_navigation_node portal
         )
     else
         echo "portal 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
@@ -241,6 +245,7 @@ if should_run qqq-dip; then
                 export NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID
                 pm2 startOrRestart ecosystem.config.cjs --update-env
                 verify_service_ready qqq-dip 5001
+                verify_navigation_node qqq-dip
                 verify_pm2_postgres_env qqq-dip
                 pid="$(pm2 pid qqq-dip | tail -n 1)"
                 test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_QQQ_UID"

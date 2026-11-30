@@ -50,7 +50,7 @@ trap 'rm -f -- "$stage/source.mp4" "$stage/result.mp4" "$stage/thumb.jpg"; rmdir
 chmod 0770 "$stage"
 ffmpeg -v error -nostdin -f lavfi -i 'color=size=64x64:rate=5' -t 1 -c:v libx264 -threads 1 "$stage/source.mp4"
 PORTAL_CONFIG_PATH="$config/portal.json" PICLIST_CONFIG_PATH="$config/piclist.json" NAVIGATION_BLOG_MEDIA_SANDBOX=1 \
-    runuser -u "$account" -- /usr/bin/setpriv --no-new-privs -- /usr/bin/node --input-type=module - "$stage" <<'JS'
+    runuser -u "$account" -- /usr/bin/setpriv --no-new-privs -- "${NAVIGATION_NODE:-/usr/bin/node}" --input-type=module - "$stage" <<'JS'
 import assert from 'node:assert/strict';
 import { readFile, readlink } from 'node:fs/promises';
 import path from 'node:path';

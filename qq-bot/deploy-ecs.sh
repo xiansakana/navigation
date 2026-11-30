@@ -4,11 +4,14 @@ set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$APP_DIR"
+ROOT="$(cd "$APP_DIR/.." && pwd)"
+source "$ROOT/scripts/navigation-node-env.sh"
+load_navigation_node
 
 echo "==> 检查 Node.js..."
 if ! command -v node >/dev/null 2>&1; then
-    echo "安装 Node.js 20..."
-    curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+    echo "安装 Node.js 22..."
+    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
     yum install -y nodejs || apt-get install -y nodejs
 fi
 node -v
@@ -32,8 +35,9 @@ echo "==> 启动 qq-bot..."
 source "$APP_DIR/../scripts/load-deployed-postgres-env.sh"
 load_pm2_postgres_env qq-bot
 pm2 delete qq-bot 2>/dev/null || true
-pm2 start src/server.js --name qq-bot
+pm2 start ecosystem.config.cjs
 verify_pm2_postgres_env qq-bot
+verify_navigation_node qq-bot
 pm2 save
 pm2 startup systemd -u root --hp /root 2>/dev/null || true
 

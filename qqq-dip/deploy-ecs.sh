@@ -4,10 +4,13 @@ set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$APP_DIR"
+ROOT="$(cd "$APP_DIR/.." && pwd)"
+source "$ROOT/scripts/navigation-node-env.sh"
+load_navigation_node
 
 echo "==> 检查 Node.js..."
 if ! command -v node >/dev/null 2>&1; then
-    curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
     yum install -y nodejs || apt-get install -y nodejs
 fi
 
@@ -25,7 +28,8 @@ mkdir -p data
 echo "==> 启动 qqq-dip..."
 npm install -g pm2 2>/dev/null || true
 pm2 delete qqq-dip 2>/dev/null || true
-TRUST_PROXY=1 pm2 start src/server.js --name qqq-dip
+TRUST_PROXY=1 pm2 start src/server.js --name qqq-dip --interpreter "${NAVIGATION_NODE:-node}"
+verify_navigation_node qqq-dip
 pm2 save
 
 sleep 1

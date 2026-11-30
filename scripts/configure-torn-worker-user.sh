@@ -63,7 +63,7 @@ for name in portal.json integrations.json; do
 done
 
 PORTAL_CONFIG_PATH="$config_dir/portal.json" NAVIGATION_INTEGRATIONS_CONFIG="$config_dir/integrations.json" \
-    runuser -u "$account" -- /usr/bin/node --input-type=module <<'JS'
+    runuser -u "$account" -- "${NAVIGATION_NODE:-/usr/bin/node}" --input-type=module <<'JS'
 import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { loadConfig } from './portal/src/config.js';

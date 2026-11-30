@@ -14,7 +14,7 @@ module.exports = {
     name: 'portal-background',
     cwd: directory,
     script: '/usr/bin/setpriv',
-    args: ['--no-new-privs', '--', '/usr/bin/node', path.join(directory, 'src/background.js')],
+    args: ['--no-new-privs', '--', process.env.NAVIGATION_NODE || process.execPath, path.join(directory, 'src/background.js')],
     interpreter: 'none',
     uid,
     gid,

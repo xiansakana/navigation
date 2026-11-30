@@ -11,6 +11,7 @@ const fallback = Object.fromEntries([
 module.exports = {
   apps: [{
     name: 'qqq-dip', cwd: __dirname, script: 'src/server.js',
+    interpreter: process.env.NAVIGATION_NODE || process.execPath,
     uid: Number(process.env.NAVIGATION_QQQ_UID), gid: Number(process.env.NAVIGATION_QQQ_GID),
     env: { ...fallback, ...require('../scripts/application-postgres-pm2.cjs'), NAVIGATION_REQUIRE_PORTAL_PROXY: '1', TRUST_PROXY: '1' }
   }]

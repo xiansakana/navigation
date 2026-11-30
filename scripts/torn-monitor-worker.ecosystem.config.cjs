@@ -18,7 +18,7 @@ module.exports = {
     name: 'torn-monitor-worker',
     cwd: path.resolve(__dirname, '..'),
     script: path.join(__dirname, 'torn-monitor-worker.mjs'),
-    interpreter: process.execPath,
+    interpreter: process.env.NAVIGATION_NODE || process.execPath,
     uid,
     gid,
     env: {

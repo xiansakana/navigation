@@ -2,6 +2,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/navigation-node-env.sh"
+load_navigation_node
 migrating=false
 if ! node --input-type=module -e "import {loadConfig} from './portal/src/config.js';process.exit(loadConfig().runtime?.tornMonitorWorker?0:1)"; then
   node scripts/migrate-torn-monitor-worker.mjs --apply
@@ -100,7 +102,8 @@ if [[ -f /etc/navigation/postgres.env ]]; then
       pm2 delete torn-monitor-worker
     fi
   fi
-  if ! pm2 startOrRestart "$ROOT/scripts/torn-monitor-worker.ecosystem.config.cjs" --update-env || ! verify_worker "$NAVIGATION_TORN_UID" "$NAVIGATION_TORN_GID"; then
+  if ! pm2 startOrRestart "$ROOT/scripts/torn-monitor-worker.ecosystem.config.cjs" --update-env ||
+      ! verify_worker "$NAVIGATION_TORN_UID" "$NAVIGATION_TORN_GID" || ! verify_navigation_node torn-monitor-worker; then
     if [[ "$previous_uid" == 0 ]]; then
       if pm2 describe torn-monitor-worker >/dev/null 2>&1; then pm2 delete torn-monitor-worker; fi
       unset NAVIGATION_TORN_POSTGRES_RESTRICTED

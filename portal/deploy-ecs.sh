@@ -4,10 +4,13 @@ set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$APP_DIR"
+ROOT="$(cd "$APP_DIR/.." && pwd)"
+source "$ROOT/scripts/navigation-node-env.sh"
+load_navigation_node
 
 echo "==> 检查 Node.js..."
 if ! command -v node >/dev/null 2>&1; then
-    curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
     yum install -y nodejs || apt-get install -y nodejs
 fi
 node -v
@@ -18,7 +21,6 @@ if [ ! -f config.json ]; then
     exit 1
 fi
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
 load_pm2_postgres_env portal
 if [ -f "$ROOT/scripts/patch-portal-config.py" ]; then
@@ -43,10 +45,11 @@ source "$ROOT/scripts/knowledge-media-service-env.sh"
 load_blog_media_user
 load_knowledge_media_sandbox
 pm2 delete portal 2>/dev/null || true
-pm2 start src/server.js --name portal
+pm2 start ecosystem.config.cjs
 verify_pm2_postgres_env portal
 verify_blog_media_user portal
 verify_knowledge_media_sandbox portal
+verify_navigation_node portal
 pm2 save
 pm2 startup systemd -u root --hp /root 2>/dev/null || true
 

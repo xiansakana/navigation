@@ -4,7 +4,8 @@ start_legacy_portal_background() {
     if pm2 describe portal-background >/dev/null 2>&1; then
         pm2 restart portal-background --update-env
     else
-        pm2 start "$ROOT/portal/src/background.js" --cwd "$ROOT/portal" --name portal-background --kill-timeout 3600000
+        pm2 start "$ROOT/portal/src/background.js" --cwd "$ROOT/portal" --name portal-background --kill-timeout 3600000 \
+            --interpreter "${NAVIGATION_NODE:-node}"
     fi
 }
 
