@@ -1,0 +1,19 @@
+[Unit]
+Description=Restricted PicList container administration
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/navigation/scripts/piclist-control-request.sh
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=32s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

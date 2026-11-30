@@ -42,14 +42,17 @@ bash "$ROOT/scripts/restore-portal-dependency-access.sh"
 npm run build:views
 npm install -g pm2 2>/dev/null || true
 source "$ROOT/scripts/blog-media-service-env.sh"
+source "$ROOT/scripts/piclist-control-env.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
 load_blog_media_user
 load_knowledge_media_sandbox
+load_piclist_control
 pm2 delete portal 2>/dev/null || true
 pm2 start ecosystem.config.cjs
 verify_pm2_postgres_env portal
 verify_blog_media_user portal
 verify_knowledge_media_sandbox portal
+verify_piclist_control
 verify_navigation_node portal
 pm2 save
 pm2 startup systemd -u root --hp /root 2>/dev/null || true

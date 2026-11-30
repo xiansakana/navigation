@@ -3,6 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { requestPiclistControl } from './piclist-control.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -135,10 +136,11 @@ export function savePiclistConfig(input) {
 
 async function inspectContainer() {
     try {
-        var result = await execFileAsync('docker', [
-            'inspect', 'piclist', '--format', '{{json .State}}'
-        ], { timeout: 5000, windowsHide: true });
-        var state = JSON.parse(result.stdout.trim());
+        const socket = process.env.NAVIGATION_PICLIST_CONTROL_SOCKET;
+        const state = socket
+            ? await requestPiclistControl(socket, 'inspect')
+            : JSON.parse((await execFileAsync('docker', ['inspect', 'piclist', '--format', '{{json .State}}'],
+                { timeout: 5000, windowsHide: true })).stdout.trim());
         return {
             available: true,
             status: state.Status || 'unknown',
@@ -190,6 +192,8 @@ export async function getPiclistStatus(service) {
 }
 
 export async function restartPiclist() {
-    await execFileAsync('docker', ['restart', 'piclist'], { timeout: 30000, windowsHide: true });
+    const socket = process.env.NAVIGATION_PICLIST_CONTROL_SOCKET;
+    if (socket) await requestPiclistControl(socket, 'restart');
+    else await execFileAsync('docker', ['restart', 'piclist'], { timeout: 30000, windowsHide: true });
     return { restartedAt: new Date().toISOString() };
 }
