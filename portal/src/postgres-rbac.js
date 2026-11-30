@@ -5,7 +5,7 @@ import { postgresUrlFor, usesScopedPortalBackgroundPostgres, usesScopedTornPostg
 import { configServicesKey, loadRbac, saveRbac, syncRbacPermissions } from './rbac.js';
 import { portalPostgresDatabase } from './postgres.js';
 
-export function createPortalPostgresRbac(db, { readOnly = false } = {}) {
+export function createPortalPostgresRbac(db, { tornWorker = false, readOnly = tornWorker } = {}) {
   const rbac = createPostgresRbacStore(db, { readOnly });
   let cache;
 

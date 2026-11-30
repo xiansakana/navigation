@@ -1,6 +1,6 @@
 import { revisionKey, staleRbacError } from '../rbac-store.js';
 
-export function createPostgresRbacStore(db, { readOnly = false } = {}) {
+export function createPostgresRbacStore(db, { tornWorker = false, readOnly = tornWorker } = {}) {
   const table = readOnly ? 'navigation.torn_worker_rbac' : 'navigation.rbac_snapshot';
   return {
     async revision() {
