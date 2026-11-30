@@ -21,14 +21,7 @@ trap 'rm -f -- "$stage/env" "$stage/previous"; rmdir -- "$stage"' EXIT
 "$worker_node" --input-type=module - "$stage/env" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 import { postgresProductionTarget } from './shared/db/postgres/config.js';
-import { portalPostgresDatabase } from './portal/src/postgres.js';
 const target = postgresProductionTarget();
-const db = portalPostgresDatabase(target.connectionString);
-try {
-  const { rows: [state] } = await db.query(`SELECT count(*)::int AS active FROM navigation.knowledge_sources
-    WHERE lease IS NOT NULL AND heartbeat > (extract(epoch FROM now())*1000)::bigint - 120000`);
-  if (state.active) throw new Error('Wait for active knowledge storage leases before switching the role');
-} finally { await db.close(); }
 const password = readFileSync('/etc/navigation/knowledge-storage-postgres-password', 'utf8').trim();
 if (!/^[0-9a-f]{64}$/.test(password)) throw new Error('Invalid knowledge storage database password');
 const url = new URL(target.connectionString);
@@ -42,7 +35,10 @@ writeFileSync(process.argv[2], ['NAVIGATION_DATABASE_ENGINE=postgres',
   'NAVIGATION_KNOWLEDGE_STORAGE_POSTGRES_ROLE=1', ''].join('\n'), { flag: 'wx', mode: 0o600 });
 JS
 (
-    unset NAVIGATION_KNOWLEDGE_POSTGRES_URL NAVIGATION_POSTGRES_APP_ROLE
+    unset NAVIGATION_POSTGRES_APP_ROLE
+    for alias in ${!NAVIGATION_@}; do
+        if [[ "$alias" = NAVIGATION_*_POSTGRES_URL ]]; then unset "$alias"; fi
+    done
     set -a
     source "$stage/env"
     set +a
@@ -50,8 +46,12 @@ JS
 import { portalPostgresDatabase } from './portal/src/postgres.js';
 import { verifyConfiguredPostgres } from './shared/db/postgres/readiness.js';
 const db = portalPostgresDatabase(process.env.NAVIGATION_POSTGRES_URL);
-try { await verifyConfiguredPostgres(db); }
-finally { await db.close(); }
+try {
+  await verifyConfiguredPostgres(db);
+  const { rows: [state] } = await db.query(`SELECT count(*)::int AS active FROM navigation.knowledge_sources
+    WHERE lease IS NOT NULL AND heartbeat > (extract(epoch FROM now())*1000)::bigint - 120000`);
+  if (state.active) throw new Error('Wait for active knowledge storage leases before switching the role');
+} finally { await db.close(); }
 JS
 )
 mv -fT "$stage/env" "$config"

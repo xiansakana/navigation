@@ -7,8 +7,10 @@ cd "$ROOT"
 [[ "$ROOT" == /opt/navigation ]]
 source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/load-deployed-postgres-env.sh"
+source "$ROOT/scripts/portal-postgres-env.sh"
 load_navigation_node
-load_deployed_postgres_env
+load_pm2_postgres_env portal
+load_portal_postgres_env
 
 unit=pm2-root.service
 cli=/usr/lib/node_modules/pm2/bin/pm2

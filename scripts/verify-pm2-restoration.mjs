@@ -17,11 +17,13 @@ for (const stored of configured) {
   }
   assert.equal(readlinkSync('/proc/' + live.pid + '/exe'), node, stored.name);
   const status = readFileSync('/proc/' + live.pid + '/status', 'utf8');
-  assert.equal(Number(/^Uid:\s+\d+\s+(\d+)/m.exec(status)?.[1]), Number(stored.uid ?? 0), stored.name);
-  assert.equal(Number(/^Gid:\s+\d+\s+(\d+)/m.exec(status)?.[1]), Number(stored.gid ?? 0), stored.name);
+  const expectedUid = stored.name === 'portal' && stored.env?.NAVIGATION_PORTAL_UID || stored.uid || 0;
+  const expectedGid = stored.name === 'portal' && stored.env?.NAVIGATION_PORTAL_GID || stored.gid || 0;
+  assert.equal(Number(/^Uid:\s+\d+\s+(\d+)/m.exec(status)?.[1]), Number(expectedUid), stored.name);
+  assert.equal(Number(/^Gid:\s+\d+\s+(\d+)/m.exec(status)?.[1]), Number(expectedGid), stored.name);
   const env = readFileSync('/proc/' + live.pid + '/environ', 'utf8').split('\0');
-  for (const key of ['NAVIGATION_POSTGRES_URL', 'NAVIGATION_TORN_POSTGRES_RESTRICTED',
-    'NAVIGATION_PORTAL_BACKGROUND_POSTGRES_ROLE', 'NAVIGATION_BLOG_MEDIA_SANDBOX']) {
+  for (const key of ['NAVIGATION_POSTGRES_URL', 'NAVIGATION_POSTGRES_APP_ROLE', 'NAVIGATION_TORN_POSTGRES_RESTRICTED',
+    'NAVIGATION_PORTAL_BACKGROUND_POSTGRES_ROLE', 'NAVIGATION_PORTAL_POSTGRES_ROLE', 'NAVIGATION_BLOG_MEDIA_SANDBOX']) {
     const value = stored.env?.[key];
     if (value !== undefined && !env.includes(key + '=' + value)) {
       throw new Error(`${stored.name}: the saved ${key} setting was not restored`);

@@ -388,7 +388,8 @@ fi
 if should_run portal || should_run qq-bot; then
     bash "$ROOT/scripts/start-platform-workers.sh"
     (
-        if [[ -f /etc/navigation/postgres.env ]]; then load_deployed_postgres_env; fi
+        load_pm2_postgres_env portal
+        load_portal_postgres_env
         node "$ROOT/scripts/verify-platform.mjs"
     )
 elif should_run codex-worker; then

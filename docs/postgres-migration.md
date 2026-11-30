@@ -53,7 +53,9 @@ GitHub Actions 使用 PostgreSQL 17 验证 Portal HTTP、OAuth 撤权和并发�
 
 在备份机器安装与 PostgreSQL 服务端同版本的 `pg_dump`、`pg_restore` 和 `psql`。全站切换后，为现有 115 备份任务配置 `NAVIGATION_DATABASE_ENGINE=postgres` 和 `NAVIGATION_POSTGRES_BACKUP_SERVICE`，由 libpq 服务配置提供连接。备份账号需可读 `navigation` 下的表及序列。数据库使用事务一致的 `pg_dump` 自定义格式，备份任务继续用既有加密和上传验证流程。
 
-生产运行配置使用非超级用户 `navigation_app`。执行 `scripts/ecs-update.sh --expected-sha <SHA> --only postgres-app-role` 可重新应用数据权限、验证应用连接并更新主机运行配置。初始化、恢复和结构迁移仍从 PostgreSQL 管理连接执行。完成角色配置后，按 Portal、QQ Bot、股票管理、QQQ 及知识存储工作器的定向部署重载进程配置。Torn 工作器通过独立部署配置自己的数据库角色。备份归档省略 ACL，恢复后须重新应用这些角色权限，再启动消费者。
+生产服务各自使用独立的 PostgreSQL 角色。主机的 `/etc/navigation/postgres.env` 提供数据库地址和名称，各生产入口在连接前装载自身凭据。Codex CLI 定时更新使用 Codex 工作器角色，部署验收和 PM2 迁移检查使用 Portal 角色。初始化、恢复和结构迁移使用 PostgreSQL 管理连接。备份归档省略 ACL，恢复后先运行各服务的角色安装步骤，再启动消费者。
+
+完成迁移后应将旧共享角色 `navigation_app` 设为 `NOLOGIN`。核对无活动连接、所有服务的保存配置和定时任务已切换，并通过生产验收后再执行。`--only postgres-app-role` 会重新启用旧角色，仅用于仍使用共享配置的旧环境或显式回滚。
 
 确认没有管理员客户端会话后，可定向执行 `--only postgres-admin-rotate` 轮换管理员口令。脚本通过容器内的本地管理连接更新数据库口令，同时原位更新只读挂载的宿主机凭据文件，验证新口令有效、旧口令被拒绝。任一验证失败会尝试恢复原口令。轮换前保留的旧运行环境文件只用于审计，不能再用作应用连接配置。
 
