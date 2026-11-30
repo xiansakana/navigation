@@ -36,12 +36,12 @@ source "$APP_DIR/../scripts/load-deployed-postgres-env.sh"
 source "$ROOT/scripts/qq-bot-postgres-env.sh"
 source "$ROOT/scripts/qq-bot-restart-env.sh"
 source "$ROOT/scripts/qq-bot-catalog-env.sh"
+source "$ROOT/scripts/start-qq-bot.sh"
 load_pm2_postgres_env qq-bot
 load_qq_bot_postgres_env
 load_qq_bot_restart_socket
 load_qq_bot_catalog_socket
-pm2 delete qq-bot 2>/dev/null || true
-pm2 start ecosystem.config.cjs
+start_qq_bot
 verify_pm2_postgres_env qq-bot
 verify_navigation_node qq-bot
 verify_qq_bot_restart_socket

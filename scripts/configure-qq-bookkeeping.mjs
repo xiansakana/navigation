@@ -3,8 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { qqBotConfigPath, readQqBotConfig, saveConfig } from '../qq-bot/src/config.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const botPath=path.join(root,'qq-bot/config.json'),bot=JSON.parse(fs.readFileSync(botPath,'utf8'));
+const botPath=qqBotConfigPath(),originalBot=readQqBotConfig(botPath),bot=JSON.parse(originalBot);
 const portal=JSON.parse(fs.readFileSync(path.join(root,'portal/config.json'),'utf8'));
 if(!bot.napcat?.accessToken || !bot.server?.notifyToken)throw new Error('NapCat 和通知服务需要现有的非空 Token。');
 const dir=process.env.NAPCAT_CONFIG_DIR || '/opt/napcat/config';
@@ -23,5 +24,10 @@ function save(file,data,backup=file+'.before-qq-bookkeeping') {
   const temp=file+'.qq-tmp';fs.writeFileSync(temp,JSON.stringify(data,null,2)+'\n',{mode:0o600});fs.renameSync(temp,file);
   fs.chmodSync(file,0o600);fs.chmodSync(backup,0o600);
 }
-save(napPath,nap);save(botPath,bot,path.join(root,'qq-bot/data/bookkeeping/config.before-qq-bookkeeping.json'));
+save(napPath,nap);
+const botBackup=path.join(root,'qq-bot/data/bookkeeping/config.before-qq-bookkeeping.json');
+fs.mkdirSync(path.dirname(botBackup),{recursive:true});
+if(!fs.existsSync(botBackup))fs.writeFileSync(botBackup,originalBot,{mode:0o600,flag:'wx'});
+fs.chmodSync(botBackup,0o600);
+saveConfig(bot,botPath);
 console.log('QQ记账接收配置已启用（本机3001，array事件）；已保留原配置备份。请重启NapCat和qq-bot。');

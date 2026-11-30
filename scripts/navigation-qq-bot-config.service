@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh private QQ Bot service configuration
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/navigation
+ExecStart=/opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/project-qq-bot-config.mjs
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/etc/navigation/qq-bot

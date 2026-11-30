@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch shared integrations and Codex configuration for QQ Bot
+
+[Path]
+PathChanged=/opt/navigation/data/integrations.json
+PathChanged=/opt/navigation/data/codex.json
+
+[Install]
+WantedBy=multi-user.target

@@ -9,6 +9,7 @@ source "$ROOT/scripts/load-deployed-postgres-env.sh"
 source "$ROOT/scripts/qq-bot-postgres-env.sh"
 source "$ROOT/scripts/qq-bot-restart-env.sh"
 source "$ROOT/scripts/qq-bot-catalog-env.sh"
+source "$ROOT/scripts/start-qq-bot.sh"
 source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
@@ -149,8 +150,8 @@ if should_run qq-bot; then
             load_qq_bot_postgres_env
             load_qq_bot_restart_socket
             load_qq_bot_catalog_socket
-            pm2 startOrRestart ecosystem.config.cjs --update-env
-            verify_service_ready qq-bot 8787
+            start_qq_bot
+            verify_qq_bot_ready
             verify_pm2_postgres_env qq-bot
             verify_navigation_node qq-bot
             verify_qq_bot_restart_socket

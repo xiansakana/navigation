@@ -7,7 +7,12 @@ import { validateSlackWebhookUrl } from './slack.js';
 import { normalizeQqMentions } from '../../shared/integrations/qq-mentions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CONFIG_PATH = path.resolve(__dirname, '../config.json');
+const LEGACY_CONFIG = path.resolve(__dirname, '../config.json');
+const RUNTIME_DIR = path.resolve(__dirname, '../data/runtime');
+
+export function qqBotConfigPath() {
+    return fs.existsSync(RUNTIME_DIR) ? path.join(RUNTIME_DIR, 'config.json') : LEGACY_CONFIG;
+}
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -50,26 +55,43 @@ export function normalizeConfig(raw) {
     return config;
 }
 
-export function loadConfig() {
-    if (!fs.existsSync(CONFIG_PATH)) {
+export function readQqBotConfig(filename = qqBotConfigPath()) {
+    if (!fs.existsSync(filename)) {
         throw new Error(
             '未找到 config.json，请复制 config.example.json 为 config.json 并填写 NapCat 地址与 QQ 号'
         );
     }
-    const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    const fd = fs.openSync(filename, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+    try {
+        if (!fs.fstatSync(fd).isFile()) throw new Error('通知配置必须是普通文件');
+        return fs.readFileSync(fd, 'utf8');
+    } finally { fs.closeSync(fd); }
+}
+
+export function loadConfig(filename = qqBotConfigPath()) {
+    const raw = JSON.parse(readQqBotConfig(filename));
     const integrations = integrationConfig();
     if (integrations.notifyToken) raw.server = { ...raw.server, notifyToken: integrations.notifyToken };
     const execution = codexConfig();
+    if (filename === path.join(RUNTIME_DIR, 'config.json') && !execution && raw.codex?.enabled) {
+        throw new Error('已启用的 Codex 需要独立的执行配置');
+    }
     if (execution) raw.codex = execution;
     return normalizeConfig(raw);
 }
 
-export function saveConfig(config) {
+export function saveConfig(config, filename = qqBotConfigPath()) {
     var normalized = normalizeConfig(config);
-    const tempPath = CONFIG_PATH + '.tmp-' + randomUUID();
+    const tempPath = filename + '.tmp-' + randomUUID();
     try {
-        fs.writeFileSync(tempPath, JSON.stringify(normalized, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-        fs.renameSync(tempPath, CONFIG_PATH);
+        const previous = fs.lstatSync(filename);
+        if (!previous.isFile()) throw new Error('通知配置必须是普通文件');
+        const fd = fs.openSync(tempPath, 'wx', 0o600);
+        try {
+            fs.writeFileSync(fd, JSON.stringify(normalized, null, 2) + '\n');
+            if (process.getuid?.() === 0) fs.fchownSync(fd, previous.uid, previous.gid);
+        } finally { fs.closeSync(fd); }
+        fs.renameSync(tempPath, filename);
     } finally {
         fs.rmSync(tempPath, { force: true });
     }
