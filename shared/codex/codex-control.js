@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { withCodexClient } from './codex-client.js';
+import { codexChildEnvironment, withCodexClient } from './codex-client.js';
 const run=promisify(execFile);
 const slug=value=>typeof value==='string'&&/^[a-zA-Z0-9][\w./:-]{0,119}$/.test(value);
 const level=value=>typeof value==='string'&&/^[a-z0-9_-]{1,24}$/.test(value);
@@ -51,7 +51,7 @@ export function resolveRuntime(config,preference,catalog) {
 export async function readCodexStatus(config,options={}) {
   const catalog=await readCodexCatalog(config,options);
   const account=await (options.client || withCodexClient)(config,({call})=>call('account/read',{refreshToken:false}),options);
-  let version='未知';try{version=(await run(config.binary || 'codex',['--version'],{timeout:5000,windowsHide:true,maxBuffer:8192})).stdout.trim().slice(0,120);}catch{/* Catalog remains useful on a missing version banner. */}
+  let version='未知';try{version=(await run(config.binary || 'codex',['--version'],{env:codexChildEnvironment(config),timeout:5000,windowsHide:true,maxBuffer:8192})).stdout.trim().slice(0,120);}catch{/* Catalog remains useful on a missing version banner. */}
   return {...catalog,cliVersion:version,account:{loggedIn:!!account?.account,type:account?.account?.type || null,planType:account?.account?.planType || null},qqOverrides:{model:config.model || '',effort:config.reasoningEffort || '',sandbox:config.sandbox || 'workspace-write',approval:'never'}};
 }
 

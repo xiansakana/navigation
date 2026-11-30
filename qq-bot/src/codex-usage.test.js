@@ -38,11 +38,18 @@ test('quota queries include natural Chinese and project-independent aliases, but
   for (const query of ['修复额度查询', '实现额度接口', '为什么额度读不到', '查询额度然后修改代码', '检查项目', '重置数据库', '增加用量页面', '优化额度按钮']) assert.equal(isUsageQuery(query), false, query);
 });
 
-test('stdio handshake fetches real structured quota using configured binary and proxy', async () => {
+test('stdio handshake fetches structured quota without inheriting application credentials', async (t) => {
+  const original = process.env.NAVIGATION_CODEX_CONFIG;
+  process.env.NAVIGATION_CODEX_CONFIG = 'synthetic-service-config';
+  t.after(() => {
+    if (original === undefined) delete process.env.NAVIGATION_CODEX_CONFIG;
+    else process.env.NAVIGATION_CODEX_CONFIG = original;
+  });
   const result = await readCodexUsage({binary:'/private/codex',proxyUrl:'http://127.0.0.1:17890'}, {
     spawnProcess:fakeServer(`process.stderr.write('private diagnostic'); send({method:'account/rateLimits/updated',params:{}}); send({id:2,result:${JSON.stringify(snapshot)}});`, (binary,args,options) => {
       assert.equal(binary,'/private/codex'); assert.deepEqual(args,['app-server']);
       assert.equal(options.shell,false); assert.equal(options.env.HTTPS_PROXY,'http://127.0.0.1:17890');
+      assert.equal(options.env.NAVIGATION_CODEX_CONFIG, undefined);
     })
   });
   assert.deepEqual(result,snapshot);

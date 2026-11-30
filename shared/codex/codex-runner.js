@@ -4,8 +4,9 @@ import { spawn } from 'node:child_process';
 import { readCodexUsage, formatCodexUsage } from './codex-usage.js';
 import { collectCodexArtifacts } from './codex-media.js';
 import { readCodexCatalog, resolveRuntime } from './codex-control.js';
+import { codexChildEnvironment } from './codex-client.js';
 
-export function runCommand(binary, args, { cwd, input, signal, timeout = 120000, env = process.env, onEvent } = {}) {
+export function runCommand(binary, args, { cwd, input, signal, timeout = 120000, env = codexChildEnvironment(), onEvent } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('任务已停止'));
     const child = spawn(binary, args, { cwd, env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -92,7 +93,7 @@ export async function executeCodex(config, job, sessionId, { signal, media, onSe
   if (config.reasoningEffort) args.push('-c','model_reasoning_effort='+JSON.stringify(config.reasoningEffort));
   for (const file of media?.files || []) if (file.kind === 'image') args.push('--image',file.path);
   args.push('-');
-  const env = { ...process.env, ...(config.proxyUrl ? { HTTPS_PROXY: config.proxyUrl, HTTP_PROXY: config.proxyUrl, ALL_PROXY: config.proxyUrl } : {}) };
+  const env = codexChildEnvironment(config);
   const replyFormat = job.origin === 'web' ? '' : '\n\n回复格式：QQ 不支持 Markdown 渲染，最终回复请使用纯文本和清晰换行，避免 Markdown 标题、加粗、表格与链接语法；网址直接写出。保留代码中的原始字符。';
   try {
     const base = await syncProject(p, signal, { continuing: !!sessionId && job.prompt !== '__sync__' });

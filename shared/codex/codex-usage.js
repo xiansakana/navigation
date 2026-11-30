@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { codexChildEnvironment } from './codex-client.js';
 
 export function isUsageQuery(text) {
   const value = text.trim();
@@ -17,7 +18,7 @@ const authError = error => /\b401\b|token_expired|token.*expired|refresh_token|a
 export function readCodexUsage(config, { signal, timeout = 20000, spawnProcess = spawn } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('额度查询已停止'));
-    const env = { ...process.env, ...(config.proxyUrl ? { HTTPS_PROXY: config.proxyUrl, HTTP_PROXY: config.proxyUrl, ALL_PROXY: config.proxyUrl } : {}) };
+    const env = codexChildEnvironment(config);
     let child;
     try { child = spawnProcess(config.binary || 'codex', ['app-server'], { env, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch { reject(new Error(failure)); return; }

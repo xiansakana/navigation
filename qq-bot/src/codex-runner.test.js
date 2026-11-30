@@ -30,9 +30,16 @@ test('divergent history is preserved; a resumed agent can inspect it without for
   await assert.rejects(syncProject(p));assert.equal(await run(directory,['rev-parse','HEAD']),head);
   await syncProject(p,undefined,{continuing:true});assert.equal(await run(directory,['rev-parse','HEAD']),head);
 }));
-test('cancellation terminates the runner and no shell interprets user arguments',async()=>{
+test('runner cancels commands and excludes service variables from the child process',async(t)=>{
+  const original = process.env.NAVIGATION_BLOG_POSTGRES_URL;
+  process.env.NAVIGATION_BLOG_POSTGRES_URL = 'synthetic-db-credential';
+  t.after(() => {
+    if (original === undefined) delete process.env.NAVIGATION_BLOG_POSTGRES_URL;
+    else process.env.NAVIGATION_BLOG_POSTGRES_URL = original;
+  });
   const controller=new AbortController();const promise=runCommand(process.execPath,['-e','setInterval(()=>{},1000)'],{signal:controller.signal});controller.abort();await assert.rejects(promise,/停止/);
   const text=await runCommand(process.execPath,['-e','process.stdout.write(process.argv[1])','$(echo unsafe); test']);assert.equal(text,'$(echo unsafe); test');
+  await runCommand(process.execPath, ['-e', "require('node:assert/strict').equal(process.env.NAVIGATION_BLOG_POSTGRES_URL, undefined)"]);
 });
 test('Git-only command does not invoke Codex and rejects missing tracked AGENTS',async()=>fixture(async({p,local,run})=>{
   const result=await executeCodex({projects:{navigation:p}},{project:'navigation',prompt:'__sync__'});assert.match(result.result,/AGENTS.md/);assert.ok(result.commit);

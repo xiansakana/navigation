@@ -1,9 +1,18 @@
 import { spawn } from 'node:child_process';
 
+export function codexChildEnvironment({ proxyUrl } = {}) {
+  // Keep CLI login, Git and provider settings without passing service configuration or IPC metadata.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => (
+    !/^(?:NAVIGATION_|PM2_|NODE_CHANNEL_)/i.test(name)
+  )));
+  if (proxyUrl) Object.assign(env, { HTTPS_PROXY: proxyUrl, HTTP_PROXY: proxyUrl, ALL_PROXY: proxyUrl });
+  return env;
+}
+
 // A short-lived, private stdio connection. Callers expose only allowlisted operations and fields.
 export async function withCodexClient(config, work, { signal, spawnProcess = spawn, timeout = 30000 } = {}) {
   if (signal?.aborted) throw new Error('Codex CLI 请求已停止');
-  const env = {...process.env,...(config.proxyUrl ? {HTTPS_PROXY:config.proxyUrl,HTTP_PROXY:config.proxyUrl,ALL_PROXY:config.proxyUrl} : {})};
+  const env = codexChildEnvironment(config);
   let child;try{child=spawnProcess(config.binary || 'codex',['app-server'],{env,shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']});}catch{throw new Error('无法启动服务器Codex CLI，请检查运行配置。');}
   let nextId=1,buffer='',closed=false;
   const pending=new Map();

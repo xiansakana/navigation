@@ -51,10 +51,19 @@ test('status exposes account type and plan, without account email, tokens or IDs
   assert.deepEqual(result.account,{loggedIn:true,type:'chatgpt',planType:'plus'});assert.doesNotMatch(JSON.stringify(result),/PRIVATE_|NEVER_EXPOSE|private/);
 });
 
-test('private RPC client completes handshake, sequential calls, error redaction and timeout cleanup',async()=>{
+test('private RPC client isolates the service environment and completes handshake, calls and cleanup',async(t)=>{
+  const original = process.env.NAVIGATION_POSTGRES_URL;
+  process.env.NAVIGATION_POSTGRES_URL = 'synthetic-db-credential';
+  t.after(() => {
+    if (original === undefined) delete process.env.NAVIGATION_POSTGRES_URL;
+    else process.env.NAVIGATION_POSTGRES_URL = original;
+  });
   let child;
   const spawnProcess=(binary,args,options)=>{
     assert.equal(binary,'configured-codex');assert.deepEqual(args,['app-server']);assert.equal(options.env.HTTPS_PROXY,'http://proxy');
+    assert.equal(options.env.NAVIGATION_POSTGRES_URL, undefined);
+    assert.equal(options.env.HOME, process.env.HOME);
+    assert.equal(options.env.CODEX_HOME, process.env.CODEX_HOME);
     return child=spawn(process.execPath,['--input-type=module','-e',`import readline from 'node:readline';let ready=false;readline.createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(line);if(m.method==='initialized'){ready=true;return;}if(m.method!=='initialize'&&!ready)process.exit(2);process.stdout.write(JSON.stringify(m.method==='failure'?{id:m.id,error:{code:-1,message:'SECRET_TOKEN'}}:{id:m.id,result:{method:m.method}})+'\\n');});`],options);
   };
   const config={binary:'configured-codex',proxyUrl:'http://proxy'};
