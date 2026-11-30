@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+source "$root/scripts/portal-service-account.sh"
+ensure_portal_service_account
+account=navigation-portal
+
+setfacl -m "u:$account:--x" "$root" "$root/data" "$root/portal" "$root/portal/data" \
+    "$root/piclist" "$root/piclist/data" "$root/stock-manage"
+setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/portal/src" "$root/portal/public" "$root/portal/node_modules" \
+    "$root/stock-manage/src" "$root/stock-manage/public" "$root/stock-manage/node_modules"
+if [[ -d "$root/portal/assets" ]]; then setfacl -RP -m "u:$account:r-X" "$root/portal/assets"; fi
+
+setfacl -m "u:$account:r--" "$root/portal/package.json" "$root/portal/config.json" "$root/data/portal-portfolio.key" \
+    "$root/stock-manage/package.json" "$root/stock-manage/config.json"
+for file in "$root/data/codex.json" "$root/data/integrations.json" "$root/piclist/.env" "$root/piclist/data/config.json" \
+    "$root/portal/data/knowledge-provider.key" "$root/portal/data/knowledge-bilibili.key" \
+    "$root/portal/data/knowledge-gemini.json" "$root/portal/data/knowledge-storage.json"; do
+    if [[ -f "$file" && ! -L "$file" ]]; then setfacl -m "u:$account:r--" "$file"; fi
+done
+
+for directory in "$root/portal/data/knowledge" "$root/portal/data/blog-media"; do
+    mkdir -p -- "$directory"
+    [[ ! -L "$directory" ]]
+    setfacl -RP -m "u:$account:rwX" "$directory"
+    find "$directory" -type d -exec setfacl -m "d:u:$account:rwx" {} +
+done
+
+for file in "$root/portal/src/server.js" "$root/portal/config.json" "$root/piclist/data" "$root/piclist/data/config.json" \
+    "$root/stock-manage/config.json" /run/docker.sock /root/.pm2/rpc.sock; do
+    if runuser -u "$account" -- test -w "$file"; then
+        echo "Unexpected Portal write access to $file" >&2
+        exit 1
+    fi
+done
+for file in /root/.codex /etc/navigation/postgres.env; do
+    if runuser -u "$account" -- test -r "$file"; then
+        echo "Unexpected Portal read access to $file" >&2
+        exit 1
+    fi
+done
+printf '%s %s\n' "$(id -u "$account")" "$(id -g "$account")"

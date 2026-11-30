@@ -44,13 +44,21 @@ npm install -g pm2 2>/dev/null || true
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/piclist-control-env.sh"
 source "$ROOT/scripts/portal-codex-control-env.sh"
+source "$ROOT/scripts/start-scoped-portal.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
 load_blog_media_user
 load_knowledge_media_sandbox
 load_piclist_control
 load_portal_codex_control
-pm2 delete portal 2>/dev/null || true
-pm2 start ecosystem.config.cjs
+if [[ "$ROOT" == /opt/navigation && "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]] && pm2 describe portal >/dev/null 2>&1; then
+    bash "$ROOT/scripts/install-resource-collector.sh"
+    export NAVIGATION_RESOURCE_SOCKET=/run/navigation-resource-collector.sock NAVIGATION_REQUIRE_PORTAL_PROXY=1
+    load_portal_service_user
+    start_portal
+else
+    pm2 delete portal 2>/dev/null || true
+    pm2 start ecosystem.config.cjs
+fi
 verify_pm2_postgres_env portal
 verify_blog_media_user portal
 verify_knowledge_media_sandbox portal

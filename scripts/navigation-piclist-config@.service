@@ -5,6 +5,7 @@ CollectMode=inactive-or-failed
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/flock --wait 3 /run/navigation-piclist-config/save.lock /opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/piclist-config-service.mjs
+Environment=NAVIGATION_PICLIST_CONFIG_PORTAL_READ=1
 RuntimeDirectory=navigation-piclist-config
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes

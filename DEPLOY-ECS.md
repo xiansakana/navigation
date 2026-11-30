@@ -105,6 +105,8 @@ cd /opt/navigation
 
 Portal 的资源面板通过 `navigation-resource-collector.socket` 读取 PM2 和 Docker 指标。部署使用 `navigation-portal` 专用账号检查采集结果。该账号仅需连接采集套接字。
 
+生产 PostgreSQL 环境中，标准 Portal 更新以 `navigation-portal` 启动主进程，只保留绑定低端口所需的 `CAP_NET_BIND_SERVICE`。切换前在回环临时端口用相同账号检查页面与 API，临时实例暂停领取队列任务。首次从 root 切换如果未通过生产验证，脚本恢复原进程身份。部署继续核对实际进程的 UID、GID 和 Linux capabilities。
+
 如需在 ECS 交互式执行：
 
 ```bash

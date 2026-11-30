@@ -16,7 +16,7 @@ try {
     || !Object.hasOwn(request, 'operation') || Object.keys(input).some(name => !fields.has(name))) throw new Error(invalid);
   let value;
   if (request.operation === 'health' && Object.keys(input).length === 0) value = { ready: true };
-  else if (request.operation === 'save') value = writePiclistConfig(input);
+  else if (request.operation === 'save') value = writePiclistConfig(input, { grantPortalRead: process.env.NAVIGATION_PICLIST_CONFIG_PORTAL_READ === '1' });
   else throw new Error(invalid);
   stdout.write(JSON.stringify({ ok: true, value }));
 } catch (error) {

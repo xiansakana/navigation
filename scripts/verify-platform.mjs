@@ -7,7 +7,7 @@ import { createSessionCookie } from '../portal/src/auth.js';
 import { sessionSecret } from '../portal/src/login-security.js';
 
 const config = loadConfig();
-const base = `http://127.0.0.1:${config.server?.port || 8080}`;
+const base = `http://127.0.0.1:${process.env.NAVIGATION_PORTAL_VERIFY_PORT || config.server?.port || 8080}`;
 const readiness = [base + '/healthz', base + '/readyz'];
 if (config.runtime?.tornMonitorWorker) {
   const { tornWorkerPort } = await import('../portal/src/torn-worker-transport.js');
@@ -53,4 +53,19 @@ const chainData = await chain.json();
 if (!chain.ok || !chainData.ok || !Array.isArray(chainData.settings?.targets) || !chainData.permissions?.save) throw new Error('Chain notification settings check failed');
 const notifyPage = await fetch(base + '/notifications/', { headers: { Cookie: cookie } });
 if (!notifyPage.ok || !(await notifyPage.text()).includes('chain-notifications.js')) throw new Error('Chain notification management page check failed');
+if (process.argv.includes('--portal-account')) {
+  const probe = path => fetch(base + path, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(10000) });
+  if (!(await probe('/login/')).ok) throw new Error('Portal login assets cannot be served');
+  const knowledge = await probe('/api/knowledge/documents');
+  if (!knowledge.ok || !(await knowledge.json()).ok) throw new Error('Knowledge list check failed');
+  const bookkeeping = await probe('/api/bookkeeping/accounts');
+  if (!bookkeeping.ok || !(await bookkeeping.json()).ok) throw new Error('Bookkeeping accounts check failed');
+  const blog = await probe('/blog/');
+  if (!blog.ok || !(await blog.text()).includes('blog')) throw new Error('Blog page check failed');
+  const piclist = await probe('/api/piclist/status');
+  const imageService = await piclist.json();
+  if (!piclist.ok || !imageService.status?.config || !imageService.status.config.serverKeyConfigured || !imageService.status.container?.running) {
+    throw new Error('PicList configuration or control check failed');
+  }
+}
 console.log(JSON.stringify({ ok: true, modules: result.snapshot.modules.length, services: result.snapshot.processes.length, anonymousDenied: true, chainNotifications: true }));

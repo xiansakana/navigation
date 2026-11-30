@@ -914,9 +914,17 @@ server.on('upgrade', async function(req, socket, head) {
 
 var host = config.server?.host || '127.0.0.1';
 var port = config.server?.port || 8080;
+const preflightPort = process.env.NAVIGATION_PORTAL_PREFLIGHT_PORT;
+if (preflightPort !== undefined) {
+    if (!/^\d{5}$/.test(preflightPort) || Number(preflightPort) > 65535) throw new Error('Invalid Portal preflight port');
+    host = '127.0.0.1';
+    port = Number(preflightPort);
+}
 
 await checkKnowledgeDatabase();
 server.listen(port, host, async function() {
+    // Allow an isolated readiness check without a second consumer of the live queues.
+    if (preflightPort !== undefined) return;
     if (!config.runtime?.externalWorkers) {
         try {
             const blogDb = (await getBlogPostgresRepository())?.db || getDatabase();

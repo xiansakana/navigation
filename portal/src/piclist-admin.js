@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -128,7 +128,7 @@ export function applyPiclistConfigPatch(doc, input) {
     return doc;
 }
 
-export function writePiclistConfig(input) {
+export function writePiclistConfig(input, { grantPortalRead = false } = {}) {
     var doc = applyPiclistConfigPatch(readPiclistConfig(), input);
     const publicConfig = publicPiclistConfig(doc);
     const tempPath = CONFIG_PATH + '.tmp-' + randomUUID();
@@ -136,6 +136,7 @@ export function writePiclistConfig(input) {
     try {
         try { fs.writeFileSync(file, JSON.stringify(doc, null, 2) + '\n', 'utf8'); }
         finally { fs.closeSync(file); }
+        if (grantPortalRead) execFileSync('/usr/bin/setfacl', ['-m', 'u:navigation-portal:r--', tempPath], { timeout: 3000 });
         fs.renameSync(tempPath, CONFIG_PATH);
     } finally { fs.rmSync(tempPath, { force: true }); }
     return publicConfig;
