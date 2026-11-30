@@ -1,8 +1,9 @@
 import { sameOriginWrite } from '../../shared/http.js';
 import { codexConfig } from '../../shared/runtime-config.js';
 import { portalCodexStore } from './codex-store-runtime.js';
-import { readCodexCatalog, readCodexStatus, writeCodexDefaults, resolveRuntime, validateRuntime } from '../../shared/codex/codex-control.js';
-import { readCodexUsage, formatCodexUsage } from '../../shared/codex/codex-usage.js';
+import { resolveRuntime, validateRuntime } from '../../shared/codex/codex-control.js';
+import { formatCodexUsage } from '../../shared/codex/codex-usage.js';
+import { portalCodexCatalog, portalCodexStatus, portalCodexUsage, portalWriteCodexDefaults } from './codex-control-runtime.js';
 import { hasPermission } from './rbac.js';
 import { handleCodexConversationsApi } from './codex-conversations.js';
 import { handleCodexTodosApi } from './codex-todos.js';
@@ -40,13 +41,13 @@ export async function handleCodexCliApi(req,res,url,session,json,dependencies={}
     const setup=(dependencies.setup || codexServerSetup)(session.userId),config=setup.config;
     const runtimeAllowed=setup.configured&&can('qq-codex:execute');
     const store=dependencies.store || await portalCodexStore().get();
-    const catalog=dependencies.catalog || readCodexCatalog;
+    const catalog=dependencies.catalog || portalCodexCatalog;
     if(url.pathname.endsWith('/status')){
-      const status=await (dependencies.status || readCodexStatus)(config);
+      const status=await (dependencies.status || portalCodexStatus)(config);
       return json(res,200,{ok:true,...status,qqDefaults:resolveRuntime(config,{model:'',effort:''},status),provisioning:{configured:setup.configured,enabled:setup.enabled,projects:setup.projects},groups:runtimeAllowed?(await store.settings(session.userId)).groups:[],permissions:{editServer:can('codex-cli:settings:edit'),editRuntime:runtimeAllowed&&can('codex-cli:runtime:edit'),viewRuntime:runtimeAllowed,viewUsage:can('codex-cli:usage:view')}});
     }
     if(url.pathname.endsWith('/usage')){
-      const snapshot=await (dependencies.usage || readCodexUsage)(config);
+      const snapshot=await (dependencies.usage || portalCodexUsage)(config);
       return json(res,200,{ok:true,text:formatCodexUsage(snapshot).replace('QQ 服务器当前登录账号','服务器当前登录账号')});
     }
     if(url.pathname.endsWith('/runtime')){
@@ -65,7 +66,7 @@ export async function handleCodexCliApi(req,res,url,session,json,dependencies={}
       return json(res,200,{ok:true,groupId:group,preference,effective:resolveRuntime(config,preference,available)});
     }
     const body=await readBody(req);
-    const result=await (dependencies.write || writeCodexDefaults)(config,body);
+    const result=await (dependencies.write || portalWriteCodexDefaults)(config,body);
     return json(res,200,{ok:true,...result});
   }catch(error){return json(res,400,{ok:false,error:error.code?.startsWith('SQLITE_')?'模型设置保存失败，请重试':error.code==='ENOENT'?'服务器尚未配置Codex CLI':error.message});}
 }

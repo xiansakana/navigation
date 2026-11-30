@@ -1,6 +1,7 @@
 import { sameOriginWrite } from '../../shared/http.js';
 import {portalCodexStore} from './codex-store-runtime.js';
-import {readCodexCatalog,validateRuntime,resolveRuntime} from '../../shared/codex/codex-control.js';
+import {validateRuntime,resolveRuntime} from '../../shared/codex/codex-control.js';
+import { portalCodexCatalog } from './codex-control-runtime.js';
 import {hasPermission} from './rbac.js';
 
 const chatPermissions=['codex-cli:sessions:view','codex-cli:sessions:create','codex-cli:messages:send'];
@@ -67,7 +68,7 @@ export async function handleCodexTodosApi(req,res,url,session,json,dependencies)
     const conversationId=body.conversationId || '';
     const conversation=conversationId?await store.conversations.get(uid,conversationId):null;
     if(conversationId&&(!allowed(conversation)||conversation.archived||conversation.project!==body.project))return json(res,404,{ok:false,error:'目标会话不存在或未授权'});
-    const catalog=await (dependencies.catalog || readCodexCatalog)(setup.config);
+    const catalog=await (dependencies.catalog || portalCodexCatalog)(setup.config);
     const runtime=validateRuntime({model:body.model ?? '',effort:body.effort ?? ''},catalog,{partial:true,defaultModel:setup.config.model || catalog.defaults.model});
     resolveRuntime(setup.config,runtime,catalog);
     const fresh=dependencies.setup(uid);

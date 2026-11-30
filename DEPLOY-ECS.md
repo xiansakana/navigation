@@ -99,6 +99,8 @@ cd /opt/navigation
 
 标准路径的 Portal 部署同时为博客的 FFmpeg 和 FFprobe 配置 `navigation-media` 系统账户。部署先用临时本地样例验证读文件、缩略图和转码，再重载 Portal 与后台进程。媒体子进程进入独立的网络命名空间，只收到二进制查找路径，不继承业务环境变量、Linux capabilities 或附加组。博客媒体原工作目录保持不变。
 
+标准路径的 Portal 部署通过 `navigation-portal-codex-control.socket` 提供 Codex 模型、状态、额度、历史及默认模型设置。套接字仅向 root 和 `navigation-portal` 组开放。部署先用专用账号通过套接字完成就绪探测，再更新 Portal。登录状态和历史沿用现有 Codex 目录，默认模型保存继续校验配置版本。套接字通过固定操作访问 Codex，启动参数及登录目录由服务端决定。
+
 如需在 ECS 交互式执行：
 
 ```bash

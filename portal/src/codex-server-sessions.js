@@ -1,5 +1,6 @@
 import path from 'node:path';
 import {withCodexClient} from '../../shared/codex/codex-client.js';
+import {requestCodexControl} from './codex-control-socket.js';
 
 const sourceKinds=['cli','vscode','exec','appServer','subAgent','subAgentReview','subAgentCompact','subAgentThreadSpawn','subAgentOther','unknown'];
 const caches=new Map();
@@ -14,6 +15,53 @@ export function nativeJobs(thread,turns) {
     result:(turn.items||[]).filter(i=>i.type==='agentMessage').map(i=>i.text||'').join('\n\n').slice(0,500000),state:state(turn.status),session_id:thread.id,
     runtime:{model:thread.model||'',effort:thread.reasoningEffort||''},created_at:timestamp(turn.startedAt||thread.createdAt),finished_at:timestamp(turn.completedAt),progress:[],origin:'cli'}));
 }
+
+export function nativeSessionReader(client = withCodexClient) {
+  return {
+    list(config, { archived, cursor }) {
+      return client(config, async ({ call }) => {
+        const result = await call('thread/list', { limit: 100, sortKey: 'updated_at', sourceKinds, archived, cursor: cursor || null });
+        return { conversations: (result.data || []).map(thread => nativeSummary(thread, archived)), nextCursor: result.nextCursor || null };
+      });
+    },
+    detail(config, { id, archived, cursor }) {
+      return client(config, async ({ call }) => {
+        const { thread } = await call('thread/read', { threadId: id });
+        const history = await call('thread/turns/list', { threadId: thread.id, limit: 30, sortDirection: 'desc', itemsView: 'full', cursor: cursor || null });
+        return { conversation: nativeSummary(thread, archived), jobs: nativeJobs(thread, [...(history.data || [])].reverse()), nextCursor: history.nextCursor || null };
+      });
+    }
+  };
+}
+
+function portalNativeSessions(client) {
+  const local = nativeSessionReader(client);
+  const socket = client === withCodexClient ? process.env.NAVIGATION_PORTAL_CODEX_CONTROL_SOCKET : '';
+  const fetchList = socket ? (_config, input) => requestCodexControl(socket, 'listSessions', input) : local.list;
+  return {
+    async list(config, archived, cursor, excludeSessionIds) {
+      const key = JSON.stringify([socket, config.binary, process.env.CODEX_HOME, archived, cursor]);
+      let cached = caches.get(key);
+      if (!cached || cached.until <= Date.now()) {
+        if (caches.size > 100) caches.clear();
+        cached = { until: Date.now() + 10000, promise: fetchList(config, { archived, cursor }) };
+        caches.set(key, cached);
+      }
+      try {
+        const result = await cached.promise;
+        const known = new Set(excludeSessionIds.map(id => 'cli-' + id));
+        return { ...result, conversations: result.conversations.filter(item => !known.has(item.id)) };
+      } catch (error) {
+        caches.delete(key);
+        throw error;
+      }
+    },
+    detail(config, input) {
+      return socket ? requestCodexControl(socket, 'readSession', input) : local.detail(config, input);
+    }
+  };
+}
+
 const knowledgeSummary = row => ({ id: 'knowledge-' + row.id, title: row.title, project: '知识库', source: 'knowledge', groupId: '', archived: false,
   createdAt: Date.parse(row.created_at), updatedAt: Date.parse(row.updated_at),
   state: row.status === 'processing' ? 'running' : row.status === 'ready' ? 'succeeded' : row.status === 'failed' ? 'failed' : 'queued',
@@ -24,22 +72,14 @@ export function createPostgresServerSessions(db, { client = withCodexClient } = 
     WHERE ${all ? '1=1' : 'user_id=$1'} AND status<>'deleting' AND (backend='codex' AND (attempt>0 OR notes<>''
     OR EXISTS(SELECT 1 FROM navigation.knowledge_codex_calls c WHERE c.user_id=knowledge_documents.user_id AND c.document_id=knowledge_documents.id)))
     ORDER BY updated_at DESC`, all ? [] : [uid])).rows;
-  const nativeList = async (config, archived, cursor) => {
-    const key = JSON.stringify([config.binary, process.env.CODEX_HOME, archived, cursor]);
-    let cached = caches.get(key); if (cached && cached.until > Date.now()) return cached.promise;
-    if (caches.size > 100) caches.clear();
-    cached = { until: Date.now() + 10000, promise: client(config, ({ call }) => call('thread/list', { limit: 100, sortKey: 'updated_at', sourceKinds, archived, cursor: cursor || null })) };
-    caches.set(key, cached);
-    try { return await cached.promise; } catch (e) { caches.delete(key); throw e; }
-  };
+  const native = portalNativeSessions(client);
   return {
     async list(uid, { config, all = false, canKnowledge = false, archived = false, cursor = '', excludeSessionIds = [] }) {
       const conversations = !cursor && canKnowledge ? (await knowledge(uid, all)).map(knowledgeSummary) : [];
       if (!all) return { conversations, nextCursor: null };
       try {
-        const result = await nativeList(config, archived, cursor), known = new Set(excludeSessionIds);
-        conversations.push(...(result.data || []).filter(t => !known.has(t.id)).map(t => nativeSummary(t, archived)));
-        return { conversations, nextCursor: result.nextCursor || null };
+        const result = await native.list(config, archived, cursor, excludeSessionIds);
+        return { conversations: [...conversations, ...result.conversations], nextCursor: result.nextCursor };
       } catch { return { conversations, nextCursor: null, warning: '服务器 CLI 历史暂不可用，模块会话仍可查看，请稍后重试。' }; }
     },
     async detail(uid, id, { config, all = false, canKnowledge = false, canKnowledgePrompts = false, archived = false, cursor = '' }) {
@@ -61,11 +101,7 @@ export function createPostgresServerSessions(db, { client = withCodexClient } = 
         return { conversation: knowledgeSummary(doc), jobs, nextCursor };
       }
       if (!all || !/^cli-[a-zA-Z0-9-]{1,80}$/.test(id)) return null;
-      return client(config, async ({ call }) => {
-        const { thread } = await call('thread/read', { threadId: id.slice(4) });
-        const history = await call('thread/turns/list', { threadId: thread.id, limit: 30, sortDirection: 'desc', itemsView: 'full', cursor: cursor || null });
-        return { conversation: nativeSummary(thread, archived), jobs: nativeJobs(thread, [...(history.data || [])].reverse()), nextCursor: history.nextCursor || null };
-      });
+      return native.detail(config, { id: id.slice(4), archived, cursor });
     }
   };
 }
@@ -80,21 +116,14 @@ export function createServerSessions(db,{client=withCodexClient}={}) {
   };
   const knowledgeSummary=row=>({id:'knowledge-'+row.id,title:row.title,project:'知识库',source:'knowledge',groupId:'',archived:false,createdAt:Date.parse(row.created_at),updatedAt:Date.parse(row.updated_at),
     state:row.status==='processing'?'running':row.status==='ready'?'succeeded':row.status==='failed'?'failed':'queued',readOnly:true,sourceUrl:'/knowledge/?document='+row.id});
-  const nativeList=async(config,archived,cursor)=>{
-    const key=JSON.stringify([config.binary,process.env.CODEX_HOME,archived,cursor]);
-    let cached=caches.get(key);if(cached&&cached.until>Date.now())return cached.promise;
-    if(caches.size>100)caches.clear();
-    cached={until:Date.now()+10000,promise:client(config,({call})=>call('thread/list',{limit:100,sortKey:'updated_at',sourceKinds,archived,cursor:cursor||null}))};
-    caches.set(key,cached);try{return await cached.promise;}catch(e){caches.delete(key);throw e;}
-  };
+  const native = portalNativeSessions(client);
   return {
     async list(uid,{config,all=false,canKnowledge=false,archived=false,cursor='',excludeSessionIds=[]}) {
       const conversations=!cursor&&canKnowledge?knowledge(uid,all).map(knowledgeSummary):[];
       if(!all)return {conversations,nextCursor:null};
       try{
-        const result=await nativeList(config,archived,cursor),known=new Set(excludeSessionIds);
-        conversations.push(...(result.data||[]).filter(t=>!known.has(t.id)).map(t=>nativeSummary(t,archived)));
-        return {conversations,nextCursor:result.nextCursor||null};
+        const result = await native.list(config, archived, cursor, excludeSessionIds);
+        return { conversations: [...conversations, ...result.conversations], nextCursor: result.nextCursor };
       }catch{return {conversations,nextCursor:null,warning:'服务器 CLI 历史暂不可用，模块会话仍可查看，请稍后重试。'};}
     },
     async detail(uid,id,{config,all=false,canKnowledge=false,canKnowledgePrompts=false,archived=false,cursor=''}) {
@@ -112,11 +141,7 @@ export function createServerSessions(db,{client=withCodexClient}={}) {
         return {conversation:knowledgeSummary(doc),jobs,nextCursor};
       }
       if(!all||!/^cli-[a-zA-Z0-9-]{1,80}$/.test(id))return null;
-      return client(config,async({call})=>{
-        const {thread}=await call('thread/read',{threadId:id.slice(4)});
-        const history=await call('thread/turns/list',{threadId:thread.id,limit:30,sortDirection:'desc',itemsView:'full',cursor:cursor||null});
-        return {conversation:nativeSummary(thread,archived),jobs:nativeJobs(thread,[...(history.data||[])].reverse()),nextCursor:history.nextCursor||null};
-      });
+      return native.detail(config, { id: id.slice(4), archived, cursor });
     }
   };
 }

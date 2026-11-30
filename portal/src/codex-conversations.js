@@ -4,7 +4,8 @@ import { postgresUrlFor } from '../../shared/db/postgres/config.js';
 import { portalPostgresDatabase } from './postgres.js';
 import {createServerSessions, createPostgresServerSessions} from './codex-server-sessions.js';
 import { portalCodexStore } from './codex-store-runtime.js';
-import { readCodexCatalog, resolveRuntime, validateRuntime } from '../../shared/codex/codex-control.js';
+import { resolveRuntime, validateRuntime } from '../../shared/codex/codex-control.js';
+import { portalCodexCatalog } from './codex-control-runtime.js';
 import { hasPermission } from './rbac.js';
 
 async function bodyOf(req) {
@@ -78,7 +79,7 @@ export async function handleCodexConversationsApi(req,res,url,session,json,depen
     }
     if(conversation.archived)throw new Error('请先恢复已归档的会话');
     if(keys.some(k=>!['prompt','model','effort','requestId'].includes(k))||typeof body.prompt!=='string'||!body.prompt.trim()||body.prompt.length>20000||typeof body.requestId!=='string'||!/^[a-f0-9-]{16,64}$/i.test(body.requestId))throw new Error('请输入1—20000字的消息和有效请求标识');
-    const catalog=await (dependencies.catalog || readCodexCatalog)(setup.config);
+    const catalog=await (dependencies.catalog || portalCodexCatalog)(setup.config);
     const values=validateRuntime({model:body.model ?? '',effort:body.effort ?? ''},catalog,{partial:true,defaultModel:setup.config.model || catalog.defaults.model});
     const runtime=resolveRuntime(setup.config,values,catalog);
     const fresh=dependencies.setup(uid);

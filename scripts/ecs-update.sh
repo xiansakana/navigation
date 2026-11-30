@@ -13,6 +13,7 @@ source "$ROOT/scripts/start-qq-bot.sh"
 source "$ROOT/scripts/navigation-node-env.sh"
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/piclist-control-env.sh"
+source "$ROOT/scripts/portal-codex-control-env.sh"
 source "$ROOT/scripts/knowledge-media-service-env.sh"
 
 SKIP_PULL=false
@@ -237,12 +238,14 @@ if should_run portal; then
             load_blog_media_user
             load_knowledge_media_sandbox
             load_piclist_control
+            load_portal_codex_control
             NAVIGATION_REQUIRE_PORTAL_PROXY=1 pm2 startOrRestart ecosystem.config.cjs --update-env
             verify_service_ready portal 8080
             verify_pm2_postgres_env portal
             verify_blog_media_user portal
             verify_knowledge_media_sandbox portal
             verify_piclist_control
+            verify_portal_codex_control
             verify_navigation_node portal
         )
     else

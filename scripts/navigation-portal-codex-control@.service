@@ -1,0 +1,25 @@
+[Unit]
+Description=Restricted Navigation Portal Codex control
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/navigation
+ExecStart=/opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/portal-codex-control.mjs
+Environment=HOME=/root PATH=/opt/navigation-runtime/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=68s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/.codex
+InaccessiblePaths=-/root/.ssh -/root/.pm2 -/run/docker.sock -/etc/navigation
+InaccessiblePaths=-/opt/navigation/portal/config.json -/opt/navigation/portal/data -/opt/navigation/data/integrations.json -/opt/navigation/piclist/.env -/opt/navigation/piclist/data
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=

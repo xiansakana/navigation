@@ -1,0 +1,13 @@
+[Unit]
+Description=Navigation Portal Codex control socket
+
+[Socket]
+ListenStream=/run/navigation-portal-codex-control.sock
+Accept=yes
+SocketGroup=navigation-portal
+SocketMode=0660
+RemoveOnStop=yes
+MaxConnections=6
+
+[Install]
+WantedBy=sockets.target
