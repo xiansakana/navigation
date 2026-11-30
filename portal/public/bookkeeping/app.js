@@ -33,7 +33,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     for(const [key,value] of Object.entries({...periods.query(),...analysis.query()}))if(value)p.set(key,value);
     return p;
   }
-  function metric(label, value, note = '', className = '', richNote = false, drill = null) { const tag=drill?'button':'div'; return '<'+tag+' class="bk-metric"'+(drill?analysis.attr(drill):'')+'><p>' + esc(label) + '</p><strong class="' + className + '">' + value + '</strong><small>' + (richNote ? note : esc(note)) + '</small></'+tag+'>'; }
+  function metric(label, value, note = '', className = '', richNote = false, drill = null, key = '') { const tag=drill?'button':'div'; return '<'+tag+' class="bk-metric"'+(key?' data-asset-metric="' + esc(key) + '"':'')+(drill?analysis.attr(drill):'')+'><p>' + esc(label) + '</p><strong class="' + className + '">' + value + '</strong><small>' + (richNote ? note : esc(note)) + '</small></'+tag+'>'; }
   function summaryHtml(summary, equivalent=false) {
     const parts = Object.entries(summary.totals);
     if (!parts.length) return metric('支出', m(0, equivalent?'CNY':$('currency').value || 'CNY'), '当前筛选无账单','bk-expense') + metric('收入', m(0, equivalent?'CNY':$('currency').value || 'CNY'),'','bk-income') + metric('结余', m(0, equivalent?'CNY':$('currency').value || 'CNY'));
@@ -118,24 +118,107 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     } catch (e) { $('fx-status').textContent = '汇率获取失败：' + e.message + '，保留已保存的汇率。'; }
     finally { for (const id of ['refresh-fx','refresh-asset-fx']) { $(id).disabled = false; $(id).textContent = '更新参考汇率'; } }
   }
-  function renderAccounts() {
+  function assetMetricItems() {
     const totals = {};
-    const excluded=new Set(state.analysisScope?.excludedAccountIds||[]);
-    for (const a of state.accounts) if (a.included&&!excluded.has(a.id)) { const t = totals[a.currency] ||= { assets:0, debt:0 }; if (a.balance >= 0) t.assets += a.balance; else t.debt -= a.balance; }
-    const rates=state.fx?.rates||state.settings.rates, missing=Object.keys(totals).filter(c=>!rates[c]);
-    const asset=state.analysis?.asset, period=asset?.period;
-    const incomplete=state.accounts.filter(a=>a.included&&!excluded.has(a.id)&&a.balance==null);
-    let metrics=incomplete.length?metric('当前 CNY 净资产','—','待补齐证券行情：'+incomplete.map(a=>a.name).join('、')):missing.length?metric('CNY 净资产','—','待获取汇率：'+missing.join('、')):metric('当前 CNY 净资产',m(Object.entries(totals).reduce((n,[c,t])=>n+(t.assets-t.debt)*rates[c],0)),'按当前汇率折算');
-    if(period) {
-      metrics+=metric('范围期初净资产',Number.isFinite(period.opening)?m(period.opening):'待补齐','截至 '+period.openingAsOf+' 日末 · '+(asset.historyMode==='hybrid'?'反推／估值快照':'历史反推'));
-      metrics+=metric('范围期末净资产',Number.isFinite(period.closing)?m(period.closing):'待补齐',period.closingSource==='current'?'截至 '+period.end+' · 今日暂估，与当前净资产同口径':asset.historyMode==='hybrid'?'观测日期 '+(period.closingAsOf||period.end)+' · 范围内最近估值或账面记录':'截至 '+period.end+' 日末 · 历史反推');
-      metrics+=metric('范围内资产变化',Number.isFinite(period.change)?(period.change>0?'+ ':'')+m(period.change):'待补齐',period.start+' ～ '+period.end+' · 期末 − 期初，含余额调整'+(asset.historyMode==='hybrid'?'及估值变化':''),period.change>0?'bk-income':period.change<0?'bk-expense':'');
-    } else if(asset)metrics+=metric('范围内资产变化','—',asset.missingCurrencies.length?'缺少历史汇率，暂无法计算':asset.missingValuations?.length?'证券行情待补齐，暂不汇总部分资产':'所选范围暂无可反推的资产数据');
-    $('assets-summary').innerHTML = metrics || metric('净资产',m(0),'新增账户，建立资产基准');
+    const excluded = new Set(state.analysisScope?.excludedAccountIds || []);
+    for (const a of state.accounts) if (a.included && !excluded.has(a.id)) { const t = totals[a.currency] ||= { assets:0, debt:0 }; if (a.balance >= 0) t.assets += a.balance; else t.debt -= a.balance; }
+    const rates = state.fx?.rates || state.settings.rates, missing = Object.keys(totals).filter(c => !rates[c]);
+    const asset = state.analysis?.asset, period = asset?.period;
+    const incomplete = state.accounts.filter(a => a.included && !excluded.has(a.id) && a.balance == null);
+    const items = [];
+    if (incomplete.length) items.push({ key:'current', label:'当前 CNY 净资产', value:'—', note:'待补齐证券行情：' + incomplete.map(a => a.name).join('、') });
+    else if (missing.length) items.push({ key:'current', label:'CNY 净资产', value:'—', note:'待获取汇率：' + missing.join('、') });
+    else items.push({ key:'current', label:'当前 CNY 净资产', value:m(Object.entries(totals).reduce((n,[c,t]) => n + (t.assets - t.debt) * rates[c],0)), note:'按当前汇率折算' });
+    if (period) {
+      items.push({ key:'opening', label:'范围期初净资产', value:Number.isFinite(period.opening) ? m(period.opening) : '待补齐', note:'截至 ' + period.openingAsOf + ' 日末 · ' + (asset.historyMode === 'hybrid' ? '反推／估值快照' : '历史反推') });
+      items.push({ key:'closing', label:'范围期末净资产', value:Number.isFinite(period.closing) ? m(period.closing) : '待补齐', note:period.closingSource === 'current' ? '截至 ' + period.end + ' · 今日暂估，与当前净资产同口径' : asset.historyMode === 'hybrid' ? '观测日期 ' + (period.closingAsOf || period.end) + ' · 范围内最近估值或账面记录' : '截至 ' + period.end + ' 日末 · 历史反推' });
+      items.push({ key:'change', label:'范围内资产变化', value:Number.isFinite(period.change) ? (period.change > 0 ? '+ ' : '') + m(period.change) : '待补齐', note:period.start + ' ～ ' + period.end + ' · 期末 − 期初，含余额调整' + (asset.historyMode === 'hybrid' ? '及估值变化' : ''), className:period.change > 0 ? 'bk-income' : period.change < 0 ? 'bk-expense' : '' });
+    } else if (asset) {
+      items.push({ key:'change', label:'范围内资产变化', value:'—', note:asset.missingCurrencies.length ? '缺少历史汇率，暂无法计算' : asset.missingValuations?.length ? '证券行情待补齐，暂不汇总部分资产' : '所选范围暂无可反推的资产数据' });
+    }
+    return items;
+  }
+  const assetMetricHtml = item => metric(item.label, item.value, item.note, item.className || '', false, null, item.key);
+  function assetGroupTotal(list) {
+    return list.some(a => a.balance == null) ? '证券行情待补齐，暂不显示部分合计' : Object.entries(list.reduce((t,a) => { t[a.currency] = (t[a.currency] || 0) + a.balance; return t; },{})).map(([c,v]) => esc(c) + ' ' + m(v,c)).join(' · ');
+  }
+  function assetGroups() {
     const grouped = {};
-    const selectedGroup = state.accountGroups.some(g=>g.name===$('asset-group').value)?$('asset-group').value:''; $('asset-group').innerHTML = options(state.accountGroups.map(g=>g.name),selectedGroup,'全部分组');
-    for (const a of state.accounts) if ((!a.archived || $('show-archived-accounts').checked) && (!selectedGroup || a.group===selectedGroup) && (!$('asset-search').value || (a.name+' '+a.note).toLowerCase().includes($('asset-search').value.toLowerCase()))) (grouped[a.group] ||= []).push(a);
-    $('account-groups').innerHTML = Object.entries(grouped).map(([g,list]) => '<details open class="bk-panel bk-account-group"><summary>' + esc(g) + ' · ' + list.length + ' 个账户</summary><p class="bk-muted">' + (list.some(a=>a.balance==null)?'证券行情待补齐，暂不显示部分合计':Object.entries(list.reduce((t,a)=>{t[a.currency]=(t[a.currency]||0)+a.balance;return t;},{})).map(([c,v])=>esc(c)+' '+m(v,c)).join(' · ')) + '（当前列表余额）</p>' + list.map(a => '<div class="bk-account"><span class="bk-badge">' + esc(a.icon || '◈') + '</span><div class="bk-entry-main"><strong>' + esc(a.name) + (a.balanceSource==='portfolio'?' <small class="bk-muted">证券联动</small>':'') + (a.archived?' <small class="bk-muted">已归档</small>':'') + (!a.included?' <small class="bk-muted">不计入</small>':'') + '</strong><p>' + esc(a.currency + ' · ' + a.accountType + (a.note?' · '+a.note:'')) + '</p>' + (a.creditLimit ? '<p>可用额度 ' + m(a.creditLimit+a.balance,a.currency) + (a.billDay?' · 账单日 '+a.billDay+' 日':'') + (a.dueDay?' · 还款日 '+a.dueDay+' 日':'') + '</p>':'') + '<div class="bk-asset-controls"><button data-account-ledger="' + a.id + '">明细</button>' + (a.investment && (me.permissions.includes('*') || me.permissions.includes('service:stock-manage:edit') || me.permissions.includes('service:stock-manage:accounts:view'))?'<a href="/stock-manage/?accountId='+encodeURIComponent(a.investment.id)+'&showAccounts=1">证券明细／现金核对</a>':'') + (can('accounts:edit')?'<button data-account-edit="' + a.id + '">编辑</button>' + (!a.archived && !a.investment?'<button data-account-adjust="' + a.id + '">核对余额</button>':'') + management.accountActions(a):'') + '</div></div><div class="bk-entry-amount ' + (a.balance<0?'bk-expense':'') + '">' + (a.balance==null?'行情待补齐':m(a.balance,a.currency)) + '</div></div>').join('') + '</details>').join('') || '<p class="bk-empty">暂无账户。可新增账户或导入账户快照。</p>';
+    const selectedGroup = state.accountGroups.some(g => g.name === $('asset-group').value) ? $('asset-group').value : '';
+    for (const a of state.accounts) if ((!a.archived || $('show-archived-accounts').checked) && (!selectedGroup || a.group === selectedGroup) && (!$('asset-search').value || (a.name + ' ' + a.note).toLowerCase().includes($('asset-search').value.toLowerCase()))) (grouped[a.group] ||= []).push(a);
+    return { grouped, selectedGroup };
+  }
+  function renderAccounts() {
+    $('assets-summary').innerHTML = assetMetricItems().map(assetMetricHtml).join('') || metric('净资产',m(0),'新增账户，建立资产基准');
+    const { grouped, selectedGroup } = assetGroups();
+    $('asset-group').innerHTML = options(state.accountGroups.map(g => g.name),selectedGroup,'全部分组');
+    $('account-groups').innerHTML = Object.entries(grouped).map(([g,list]) => '<details open class="bk-panel bk-account-group" data-account-group="' + esc(g) + '"><summary>' + esc(g) + ' · ' + list.length + ' 个账户</summary><p class="bk-muted" data-group-total data-group-total-key="' + esc(assetGroupKey(list)) + '">' + assetGroupTotal(list) + '（当前列表余额）</p>' + list.map(a => '<div class="bk-account" data-account-id="' + esc(a.id) + '"><span class="bk-badge">' + esc(a.icon || '◈') + '</span><div class="bk-entry-main"><strong>' + esc(a.name) + (a.balanceSource==='portfolio'?' <small class="bk-muted">证券联动</small>':'') + (a.archived?' <small class="bk-muted">已归档</small>':'') + (!a.included?' <small class="bk-muted">不计入</small>':'') + '</strong><p>' + esc(a.currency + ' · ' + a.accountType + (a.note?' · '+a.note:'')) + '</p>' + (a.creditLimit ? '<p>可用额度 ' + m(a.creditLimit+a.balance,a.currency) + (a.billDay?' · 账单日 '+a.billDay+' 日':'') + (a.dueDay?' · 还款日 '+a.dueDay+' 日':'') + '</p>':'') + '<div class="bk-asset-controls"><button data-account-ledger="' + a.id + '">明细</button>' + (a.investment && (me.permissions.includes('*') || me.permissions.includes('service:stock-manage:edit') || me.permissions.includes('service:stock-manage:accounts:view'))?'<a href="/stock-manage/?accountId='+encodeURIComponent(a.investment.id)+'&showAccounts=1">证券明细／现金核对</a>':'') + (can('accounts:edit')?'<button data-account-edit="' + a.id + '">编辑</button>' + (!a.archived && !a.investment?'<button data-account-adjust="' + a.id + '">核对余额</button>':'') + management.accountActions(a):'') + '</div></div><div class="bk-entry-amount ' + (a.balance<0?'bk-expense':'') + '" data-account-balance="' + esc(a.id) + '" data-balance="' + (a.balance==null?'':esc(String(a.balance))) + '">' + (a.balance==null?'行情待补齐':m(a.balance,a.currency)) + '</div></div>').join('') + '</details>').join('') || '<p class="bk-empty">暂无账户。可新增账户或导入账户快照。</p>';
+  }
+  const assetGroupKey = list => list.map(a => a.id + ':' + (a.balance == null ? 'null' : a.balance)).join('|');
+  const htmlText = html => { const holder=document.createElement('span'); holder.innerHTML=html; return holder.textContent; };
+  function captureAssetView() {
+    return { x:window.scrollX, y:window.scrollY,
+      details:new Map([...document.querySelectorAll('#account-groups details[data-account-group]')].map(node => [node.dataset.accountGroup,node.open])),
+      active:document.activeElement };
+  }
+  function restoreAssetView(view) {
+    for (const node of document.querySelectorAll('#account-groups details[data-account-group]')) if (view.details.has(node.dataset.accountGroup)) node.open=view.details.get(node.dataset.accountGroup);
+    window.scrollTo({left:view.x,top:view.y});
+    if (view.active?.id) document.getElementById(view.active.id)?.focus({preventScroll:true});
+  }
+  function patchAssetSummary() {
+    const items=assetMetricItems();
+    const nodes=new Map([...document.querySelectorAll('#assets-summary [data-asset-metric]')].map(node => [node.dataset.assetMetric,node]));
+    if(nodes.size!==items.length)return{ok:false};
+    let changed=false;
+    for(const item of items){
+      const node=nodes.get(item.key);if(!node)return{ok:false};
+      const label=node.querySelector('p'),value=node.querySelector('strong'),note=node.querySelector('small');
+      if(!label||!value||!note)return{ok:false};
+      if(label.textContent!==item.label){label.textContent=item.label;changed=true;}
+      if(value.textContent!==htmlText(item.value)){value.innerHTML=item.value;changed=true;}
+      if(note.textContent!==item.note){note.textContent=item.note;changed=true;}
+      const className=item.className||'';
+      if(value.className!==className){value.className=className;changed=true;}
+    }
+    return{ok:true,changed};
+  }
+  function patchAssetRows() {
+    const { grouped }=assetGroups();
+    const groups=new Map([...document.querySelectorAll('#account-groups details[data-account-group]')].map(node => [node.dataset.accountGroup,node]));
+    const rows=new Map([...document.querySelectorAll('#account-groups [data-account-id]')].map(node => [node.dataset.accountId,node]));
+    const count=Object.values(grouped).reduce((n,list) => n+list.length,0);
+    if(groups.size!==Object.keys(grouped).length||rows.size!==count)return{ok:false};
+    let changed=false;
+    for(const [group,list] of Object.entries(grouped)){
+      const groupNode=groups.get(group);if(!groupNode)return{ok:false};
+      const total=groupNode.querySelector('[data-group-total]');if(!total)return{ok:false};
+      const totalKey=assetGroupKey(list);
+      if(total.dataset.groupTotalKey!==totalKey){total.dataset.groupTotalKey=totalKey;total.innerHTML=assetGroupTotal(list)+'（当前列表余额）';changed=true;}
+      for(const account of list){
+        const row=rows.get(account.id);if(!row)return{ok:false};
+        const amount=row.querySelector('[data-account-balance]');if(!amount)return{ok:false};
+        const raw=account.balance==null?'':String(account.balance);
+        if(amount.dataset.balance!==raw){amount.dataset.balance=raw;amount.innerHTML=account.balance==null?'行情待补齐':m(account.balance,account.currency);changed=true;}
+        const className='bk-entry-amount '+(account.balance<0?'bk-expense':'');
+        if(amount.className!==className){amount.className=className;changed=true;}
+      }
+    }
+    return{ok:true,changed};
+  }
+  function patchAssetValues(previous) {
+    const view=captureAssetView();
+    const summary=patchAssetSummary(), rows=patchAssetRows();
+    const assetChanged=JSON.stringify(previous?.analysis?.asset)!==JSON.stringify(state.analysis?.asset);
+    if(!summary.ok||!rows.ok){
+      renderAccounts();
+      if(assetChanged)analysis.renderAsset?.();
+      restoreAssetView(view);
+      return false;
+    }
+    if(summary.changed||rows.changed||assetChanged)analysis.renderAsset?.();
+    restoreAssetView(view);
+    return true;
   }
   async function reloadPeriod() {
     const ticket=++periodReload, restore=periodDock.capturePosition();periodDock.setLoading(true);
@@ -153,11 +236,21 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if(!(await window.portalUI.confirm('删除这条账单？新账单会撤销对账户余额的影响。',{title:'删除账单',danger:true,okText:'删除'})))return false;
     await api('/entries/'+item.id,{method:'DELETE'});await load();return true;
   }
-  async function load(append = false) {
-    const seq = ++loadSequence; ui.setLoading(true); $('error').classList.add('hidden');
+  async function load(append = false, { assetsOnly = false } = {}) {
+    const seqAtStart = loadSequence;
+    const seq = assetsOnly ? null : ++loadSequence;
+    if (!assetsOnly) { ui.setLoading(true); $('error').classList.add('hidden'); }
     try {
       const params = query(); params.set('limit',String(pageSize)); params.set('offset',append?String(state.entries.length):'0');
       const data = await api('/state?' + params);
+      if (assetsOnly) {
+        if (loadSequence !== seqAtStart || document.hidden || activeTab !== 'accounts') return;
+        const previous = state;
+        if (previous?.entries?.length > data.entries.length) data.entries = previous.entries;
+        state = data;
+        patchAssetValues(previous);
+        return;
+      }
       if (seq !== loadSequence) return;
       if (append) data.entries = state.entries.concat(data.entries);
       state = data;
@@ -165,8 +258,8 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       for(const id of ['add-entry','add-account','add-category'])$(id).disabled=false;
       populate('book',state.books,'所有账本'); populate('category',state.categories,'所有分类'); populate('account',state.accounts.map(a => ({ value:a.id, label:a.name })),'所有账户');
       renderEntries(); renderAccounts(); management.render();accountScope.render(state.analysisScope);
-    } catch (e) { showError(e.message); }
-    finally { if (seq === loadSequence) ui.setLoading(false); }
+    } catch (e) { if (!assetsOnly) showError(e.message); }
+    finally { if (!assetsOnly && seq === loadSequence) ui.setLoading(false); }
   }
   function tab(name) {
     const previousTab=activeTab;
@@ -465,7 +558,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
   let investmentSyncBusy=false;
   const syncInvestmentAccounts=async()=>{
     if(document.hidden || activeTab!=='accounts' || !state?.accounts?.some(a=>a.investment) || document.querySelector('dialog[open]') || investmentSyncBusy)return;
-    investmentSyncBusy=true;try{await load();}catch{}finally{investmentSyncBusy=false;}
+    investmentSyncBusy=true;try{await load(false,{assetsOnly:true});}catch{}finally{investmentSyncBusy=false;}
   };
   document.addEventListener('visibilitychange',syncInvestmentAccounts);
   setInterval(syncInvestmentAccounts,15000);

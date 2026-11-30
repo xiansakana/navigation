@@ -13,17 +13,17 @@ function installDomGlobals(w) {
   for (const name of names) { try { globalThis[name] = w[name]; } catch { /* keep the host value */ } }
 }
 
-async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimit=Infinity,refreshedUsd=7}={}) {
+async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimit=Infinity,refreshedUsd=7,linked=false,manualTimers=false}={}) {
   const html=fs.readFileSync(new URL('../public/bookkeeping/index.html',import.meta.url),'utf8');
-  const dom=new JSDOM(html,{url:'http://localhost/bookkeeping/',runScripts:'outside-only'}),w=dom.window;
+  const dom=new JSDOM(html,{url:'http://localhost/bookkeeping/',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
   const $=id=>w.document.getElementById(id),writes=[];
   let entry={id:'a'.repeat(32),date:'2026-10-17T12:00:00',type:'支出',amount:10,currency:'CNY',category:'餐饮',subcategory:'',accountId:'cash',toAccountId:null,toAmount:null,
     accountName:'现金',note:'<img src=x onerror=alert(1)>',tags:'午餐',location:'天津',book:'个人账本',fee:1.23,refund:0,discount:2,historical:false,cnyAmount:10,cnyFee:1.23,historicalRate:1,rateDate:'2026-10-17',...extra};
-  const accounts=[{id:'cash',name:'现金',currency:'CNY',balance:100,included:true,group:'资金账户'}, {id:'usd',name:'美元卡',currency:'USD',balance:7,included:true,group:'资金账户'}];
+  const accounts=[{id:'cash',name:'现金',currency:'CNY',balance:100,included:true,group:'资金账户',...(linked?{balanceSource:'portfolio',investment:{id:'broker',name:'证券',cash:100,marketValue:50,positions:[],movements:[],missingQuotes:[]}}:{})}, {id:'usd',name:'美元卡',currency:'USD',balance:7,included:true,group:'资金账户'}];
   let usd = 7, stateRequests = 0;
   const state=()=>{
     const entries=entry?[entry,...additionalEntries]:additionalEntries,settings={budgets:{},rates:{CNY:1,USD:usd}},analysis=analyzeBookkeeping(entries,entries,accounts,settings,{},'2026-10-17');
-    return {ok:true,entries:entries.slice(0,pageLimit),accounts,summary:summarize(entries),equivalentSummary:analysis.equivalentSummary,analysis,settings,fx:{rates:settings.rates,quotes:{}},books:['个人账本'],categories:['餐饮'],categoryTree:[{id:'cat',name:'餐饮',kind:'expense',parentId:null,icon:'◈',count:1}],accountGroups:[{id:'group',name:'资金账户',count:2}],count:entries.length};
+    return {ok:true,entries:entries.slice(0,pageLimit),accounts:accounts.map(a=>({...a})),summary:summarize(entries),equivalentSummary:analysis.equivalentSummary,analysis,settings,fx:{rates:settings.rates,quotes:{}},books:['个人账本'],categories:['餐饮'],categoryTree:[{id:'cat',name:'餐饮',kind:'expense',parentId:null,icon:'◈',count:1}],accountGroups:[{id:'group',name:'资金账户',count:2}],count:entries.length};
   };
   let scrollY=1800;
   Object.defineProperty(w,'scrollY',{get:()=>scrollY});
@@ -33,6 +33,8 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
   w.requestAnimationFrame=callback=>{const id=++frameId;frames.set(id,callback);return id;};
   w.cancelAnimationFrame=id=>frames.delete(id);
   const advanceFrame=()=>{const callbacks=[...frames.values()];frames.clear();for(const callback of callbacks)callback(w.performance.now());};
+  const intervals=[];
+  if(manualTimers){w.setInterval=(callback,ms)=>{intervals.push({callback,ms});return intervals.length;};w.clearInterval=()=>{};}
   w.HTMLElement.prototype.scrollIntoView=function(){scrollY=0;};
   w.HTMLElement.prototype.getBoundingClientRect=function(){return {top:this.matches('[data-entry]')?1960-scrollY:0};};
   w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
@@ -77,7 +79,9 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
   $('entry-list').querySelector('[data-entry]').click();
   const edit=key=>$('entry-detail-view').querySelector('[data-detail-field="'+key+'"]:not(.btn)').click();
   const submit=async()=>{$('editor-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await wait(()=>!$('editor').open);};
-  return {dom,w,$,writes,edit,submit,wait,advanceFrame,pendingFrames:()=>frames.size,stateRequests:()=>stateRequests};
+  return {dom,w,$,writes,edit,submit,wait,advanceFrame,pendingFrames:()=>frames.size,stateRequests:()=>stateRequests,
+    setBalance:value=>{accounts[0].balance=value;},
+    triggerInterval:async ms=>{const item=intervals.find(entry=>entry.ms===ms);if(!item)throw new Error('interval '+ms+' not found');await item.callback();}};
 }
 
 test('automatic FX refresh only reloads financial data when a conversion rate changes',async()=>{
@@ -199,5 +203,30 @@ test('daily totals do not claim zero when historical FX is missing',async()=>{
     const heading=f.$('entry-list').querySelector('.bk-day');
     assert.match(heading.textContent,/CNY 合计待补齐汇率/);
     assert.equal(heading.querySelector('[data-money]'),null);
+  } finally {f.dom.window.close();}
+});
+
+test('asset polling patches changed balances without rebuilding the list or losing reading state',async()=>{
+  const f=await fixture({},['*'],{linked:true,manualTimers:true});
+  try {
+    f.w.document.querySelector('[data-tab="accounts"]').click();
+    const group=f.$('account-groups').querySelector('details[data-account-group="资金账户"]');
+    const row=f.$('account-groups').querySelector('[data-account-id="cash"]');
+    group.open=false;
+    f.$('asset-search').focus();
+    f.w.scrollTo({top:1200});
+    row.dataset.probe='keep';
+    const before=f.stateRequests();
+    f.setBalance(120);
+    await f.triggerInterval(15000);
+    await f.wait(()=>f.$('account-groups').querySelector('[data-account-id="cash"] [data-account-balance]').textContent.includes('120.00'));
+    assert.equal(f.stateRequests(),before+1);
+    assert.equal(f.$('account-groups').querySelector('[data-account-id="cash"]'),row);
+    assert.equal(f.$('account-groups').querySelector('details[data-account-group="资金账户"]'),group);
+    assert.equal(group.open,false);
+    assert.equal(f.w.document.activeElement,f.$('asset-search'));
+    assert.equal(f.w.scrollY,1200);
+    assert.match(f.$('assets-summary').textContent,/¥169\.00/);
+    assert.match(f.$('account-groups').textContent,/¥120\.00/);
   } finally {f.dom.window.close();}
 });
