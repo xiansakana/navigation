@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the isolated Codex worker configuration
+
+[Path]
+PathChanged=/opt/navigation/qq-bot/data/runtime/config.json
+PathChanged=/opt/navigation/data/codex.json
+Unit=navigation-codex-worker-config.service
+
+[Install]
+WantedBy=multi-user.target

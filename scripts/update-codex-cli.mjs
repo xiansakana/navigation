@@ -35,12 +35,22 @@ function newer(candidate, current) {
 
 async function verify(file, expected) {
   if (await version(file) !== expected) throw new Error('Unexpected installed version');
-  const candidate = { ...config, binary: file };
-  const status = await readCodexStatus(candidate);
-  if (!status.account.loggedIn || !status.models.length) throw new Error('CLI account or catalog unavailable');
-  const usage = await readCodexUsage(candidate);
-  if (!usage.rateLimits && !Object.keys(usage.rateLimitsByLimitId ?? {}).length) throw new Error('Quota unavailable');
-  console.log(`Codex ${expected} verified: login, model list (${status.models.length}), quota`);
+  try {
+    await fs.access('/etc/navigation/codex-worker/account-enabled');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const candidate = { ...config, binary: file };
+    const status = await readCodexStatus(candidate);
+    if (!status.account.loggedIn || !status.models.length) throw new Error('CLI account or catalog unavailable');
+    const usage = await readCodexUsage(candidate);
+    if (!usage.rateLimits && !Object.keys(usage.rateLimitsByLimitId ?? {}).length) throw new Error('Quota unavailable');
+    console.log(`Codex ${expected} verified: login, model list (${status.models.length}), quota`);
+    return;
+  }
+  const { stdout } = await run('/usr/sbin/runuser', ['-u', 'navigation-codex-worker', '--', '/usr/bin/setpriv', '--no-new-privs', '--',
+    '/usr/bin/env', 'CODEX_HOME=/var/lib/qq-codex/home/.codex', 'NAVIGATION_CODEX_CONFIG=/etc/navigation/codex-worker/codex.json',
+    process.execPath, new URL('./verify-codex-worker-account.mjs', import.meta.url).pathname, file, expected], { timeout:120000 });
+  console.log(stdout.trim());
 }
 
 async function idle(store) {

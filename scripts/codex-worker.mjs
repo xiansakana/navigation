@@ -1,6 +1,6 @@
 import { loadConfig } from '../qq-bot/src/config.js';
 import { createCodexService } from '../qq-bot/src/codex.js';
-import { getDatabase, closeDatabase } from '../shared/db/index.js';
+import { getDatabase, closeDatabase } from '../shared/db/connection.js';
 import {createCodexAuthMonitor} from '../qq-bot/src/codex-auth-monitor.js';
 import {setTimeout as delay} from 'node:timers/promises';
 import { getPostgresCodexIdentity, getPostgresMonitoring } from '../qq-bot/src/postgres.js';
@@ -9,6 +9,12 @@ loadConfig();
 const databaseBusy=error=>/^SQLITE_BUSY(?:_|$)/.test(error?.code||'');
 const startupDeadline=Date.now()+30000;
 const [monitoringDb, readRbac] = await Promise.all([getPostgresMonitoring(), getPostgresCodexIdentity()]);
+if (process.env.NAVIGATION_CODEX_WORKER_PREFLIGHT === '1') {
+  if (!monitoringDb || !readRbac || process.getuid?.() === 0) throw new Error('Codex account preflight requires the scoped worker');
+  try { await readRbac(); }
+  finally { await monitoringDb.close(); }
+  process.exit(0);
+}
 let db=null;
 if(!monitoringDb){
   for(;;){

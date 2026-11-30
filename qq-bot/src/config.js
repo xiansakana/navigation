@@ -11,6 +11,7 @@ const LEGACY_CONFIG = path.resolve(__dirname, '../config.json');
 const RUNTIME_DIR = path.resolve(__dirname, '../data/runtime');
 
 export function qqBotConfigPath() {
+    if (process.env.NAVIGATION_CODEX_WORKER_CONFIG) return process.env.NAVIGATION_CODEX_WORKER_CONFIG;
     return fs.existsSync(RUNTIME_DIR) ? path.join(RUNTIME_DIR, 'config.json') : LEGACY_CONFIG;
 }
 
@@ -70,7 +71,7 @@ export function readQqBotConfig(filename = qqBotConfigPath()) {
 
 export function loadConfig(filename = qqBotConfigPath()) {
     const raw = JSON.parse(readQqBotConfig(filename));
-    const integrations = integrationConfig();
+    const integrations = process.env.NAVIGATION_CODEX_WORKER_CONFIG ? {} : integrationConfig();
     if (integrations.notifyToken) raw.server = { ...raw.server, notifyToken: integrations.notifyToken };
     const execution = codexConfig();
     if (filename === path.join(RUNTIME_DIR, 'config.json') && !execution && raw.codex?.enabled) {

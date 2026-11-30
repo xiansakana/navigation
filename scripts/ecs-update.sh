@@ -367,6 +367,9 @@ fi
 
 if [[ -n "$ONLY" && "$ROOT" == /opt/navigation ]] && should_run codex-worker; then
     bash "$ROOT/scripts/provision-postgres-runtime-role.sh" codex-worker
+    if [[ -d /var/lib/qq-codex/home/.codex && ! -f /etc/navigation/codex-worker/account-enabled ]]; then
+        bash "$ROOT/scripts/activate-codex-worker-account.sh"
+    fi
 fi
 
 if should_run portal || should_run qq-bot; then

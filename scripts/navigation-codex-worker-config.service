@@ -1,0 +1,14 @@
+[Unit]
+Description=Project configuration for the Navigation Codex worker
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/navigation
+ExecStart=/opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/project-codex-worker-config.mjs
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/etc/navigation/codex-worker
+RestrictAddressFamilies=AF_UNIX

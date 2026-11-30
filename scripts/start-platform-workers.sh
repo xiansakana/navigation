@@ -35,8 +35,19 @@ if node --input-type=module -e "import {codexConfig} from './shared/runtime-conf
       node "$ROOT/scripts/share-existing-qq-codex-artifacts.mjs"
     fi
     load_codex_worker_postgres_env
+    if [[ "$ROOT" == /opt/navigation && -f /etc/navigation/codex-worker/account-enabled ]]; then
+      bash "$ROOT/scripts/configure-codex-worker-account.sh"
+      export NAVIGATION_CODEX_WORKER_UID=$(id -u navigation-codex-worker)
+      export NAVIGATION_CODEX_WORKER_GID=$(id -g navigation-codex-worker)
+    fi
     pm2 startOrRestart "$ROOT/scripts/codex-worker.ecosystem.config.cjs" --update-env
     verify_pm2_postgres_env codex-worker
     verify_navigation_node codex-worker
+    if [[ -n "${NAVIGATION_CODEX_WORKER_UID:-}" ]]; then
+      pid=$(pm2 pid codex-worker | tail -n 1)
+      test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_CODEX_WORKER_UID"
+      grep -Eq '^CapEff:[[:space:]]+0+$' "/proc/$pid/status"
+      grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$pid/status"
+    fi
   )
 fi
