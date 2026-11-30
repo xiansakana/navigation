@@ -138,7 +138,7 @@ export function createHoldingsRenderer(deps: HoldingsRenderDeps) {
     const symInner = canGroup ? `
       <span class="sm-symbol-controls">
         ${symbol}
-        <span class="sm-symbol-drag" draggable="true" data-drag="${groupSymbol}" title="拖动此手柄到另一行的代码，合并为同一标的" aria-label="拖拽合并">⠿</span>
+        <span class="sm-symbol-drag" draggable="false" data-drag="${groupSymbol}" title="拖动此手柄到另一行的代码，合并为同一标的" aria-label="拖拽合并">⠿</span>
         ${h.groupWith ? `<button type="button" class="btn link sm-clear-group" data-clear-group="${groupSymbol}" title="恢复自动分组">↺</button>` : ''}
       </span>` : symbol;
     return cell(h, col.key, { optStr, lots, symInner });

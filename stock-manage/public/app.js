@@ -8,6 +8,7 @@ import { HOLDINGS_COLUMNS, colFeatureId, LS_COL_VIS, LS_DASHBOARD, LS_PNL_VISIBL
 import { renderPnlVisualization, disposePnlChart } from './js/pnl-viz.js?v=lazy-chart-1';
 import { buildHoldingsGroups, toggleTableSort, sortMark, effectiveGroupKey, isHoldingsSortable, individualHoldingWeight } from './js/holdings-table.js?v=group-weight-sort';
 import { loadPortalContext, can, canDip, saveStockManagePrefs, isPortalMode, getStockManagePrefs } from './js/portal-auth.js?v=shared-startup-1';
+import { installMergeDrag } from './merge-drag.js?v=merge-drag-1';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -118,7 +119,6 @@ let dashboardVisible = true;
 let pnlVisible = true;
 let fullWidth = loadJson(LS_FULL_WIDTH, false);
 let tableSort = loadJson(LS_TABLE_SORT, defaultTableSort());
-let dragSourceSymbol = null;
 let quotesRefreshBusy = false;
 let pnlStart = '';
 let pnlEnd = '';
@@ -541,7 +541,7 @@ function renderHoldingsRowCells(h, group) {
     const symInner = canGroup ? `
         <span class="sm-symbol-controls">
           ${symbol}
-          <span class="sm-symbol-drag" draggable="true" data-drag="${groupSymbol}" title="拖动此手柄到另一行的代码，合并为同一标的" aria-label="拖拽合并">⠿</span>
+          <span class="sm-symbol-drag" draggable="false" data-drag="${groupSymbol}" title="拖动此手柄到另一行的代码，合并为同一标的" aria-label="拖拽合并">⠿</span>
           ${h.groupWith ? `<button type="button" class="btn link sm-clear-group" data-clear-group="${groupSymbol}" title="恢复自动分组">↺</button>` : ''}
         </span>` : symbol;
     const dropTarget = canGroup && c.key === 'symbol' ? ` data-group-drop="${groupSymbol}"` : '';
@@ -2026,32 +2026,8 @@ $('#holdings-head').addEventListener('click', (e) => {
   renderHoldings();
 });
 
-$('#holdings-body').addEventListener('dragstart', (e) => {
-  const el = e.target.closest('[data-drag]');
-  if (!el) return;
-  dragSourceSymbol = el.dataset.drag;
-  e.dataTransfer?.setData('text/plain', dragSourceSymbol);
-  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-});
-
-$('#holdings-body').addEventListener('dragover', (e) => {
-  if (dragSourceSymbol && e.target.closest('[data-group-drop]')) {
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-  }
-});
-
-$('#holdings-body').addEventListener('dragend', () => { dragSourceSymbol = null; });
-
-$('#holdings-body').addEventListener('drop', async (e) => {
-  if (!can('meta', 'edit') || !dragSourceSymbol) return;
-  const targetEl = e.target.closest('[data-group-drop]');
-  if (!targetEl) return;
-  e.preventDefault();
-  const src = dragSourceSymbol;
-  dragSourceSymbol = null;
-  const dst = targetEl.dataset.groupDrop;
-  if (!src || !dst || src === dst) return;
+async function mergeHoldingsInto(src, dst) {
+  if (!can('meta', 'edit')) return;
   const anchor = state.holdings.find(h => h.symbol === dst)
     || state.fundHoldings?.find(h => h.tradeSymbol === dst);
   if (!anchor) return;
@@ -2061,7 +2037,8 @@ $('#holdings-body').addEventListener('drop', async (e) => {
   } catch (err) {
     toastErr(err.message);
   }
-});
+}
+installMergeDrag({ root: document, canEdit: () => can('meta', 'edit'), onMerge: mergeHoldingsInto });
 
 $('#holdings-body').addEventListener('click', async (e) => {
   const toggle = e.target.closest('[data-toggle-holding-group]');

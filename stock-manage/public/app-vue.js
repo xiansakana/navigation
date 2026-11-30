@@ -1,13 +1,13 @@
 const params = new URLSearchParams(location.search);
 
 function loadLegacy() {
-  return import('./app.js?v=shared-startup-1');
+  return import('./app.js?v=merge-drag-1');
 }
 
 if (params.get('legacy') === '1') {
   loadLegacy().catch((error) => console.error(error));
 } else {
-  import('./generated/holdings-page.js?v=vue-page-8')
+  import('./generated/holdings-page.js?v=vue-page-9')
     .then((module) => module.mountHoldingsPage())
     .catch((error) => {
       console.error('Vue 持仓页加载失败，回退旧脚本', error);

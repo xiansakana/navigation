@@ -19,6 +19,7 @@ import { openTradeModal, type StockTradeDeps } from './stock-trade';
 import { openImportModal, type StockImportDeps } from './stock-import';
 import { openTradeHistoryForRange, openTradeHistoryModal, type StockHistoryDeps } from './stock-history';
 import { createHoldingsRenderer } from './stock-holdings-view';
+import { installMergeDrag } from '../../public/merge-drag.js';
 
 const ctxTick = ref(0);
 const canP = (feature: string, action = 'view') => { ctxTick.value; return can(feature, action); };
@@ -51,7 +52,7 @@ const pnlChartEl = ref<HTMLElement | null>(null);
 let prefSaveTimer: any = null;
 let portfolioLoadRevision = 0;
 let quoteSyncBusy = false;
-let dragSourceSymbol = '';
+let mergeDrag: { destroy(): void } | null = null;
 
 const showPnl = computed(() => { ctxTick.value; return can('pnl'); });
 const showDashboardBlock = computed(() => { ctxTick.value; return can('dashboard') || can('pnl-toggle'); });
@@ -481,29 +482,8 @@ async function onBodyClick(event: any) {
   if (histSym) openTradeHistoryModal(historyDeps, { symbol: histSym });
 }
 
-function onDragStart(event: any) {
-  const el = event.target.closest('[data-drag]');
-  if (!el) return;
-  dragSourceSymbol = el.dataset.drag;
-  event.dataTransfer?.setData('text/plain', dragSourceSymbol);
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-}
-function onDragOver(event: any) {
-  if (dragSourceSymbol && event.target.closest('[data-group-drop]')) {
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-  }
-}
-function onDragEnd() { dragSourceSymbol = ''; }
-async function onDrop(event: any) {
-  if (!canP('meta', 'edit') || !dragSourceSymbol) return;
-  const targetEl = event.target.closest('[data-group-drop]');
-  if (!targetEl) return;
-  event.preventDefault();
-  const src = dragSourceSymbol;
-  dragSourceSymbol = '';
-  const dst = targetEl.dataset.groupDrop;
-  if (!src || !dst || src === dst) return;
+async function mergeHoldingsInto(src: string, dst: string) {
+  if (!canP('meta', 'edit')) return;
   const anchor = (state.value.holdings || []).find((h: any) => h.symbol === dst)
     || (state.value.fundHoldings || []).find((h: any) => h.tradeSymbol === dst);
   if (!anchor) return;
@@ -696,6 +676,7 @@ onMounted(async () => {
   }
   document.addEventListener('visibilitychange', onVisibilityChange);
   syncTimer = setInterval(() => { void syncAccountView(); }, 15000);
+  mergeDrag = installMergeDrag({ root: document, canEdit: () => canP('meta', 'edit'), onMerge: mergeHoldingsInto });
   window.navigationSkeleton?.finish?.();
 });
 
@@ -709,6 +690,7 @@ onUnmounted(() => {
   window.removeEventListener('storage', onStorage);
   document.removeEventListener('visibilitychange', onVisibilityChange);
   clearInterval(syncTimer);
+  mergeDrag?.destroy();
   delete (window as any)._stockReload;
 });
 
@@ -842,11 +824,7 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
           </tr>
         </thead>
         <tbody id="holdings-body"
-               @click="onBodyClick"
-               @dragstart="onDragStart"
-               @dragover="onDragOver"
-               @dragend="onDragEnd"
-               @drop="onDrop">
+               @click="onBodyClick">
           <template v-for="(group, gi) in groups" :key="group.key">
             <tr v-if="group.items.length > 1"
                 class="sm-holding-group-summary" :class="{ 'sm-holding-group-start': gi > 0 }">
