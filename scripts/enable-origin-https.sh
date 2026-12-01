@@ -27,6 +27,10 @@ done
 [[ -r "$CA" ]]
 key_mode="$(stat -Lc '%a' "$KEY")"
 [[ "$(stat -Lc '%u' "$KEY")" == 0 ]] && (( (8#$key_mode & 077) == 0 ))
+if [[ "$(openssl x509 -in "$CRT" -subject_hash -noout)" == "$(openssl x509 -in "$CRT" -issuer_hash -noout)" ]]; then
+  echo '源站证书须由受信任的证书机构签发。' >&2
+  exit 1
+fi
 for name in "$DOMAIN" "www.$DOMAIN"; do
   openssl verify -CAfile "$CA" -untrusted "$CRT" -purpose sslserver -verify_hostname "$name" "$CRT"
 done
