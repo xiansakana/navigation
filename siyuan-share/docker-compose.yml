@@ -5,6 +5,18 @@ services:
     image: ${SIYUAN_SHARE_IMAGE:-navigation-siyuan-share:263921d55fc0-php84-libxml2-r5-bootstrap-v2}
     container_name: siyuan-share-web
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - KILL
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:${SIYUAN_SHARE_PORT:-6807}:80"
     volumes:
