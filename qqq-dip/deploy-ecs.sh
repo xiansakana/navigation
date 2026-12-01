@@ -7,15 +7,10 @@ cd "$APP_DIR"
 ROOT="$(cd "$APP_DIR/.." && pwd)"
 source "$ROOT/scripts/navigation-node-env.sh"
 load_navigation_node
-
-echo "==> 检查 Node.js..."
-if ! command -v node >/dev/null 2>&1; then
-    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
-    yum install -y nodejs || apt-get install -y nodejs
-fi
+require_navigation_deploy_tools
 
 echo "==> 安装依赖..."
-npm install --production
+npm ci --omit=dev
 
 if [ ! -f config.json ]; then
     install -m 0600 config.example.json config.json
@@ -26,7 +21,6 @@ fi
 mkdir -p data
 
 echo "==> 启动 qqq-dip..."
-npm install -g pm2 2>/dev/null || true
 if [[ "$ROOT" == /opt/navigation && -f /etc/navigation/qqq-dip-postgres-password ]]; then
     source "$ROOT/scripts/load-deployed-postgres-env.sh"
     source "$ROOT/scripts/qqq-dip-postgres-env.sh"

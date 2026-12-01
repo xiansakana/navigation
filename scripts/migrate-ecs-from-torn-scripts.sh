@@ -36,8 +36,8 @@ if [ -f "$NEW/qq-bot/config.json" ] && grep -q '"host": "0.0.0.0"' "$NEW/qq-bot/
 fi
 
 echo "==> 重新部署 pm2（指向新路径）..."
-cd "$NEW/qq-bot" && npm install --production && ./deploy-ecs.sh
-cd "$NEW/torn-toolbox-desktop" && npm install --production && ./deploy-ecs.sh
+cd "$NEW/qq-bot" && ./deploy-ecs.sh
+cd "$NEW/torn-toolbox-desktop" && ./deploy-ecs.sh
 cd "$NEW/portal" && ./deploy-ecs.sh
 
 echo "==> 完成。可选: rm -rf $OLD"

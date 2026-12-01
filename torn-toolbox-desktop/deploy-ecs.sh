@@ -4,21 +4,15 @@ set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$APP_DIR"
-
-echo "==> 检查 Node.js..."
-if ! command -v node >/dev/null 2>&1; then
-    echo "安装 Node.js 20..."
-    curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
-    yum install -y nodejs || apt-get install -y nodejs
-fi
+ROOT="$(cd "$APP_DIR/.." && pwd)"
+source "$ROOT/scripts/navigation-node-env.sh"
+load_navigation_node
+require_navigation_deploy_tools
 node -v
 npm -v
 
 echo "==> 安装依赖..."
-npm install --production
-
-echo "==> 安装 pm2..."
-npm install -g pm2
+npm ci --omit=dev
 
 if [ -f config.json ] && { [ ! -f config.undercut.json ] || [ ! -f config.company.json ]; }; then
     echo "==> 迁移旧版 config.json ..."

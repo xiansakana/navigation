@@ -82,6 +82,8 @@ node scripts/backup-115.mjs decrypt backup.enc backup.tar.gz /secure/location/.e
 
 ## 首次切换与日常部署
 
+运行部署脚本前先通过可信的软件源准备 Node.js、npm 和 PM2。生产脚本使用 `/opt/navigation-runtime` 中的 Node.js 22；独立部署脚本沿用已安装的 PM2。应用依赖通过各模块的 `package-lock.json` 安装。
+
 首次切换必须先取得加密云备份并异机恢复验证，确认数据库管理员账号能用原密码登录；不得直接删除密码回退后再检查。
 
 `migrate-platform-runtime.mjs` 支持默认只检查和 `--apply`。它拒绝在 Codex/媒体任务运行时切换，拒绝数据库密码与配置密码不一致，迁移私有配置且不打印凭据。`ecs-update.sh` 首次切换会备份并停止，避免把上传校验当作异机恢复演练；操作员完成异机恢复验证后执行迁移，再重跑部署。之后按 SHA 校验和选定服务更新，并启动独立执行器、校验资源权限与模块目录。不要中断正在进行的知识库外部工作器。

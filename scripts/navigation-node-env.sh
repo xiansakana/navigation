@@ -21,6 +21,16 @@ load_navigation_node() {
     export NAVIGATION_NODE="$target" PATH="$(dirname "$target"):$PATH"
 }
 
+require_navigation_deploy_tools() {
+    local tool
+    for tool in node npm pm2; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "缺少部署工具 $tool，请先安装受信任的运行时和 PM2。" >&2
+            return 1
+        fi
+    done
+}
+
 verify_navigation_node() {
     [[ -n "${NAVIGATION_NODE:-}" ]] || return 0
     local pid actual

@@ -4,6 +4,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/navigation-node-env.sh"
 load_navigation_node
+(
+  cd "$ROOT/portal"
+  npm ci --omit=dev
+)
+bash "$ROOT/scripts/restore-portal-dependency-access.sh"
+(
+  cd "$ROOT/torn-toolbox-desktop"
+  npm run build
+)
 migrating=false
 if ! node --input-type=module -e "import {loadConfig} from './portal/src/config.js';process.exit(loadConfig().runtime?.tornMonitorWorker?0:1)"; then
   node scripts/migrate-torn-monitor-worker.mjs --apply
@@ -14,11 +23,6 @@ fi
 for old in torn-company torn-undercut; do
   if pm2 describe "$old" >/dev/null 2>&1; then pm2 stop "$old"; fi
 done
-cd "$ROOT/portal"
-npm install --omit=dev
-cd "$ROOT/torn-toolbox-desktop"
-npm run build
-cd "$ROOT"
 verify_worker() {
   node --input-type=module -e '
   import {randomBytes} from "node:crypto";

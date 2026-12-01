@@ -7,18 +7,9 @@ cd "$APP_DIR"
 ROOT="$(cd "$APP_DIR/.." && pwd)"
 source "$ROOT/scripts/navigation-node-env.sh"
 load_navigation_node
-
-echo "==> 检查 Node.js..."
-if ! command -v node >/dev/null 2>&1; then
-    echo "安装 Node.js 22..."
-    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
-    yum install -y nodejs || apt-get install -y nodejs
-fi
+require_navigation_deploy_tools
 node -v
 npm -v
-
-echo "==> 安装 pm2..."
-npm install -g pm2
 
 if [ ! -f config.json ]; then
     install -m 0600 config.example.json config.json
@@ -30,6 +21,8 @@ if [ ! -f config.json ]; then
     echo "  - napcat.accessToken = ECS 上 NapCat 的 HTTP Token"
     exit 1
 fi
+
+npm ci --omit=dev
 
 echo "==> 启动 qq-bot..."
 source "$APP_DIR/../scripts/load-deployed-postgres-env.sh"

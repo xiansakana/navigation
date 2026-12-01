@@ -7,12 +7,7 @@ cd "$APP_DIR"
 ROOT="$(cd "$APP_DIR/.." && pwd)"
 source "$ROOT/scripts/navigation-node-env.sh"
 load_navigation_node
-
-echo "==> 检查 Node.js..."
-if ! command -v node >/dev/null 2>&1; then
-    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
-    yum install -y nodejs || apt-get install -y nodejs
-fi
+require_navigation_deploy_tools
 node -v
 
 if [ ! -f config.json ]; then
@@ -37,10 +32,9 @@ if [ "$PORT" = "80" ] && [ "$(id -u)" != "0" ]; then
 fi
 
 echo "==> 启动 portal..."
-npm install --production
+npm ci --omit=dev
 bash "$ROOT/scripts/restore-portal-dependency-access.sh"
 npm run build:views
-npm install -g pm2 2>/dev/null || true
 source "$ROOT/scripts/blog-media-service-env.sh"
 source "$ROOT/scripts/piclist-control-env.sh"
 source "$ROOT/scripts/portal-codex-control-env.sh"
