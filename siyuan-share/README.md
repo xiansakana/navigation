@@ -17,6 +17,8 @@ bash deploy-ecs.sh
 
 ECS 的 HTTPS 反向代理将 `https://share.saoyu.fun` 转发至本机 `127.0.0.1:6807`。安全组无需开放 6807。
 
+在思源分享的 HTTPS 反代 `location` 中设置 `proxy_cookie_flags PHPSESSID secure httponly samesite=lax;`。用 HTTPS 请求登录页，核对新签发的浏览器会话 Cookie 带有 `Secure`、`HttpOnly` 和 `SameSite=Lax`。
+
 Portal 首页仅提供跳转链接（新标签打开），不再经 `/share` 反代。
 
 ## 访问方式
