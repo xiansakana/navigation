@@ -1,4 +1,5 @@
 import { fetchQuoteResource } from '../../shared/quote-network.js';
+import { createAlpacaRegularQuote } from '../../shared/alpaca-regular-quote.js';
 import { createCnyHistoryLoader } from './cny-history.js';
 import { latestCompletedSession, nyParts } from './market-hours.js';
 import { expectedVxnSession, parseVxnClose, parseVxnDailyClose, vxnCloseMinutes } from './vxn-session.js';
@@ -63,6 +64,7 @@ export function createQuoteService(config) {
   const getCnyHistory = createCnyHistoryLoader(fetchJson);
   const finnhubKey = config.finnhubApiKey;
   const polygonKey = config.polygonApiKey;
+  const getAlpacaRegularQuote = createAlpacaRegularQuote(config);
 
   async function getStockFromFinnhub(sym) {
     if (!finnhubKey) throw new Error('未配置 Finnhub API Key');
@@ -112,25 +114,23 @@ export function createQuoteService(config) {
     const cached = QUOTE_CACHE.get(sym);
     if (cached && Date.now() - cached.at < QUOTE_CACHE_MS) return cached.quote;
 
-    let quote;
-    if (finnhubKey) {
+    const providers = [
+      ['Finnhub', finnhubKey && getStockFromFinnhub],
+      ['Alpaca IEX', getAlpacaRegularQuote],
+      ['Polygon', polygonKey && getStockFromPolygon],
+    ];
+    const errors = [];
+    for (const [name, fetchQuote] of providers) {
+      if (!fetchQuote) continue;
       try {
-        quote = await getStockFromFinnhub(sym);
-      } catch (e) {
-        if (!polygonKey) throw new Error(`Finnhub ${e.message}`);
-        try {
-          quote = await getStockFromPolygon(sym);
-        } catch (e2) {
-          throw new Error(`Finnhub ${e.message}; ${e2.message}`);
-        }
+        const quote = await fetchQuote(sym);
+        QUOTE_CACHE.set(sym, { at: Date.now(), quote });
+        return quote;
+      } catch (error) {
+        errors.push(`${name} ${error.message}`);
       }
-    } else if (polygonKey) {
-      quote = await getStockFromPolygon(sym);
-    } else {
-      throw new Error('未配置行情 API Key');
     }
-    QUOTE_CACHE.set(sym, { at: Date.now(), quote });
-    return quote;
+    throw new Error(errors.join('; ') || '未配置行情 API Key');
   }
 
   async function getCandlesFromPolygon(symbol, days = 90) {

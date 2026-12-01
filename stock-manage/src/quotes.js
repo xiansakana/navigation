@@ -12,6 +12,7 @@ import { fundCode, hongKongFundIsin } from '../../shared/fund-holdings.js';
 import { getHkFundQuote, hkFundInfo } from './hk-fund-nav.js';
 import { findMainlandInstruments, getFundNav } from './fund-nav.js';
 import { createAlpacaInstrumentSearch } from './alpaca-instrument-search.js';
+import { createAlpacaRegularQuote } from '../../shared/alpaca-regular-quote.js';
 
 function parseOptionSymbol(symbol) {
   const m = String(symbol).toUpperCase().match(/^([A-Z]+)(\d{6})([CP])(\d+(?:\.\d+)?)$/);
@@ -154,11 +155,12 @@ export function createQuoteService(config) {
   const finnhubKey = config.finnhubApiKey;
   const polygonKey = config.polygonApiKey;
   const searchAlpaca = createAlpacaInstrumentSearch(config);
+  const getAlpacaRegularQuote = createAlpacaRegularQuote(config);
   const stockHistoryCache = new Map();
   const stockHistoryCacheMs = 5 * 60 * 1000;
 
   if (!finnhubKey) {
-    console.warn('stock-manage: finnhubApiKey 未配置，美股行情将回退 Yahoo 延时行情');
+    console.warn('stock-manage: finnhubApiKey 未配置，美股行情将使用其他可用数据源');
   }
   if (!polygonKey) {
     console.warn('stock-manage: polygonApiKey 未配置，期权行情不可用');
@@ -545,6 +547,13 @@ export function createQuoteService(config) {
       }
     } else {
       errors.push('Finnhub: 未配置 API Key');
+    }
+    if (getAlpacaRegularQuote) {
+      try {
+        return await getAlpacaRegularQuote(sym);
+      } catch (error) {
+        errors.push(`Alpaca IEX: ${error.message}`);
+      }
     }
     try {
       return await getYahooQuote(sym);
