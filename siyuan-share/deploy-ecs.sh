@@ -10,7 +10,7 @@ PORT="${SIYUAN_SHARE_PORT:-6807}"
 PUBLIC_URL="${SIYUAN_SHARE_PUBLIC_URL:-https://share.saoyu.fun}"
 SHARE_SOURCE_REVISION=263921d55fc096edd3669d22874ee185b96fea58
 SHARE_BASE_IMAGE="navigation-siyuan-share:${SHARE_SOURCE_REVISION:0:12}-php84-libxml2-r5"
-SHARE_IMAGE="${SHARE_BASE_IMAGE}-bootstrap-v1"
+SHARE_IMAGE="${SHARE_BASE_IMAGE}-bootstrap-v2"
 
 if ! command -v docker >/dev/null 2>&1; then
     echo "请先安装 Docker"
