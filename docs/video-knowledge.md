@@ -154,7 +154,7 @@ pm2 start scripts/knowledge-worker.mjs --name knowledge-worker -- portal/knowled
 
 ### 115原视频存储
 
-通过仅监听回环地址的 OpenList v4.2.7「115 Open」驱动接入用户授权的115账号，独立于已有AList挂载。授权和刷新由OpenList维护；不要把刷新令牌或管理令牌放入代码、日志或浏览器。参考[驱动文档](https://doc.oplist.org/guide/drivers/115_open)及[官方上传实现](https://github.com/OpenListTeam/OpenList/blob/v4.2.7/drivers/115_open/driver.go)。
+通过仅监听回环地址的 OpenList「115 Open」驱动接入用户授权的115账号，独立于已有AList挂载。生产运行的版本基于 OpenList v4.2.10。授权和刷新由OpenList维护；不要把刷新令牌或管理令牌放入代码、日志或浏览器。参考[驱动文档](https://doc.oplist.org/guide/drivers/115_open)及[官方上传实现](https://github.com/OpenListTeam/OpenList/blob/v4.2.10/drivers/115_open/driver.go)。
 
 创建私有 `portal/data/knowledge-storage.json`（权限600），也可用 `KNOWLEDGE_STORAGE_CONFIG` 指定：
 
