@@ -14,6 +14,12 @@ function normalizeSource(row) {
   return row;
 }
 
+export async function finishPostgresKnowledgeStorageDelete(db, uid, id, lease) {
+  const { rows: [result] } = await db.query(
+    'SELECT navigation.finish_knowledge_storage_delete($1,$2,$3) AS removed', [uid, id, lease]);
+  return result?.removed === true;
+}
+
 export function createPostgresKnowledgeSourceStore(db) {
   const scoped = 'user_id=$1 AND document_id=$2';
   async function get(uid, id) {

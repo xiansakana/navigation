@@ -8,6 +8,7 @@ import { createPostgresKnowledgeUploads, lockKnowledgeUploadAdmission } from './
 import { createPostgresKnowledgeWorker } from './knowledge-postgres-worker.js';
 import { backendName, modelSettings } from './knowledge-store.js';
 import { usesScopedKnowledgeStoragePostgres } from '../../shared/db/postgres/config.js';
+import { finishPostgresKnowledgeStorageDelete } from './knowledge-source-store.js';
 
 const stores = new WeakMap();
 const dependents = ['mingli_knowledge_cases', 'mingli_knowledge_index', 'knowledge_sources', 'knowledge_reanalyses',
@@ -56,8 +57,7 @@ export function createPostgresKnowledgeStore(db) {
     },
     remove(uid, id, archiveLease) {
       if (usesScopedKnowledgeStoragePostgres()) {
-        return db.query('SELECT navigation.finish_knowledge_storage_delete($1,$2,$3) AS removed', [uid, id, archiveLease])
-          .then(({ rows }) => rows[0]?.removed === true);
+        return finishPostgresKnowledgeStorageDelete(db, uid, id, archiveLease);
       }
       return db.transaction(async client => {
         const { rows: [doc] } = await client.query('SELECT status FROM navigation.knowledge_documents WHERE user_id=$1 AND id=$2 FOR UPDATE', [uid, id]);

@@ -1,16 +1,31 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { createKnowledgeStore } from '../portal/src/knowledge-store.js';
-import { createPostgresKnowledgeStore } from '../portal/src/knowledge-postgres-store.js';
+import { createPostgresKnowledgeSourceStore, finishPostgresKnowledgeStorageDelete } from '../portal/src/knowledge-source-store.js';
 import { checkKnowledgeDatabase, getKnowledgeDatabase } from '../portal/src/knowledge-runtime.js';
 import { knowledgeDirectory, knowledgeRoot } from '../portal/src/knowledge-http.js';
 import { storageConfig, sourcePath, OpenListStorage, archiveSource } from '../portal/src/knowledge-storage.js';
+import { usesScopedKnowledgeStoragePostgres } from '../shared/db/postgres/config.js';
 
 await checkKnowledgeDatabase();
-const db = getKnowledgeDatabase(), store = db.query ? createPostgresKnowledgeStore(db) : createKnowledgeStore(db), sources = store.sources;
+const db = getKnowledgeDatabase();
+const scoped = db.query && usesScopedKnowledgeStoragePostgres();
+let store;
+if (scoped) {
+  store = {
+    sources: createPostgresKnowledgeSourceStore(db),
+    remove: (uid, id, lease) => finishPostgresKnowledgeStorageDelete(db, uid, id, lease)
+  };
+} else if (db.query) {
+  const { createPostgresKnowledgeStore } = await import('../portal/src/knowledge-postgres-store.js');
+  store = createPostgresKnowledgeStore(db);
+} else {
+  const { createKnowledgeStore } = await import('../portal/src/knowledge-store.js');
+  store = createKnowledgeStore(db);
+}
+const { sources } = store;
 if (process.argv.includes('--check')) {
-  if (!db.query || !process.env.KNOWLEDGE_STORAGE_CONFIG) throw new Error('Missing production storage configuration');
+  if (!scoped || !process.env.KNOWLEDGE_STORAGE_CONFIG) throw new Error('Missing production storage configuration');
   await fs.access(process.env.KNOWLEDGE_STORAGE_CONFIG, constants.R_OK);
   await fs.access(knowledgeRoot(), constants.R_OK | constants.W_OK | constants.X_OK);
   await db.close();
