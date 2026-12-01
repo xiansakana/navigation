@@ -166,6 +166,8 @@ pm2 start scripts/knowledge-worker.mjs --name knowledge-worker -- portal/knowled
 
 准备私有配置与回环OpenList服务后，安装 `scripts/knowledge-storage-worker.service.example` 为systemd服务并启用。先部署代码，再运行 `node scripts/knowledge-storage-worker.mjs --migrate`，将已配置账号的已有原片加入归档队列；不会重新生成笔记。OpenList服务也需开机启用。检查 `systemctl status navigation-115-open knowledge-storage-worker knowledge-worker`。
 
+生产 OpenList 的专用账号覆盖配置为 `scripts/navigation-115-open-account.conf`。由 root 安装可执行文件，写权限仅授予专用状态目录 `/var/lib/navigation-115-open-runtime`。切换前等待 115 备份和知识库归档写入结束，在独立目录用 `python3.11 scripts/copy-115-openlist-state.py SOURCE TARGET` 建立 SQLite 一致性副本，再核对回环监听、授权状态和已归档文件元数据。候选升级应在禁用外网的副本上先演练升级及回滚，以保留线上 115 授权状态。
+
 上传流程：4MB分片可续传 → ECS合并临时原片 → 后台上传115 → 从115完整下载并比对字节数和SHA256 → 记录校验检查点 → 删除ECS原片 → 总结工作器领取任务。ECS仍承接上传、校验和转写期间的临时空间，上传检查至少保留5GB系统余量。115云端上传失败后会重新发送完整文件；工作器下载支持Range续传及完整哈希验证。已经提取素材的重试复用素材，提取成功后清理工作器原片缓存。115保存与完整性校验分别记录本次操作的起始时间和耗时，页面在状态刷新时显示；历史已归档视频没有追溯耗时。
 
 归档任务独立于总结任务，15秒心跳，失联2分钟可重新领取；失败最多自动尝试5次并退避，页面提供独立权限的手动重试。远端已有同一路径时先复核，避免重启产生重复文件。校验不一致或网盘不可用时保留本地临时原片，停止进入总结队列。已校验检查点支持重启恢复清理。
