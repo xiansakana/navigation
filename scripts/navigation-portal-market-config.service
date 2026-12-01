@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh private Portal market configuration
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/navigation
+ExecStart=/opt/navigation-runtime/node22/bin/node /opt/navigation/scripts/project-portal-market-config.mjs
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/etc/navigation/portal-market

@@ -58,6 +58,13 @@ start_portal() {
         && node "$ROOT/scripts/verify-platform.mjs" --portal-account \
         && verify_pm2_postgres_env portal \
         && verify_portal_service_user "$(pm2 pid portal | tail -n 1)"; then
+        if [[ "$ROOT" == /opt/navigation && -f "$ROOT/stock-manage/config.json" ]]; then
+            setfacl -x u:navigation-portal "$ROOT/stock-manage/config.json" || return
+            if runuser -u navigation-portal -- test -r "$ROOT/stock-manage/config.json"; then
+                echo 'Unexpected Portal access to the stock service configuration' >&2
+                return 1
+            fi
+        fi
         return 0
     fi
     if [[ "$previous_uid" == 0 ]]; then

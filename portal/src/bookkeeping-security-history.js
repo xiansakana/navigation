@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { bookkeepingPolygonKey } from './bookkeeping-market-config.js';
 import { fetchQuoteResource } from '../../shared/quote-network.js';
 import { isAShareSymbol, ashareExchange, hkCode, normalizeSymbol } from '../../stock-manage/src/markets.js';
 import { fundCode, hongKongFundIsin } from '../../shared/fund-holdings.js';
@@ -37,11 +37,7 @@ export function parseSinaHistory(symbol,rows,start,end) {
   return {prices,splits};
 }
 
-function polygonKey() {
-  if(process.env.POLYGON_API_KEY)return process.env.POLYGON_API_KEY;
-  try{return JSON.parse(fs.readFileSync(new URL('../../stock-manage/config.json',import.meta.url),'utf8')).polygonApiKey||'';}catch{return '';}
-}
-export function createSecurityHistory(db,{request=fetchQuoteResource,key=polygonKey(),clock=Date.now}={}) {
+export function createSecurityHistory(db,{request=fetchQuoteResource,key=bookkeepingPolygonKey(),clock=Date.now}={}) {
   db.exec(`CREATE TABLE IF NOT EXISTS bookkeeping_security_prices(user_id TEXT NOT NULL,symbol TEXT NOT NULL,date TEXT NOT NULL,close REAL NOT NULL,source TEXT NOT NULL,PRIMARY KEY(user_id,symbol,date));
     CREATE TABLE IF NOT EXISTS bookkeeping_security_history_meta(user_id TEXT NOT NULL,symbol TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,attempted_at INTEGER NOT NULL,status TEXT NOT NULL,splits TEXT NOT NULL,PRIMARY KEY(user_id,symbol));`);
   const queue=[],pending=new Map(),followups=new Map();let active=0,yahooBlockedUntil=0,polygonBlockedUntil=0;

@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch the stock configuration for Portal market credentials
+
+[Path]
+PathChanged=/opt/navigation/stock-manage/config.json
+
+[Install]
+WantedBy=multi-user.target

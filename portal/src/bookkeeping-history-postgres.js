@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { bookkeepingPolygonKey } from './bookkeeping-market-config.js';
 import { fetchQuoteResource } from '../../shared/quote-network.js';
 import { inferCurrency, isAShareSymbol, ashareExchange, hkCode, normalizeSymbol } from '../../stock-manage/src/markets.js';
 import { fundCode, fundIdentifier, hongKongFundIsin } from '../../shared/fund-holdings.js';
@@ -35,11 +35,6 @@ function cachedClose(point, symbol, date, actions) {
 const shift = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const series = { USD: ['DEXCHUS', false], HKD: ['DEXHKUS', false], JPY: ['DEXJPUS', false], MYR: ['DEXMAUS', false], EUR: ['DEXUSEU', true], GBP: ['DEXUSUK', true], SGD: ['DEXSIUS', false] };
 const valid = n => Number.isFinite(n) && n > 0 && n < 1e6;
-
-function polygonKey() {
-  if (process.env.POLYGON_API_KEY) return process.env.POLYGON_API_KEY;
-  try { return JSON.parse(fs.readFileSync(new URL('../../stock-manage/config.json', import.meta.url), 'utf8')).polygonApiKey || ''; } catch { return ''; }
-}
 
 export function createPostgresHistoricalFx(db, { request = fetchQuoteResource, clock = Date.now } = {}) {
   let pending = null, lastAttempt = 0, cache = null;
@@ -106,7 +101,7 @@ export function createPostgresHistoricalFx(db, { request = fetchQuoteResource, c
   return { ensure, quote, enrich };
 }
 
-export function createPostgresSecurityHistory(db, { request = fetchQuoteResource, key = polygonKey(), clock = Date.now } = {}) {
+export function createPostgresSecurityHistory(db, { request = fetchQuoteResource, key = bookkeepingPolygonKey(), clock = Date.now } = {}) {
   const queue = [], pending = new Map(), followups = new Map();
   let active = 0, yahooBlockedUntil = 0, polygonBlockedUntil = 0;
   async function load(symbol, start, end) {

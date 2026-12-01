@@ -5,14 +5,14 @@ source "$root/scripts/portal-service-account.sh"
 ensure_portal_service_account
 account=navigation-portal
 
-setfacl -m "u:$account:--x" "$root" "$root/data" "$root/portal" "$root/portal/data" \
+setfacl -m "u:$account:--x" "$root" "$root/data" "$root/portal" "$root/portal/data" /etc/navigation \
     "$root/piclist" "$root/piclist/data" "$root/stock-manage" "$root/torn-toolbox-desktop" "$root/torn-toolbox-desktop/src"
 setfacl -RP -m "u:$account:r-X" "$root/shared" "$root/portal/src" "$root/portal/public" "$root/portal/node_modules" \
     "$root/stock-manage/src" "$root/stock-manage/public" "$root/stock-manage/node_modules"
 if [[ -d "$root/portal/assets" ]]; then setfacl -RP -m "u:$account:r-X" "$root/portal/assets"; fi
 
 setfacl -m "u:$account:r--" "$root/portal/package.json" "$root/portal/config.json" "$root/data/portal-portfolio.key" \
-    "$root/stock-manage/package.json" "$root/stock-manage/config.json" "$root/torn-toolbox-desktop/package.json" \
+    "$root/stock-manage/package.json" "$root/torn-toolbox-desktop/package.json" \
     "$root/torn-toolbox-desktop/src/config.js" "$root/torn-toolbox-desktop/src/watchers.js"
 for file in "$root/data/codex.json" "$root/data/integrations.json" "$root/piclist/.env" "$root/piclist/data/config.json" \
     "$root/portal/data/knowledge-provider.key" "$root/portal/data/knowledge-bilibili.key" \
@@ -41,4 +41,14 @@ for file in /root/.codex /etc/navigation/postgres.env; do
         exit 1
     fi
 done
+
+market_config=/etc/navigation/portal-market
+[[ ! -L "$market_config" ]]
+install -d -m 0750 -o root -g "$(id -g "$account")" "$market_config"
+install -m 0644 "$root/scripts/navigation-portal-market-config.service" \
+    "$root/scripts/navigation-portal-market-config.path" /etc/systemd/system/
+systemctl daemon-reload
+systemctl start navigation-portal-market-config.service
+systemctl enable --now navigation-portal-market-config.path >&2
+
 printf '%s %s\n' "$(id -u "$account")" "$(id -g "$account")"

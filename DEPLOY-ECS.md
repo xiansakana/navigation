@@ -6,6 +6,8 @@
 
 生产部署仓库 `/opt/navigation/.git` 由 root 管理，部署脚本将目录权限保持为 `0700`。只修复这项权限可运行 `./scripts/ecs-update.sh --expected-sha <提交> --only checkout-permissions`。Codex 工作器使用 `/var/lib/qq-codex/projects/navigation` 下的独立仓库。
 
+Portal 记账使用 `/etc/navigation/portal-market/market.json` 中的 Finnhub、Massive 和 Alpaca 行情字段。部署 Portal 时配置 `navigation-portal-market-config.path`，股票配置变更时自动刷新。持仓取价的进程内缓存沿用原有更新方式，轮换密钥后按原流程重启 Portal。
+
 首次部署 Cloudflare HTTPS 回源时，先安装受信任的源站证书和私钥，再运行 `scripts/enable-origin-https.sh`。可用 `NAVIGATION_ORIGIN_CERT`、`NAVIGATION_ORIGIN_KEY` 和 `NAVIGATION_ORIGIN_CA_FILE` 指定文件。脚本会核验证书链、主机名、私钥匹配和实际回源，已有虚拟主机配置会保留。Cloudflare 的实际加密模式需在控制面核对。[Cloudflare Origin CA](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/)
 
 将 `scripts/nginx-origin-default.conf` 安装为 `/etc/nginx/conf.d/00-navigation-reject-unknown-https.conf` 后，先运行 `nginx -t`，再重载 Nginx。默认 HTTPS 虚拟主机会拒绝未配置域名或缺少 SNI 的握手。它使用现有回源证书路径，证书迁移或替换路径时须同步更新。部署时核对三个站点域名均能正常访问，并用站点域名和 `curl --resolve` 分别验证 TLS 1.2 与 TLS 1.3。[Nginx TLS 虚拟主机](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_reject_handshake)

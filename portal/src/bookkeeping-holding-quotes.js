@@ -1,15 +1,10 @@
-import fs from 'node:fs';
 import { createQuoteService } from '../../stock-manage/src/quotes.js';
+import { readBookkeepingMarketConfig } from './bookkeeping-market-config.js';
 
 let service;
 function getHoldingQuote(symbol) {
   if (!service) {
-    let config = {};
-    try {
-      config = JSON.parse(fs.readFileSync(new URL('../../stock-manage/config.json', import.meta.url), 'utf8'));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
+    const config = readBookkeepingMarketConfig();
     service = createQuoteService({
       finnhubApiKey: config.finnhubApiKey || process.env.FINNHUB_API_KEY,
       polygonApiKey: config.polygonApiKey || process.env.POLYGON_API_KEY,
