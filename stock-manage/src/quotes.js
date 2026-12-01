@@ -151,11 +151,11 @@ export function adjustCandlesForSplits(candles) {
   return { candles: adjusted, splitCount };
 }
 
-export function createQuoteService(config) {
+export function createQuoteService(config, { alpacaRegularCredentials = config } = {}) {
   const finnhubKey = config.finnhubApiKey;
   const polygonKey = config.polygonApiKey;
   const searchAlpaca = createAlpacaInstrumentSearch(config);
-  const getAlpacaRegularQuote = createAlpacaRegularQuote(config);
+  const getAlpacaRegularQuote = createAlpacaRegularQuote(alpacaRegularCredentials);
   const stockHistoryCache = new Map();
   const stockHistoryCacheMs = 5 * 60 * 1000;
 

@@ -8,6 +8,7 @@ import { createCboeChainLoader } from './option-chain.js';
 import { createCnyFundLoader } from './cny-fund-quotes.js';
 import { fetchQqqOvernight, currentQqqOvernight } from './overnight.js';
 import { cnMarketStatus } from './cn-market-hours.js';
+import { createAlpacaQqqClose } from './alpaca-qqq-close.js';
 const CANDLE_CACHE = new Map();
 const QUOTE_CACHE = new Map();
 const QUOTE_CACHE_MS = 30000;
@@ -65,6 +66,7 @@ export function createQuoteService(config) {
   const finnhubKey = config.finnhubApiKey;
   const polygonKey = config.polygonApiKey;
   const getAlpacaRegularQuote = createAlpacaRegularQuote(config);
+  const getAlpacaQqqClose = createAlpacaQqqClose(config);
 
   async function getStockFromFinnhub(sym) {
     if (!finnhubKey) throw new Error('未配置 Finnhub API Key');
@@ -117,6 +119,7 @@ export function createQuoteService(config) {
     const providers = [
       ['Finnhub', finnhubKey && getStockFromFinnhub],
       ['Alpaca IEX', getAlpacaRegularQuote],
+      ['Alpaca SIP', sym === 'QQQ' && getAlpacaQqqClose && cnMarketStatus(new Date()).open && (() => getAlpacaQqqClose())],
       ['Polygon', polygonKey && getStockFromPolygon],
     ];
     const errors = [];

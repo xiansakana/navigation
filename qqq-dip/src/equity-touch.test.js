@@ -6,6 +6,7 @@ import { activatePendingOptions } from './pending-options.js';
 import { latestCompletedSession, marketStatus } from './market-hours.js';
 import { createQuoteService } from './quotes.js';
 import { expectedVxnSession } from './vxn-session.js';
+import { createAlpacaQqqClose } from './alpaca-qqq-close.js';
 
 const cash = { cashUsd: 20000, cashCny: 0, usdCnyRate: 7 };
 const candle = (date, close) => ({ t: Date.parse(`${date}T05:00:00Z`) / 1000, h: 100, l: close, c: close });
@@ -65,6 +66,43 @@ test('delayed US daily bar stays pending and CN requires a fresh local quote and
     fills: [{ legId: leg.id, price: 3, shares: 100 }] };
   assert.equal(prepareExecution(plan, fill, ev, { ...cash, cashCny: 70000 }, now).cashCny, 300);
   assert.throws(() => prepareExecution(plan, { ...fill, fills: [{ ...fill.fills[0], shares: 101 }] }, ev, { ...cash, cashCny: 70000 }, now), /100份/);
+});
+
+test('Alpaca accepts only the matching Nasdaq official close for the CN equity-touch fallback', async (t) => {
+  const now = new Date('2026-11-06T02:00:00Z');
+  const official = { x: 'Q', c: 'M', p: 87, t: '2026-11-05T21:00:00.123456Z' };
+  const bar = { t: '2026-11-05T05:00:00Z', c: 87, h: 91, l: 86, o: 90 };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    const request = new URL(url);
+    assert.equal(request.searchParams.get('feed'), 'sip');
+    if (request.pathname.endsWith('/auctions')) {
+      assert.equal(request.searchParams.get('start'), '2026-11-05T00:00:00Z');
+      return Response.json({ auctions: [{ d: '2026-11-05', c: [{ ...official, x: 'P', p: 88 }, official] }] });
+    }
+    assert.equal(request.searchParams.get('start'), '2026-11-04T00:00:00Z');
+    assert.equal(request.searchParams.get('adjustment'), 'raw');
+    return Response.json({ bars: [{ t: '2026-11-04T05:00:00Z', c: 90 }, bar] });
+  });
+  const quoteService = createQuoteService({ alpacaApiKeyId: 'fixture', alpacaApiSecretKey: 'fixture' });
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const quote = await quoteService.getStock('QQQ');
+  assert.equal(quote.source, 'alpaca-sip-official-close');
+  assert.equal(quote.prevClose, 90);
+  assert.equal(quote.asOf, '2026-11-05T21:00:00.123Z');
+  const evalResult = evaluateAt(now, { qqq: { ...quote, candles: [yesterday] },
+    cnyProxy: { price: 3, asOf: now.toISOString() }, cashCny: 70000 });
+  assert.equal(evalResult.buyPreview.equityMarket, 'CN');
+  assert.equal(evalResult.tiers.find(row => row.id === 'T2').closeConfirmed, false);
+
+  const getClose = createAlpacaQqqClose({ alpacaApiKeyId: 'fixture', alpacaApiSecretKey: 'fixture' });
+  await assert.rejects(getClose(new Date('2026-11-06T16:00:00Z')), /当前不使用/);
+  assert.equal(fetchMock.mock.callCount(), 2);
+  bar.c = 88;
+  await assert.rejects(getClose(now), /不一致/);
+  bar.c = 87;
+  official.t = '2026-11-05T18:00:00Z';
+  await assert.rejects(getClose(now), /时间不符合/);
 });
 
 test('daily cache rechecks at US close and retries a late daily bar within the same UTC date', async (t) => {

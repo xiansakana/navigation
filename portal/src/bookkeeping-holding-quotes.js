@@ -13,6 +13,11 @@ function getHoldingQuote(symbol) {
     service = createQuoteService({
       finnhubApiKey: config.finnhubApiKey || process.env.FINNHUB_API_KEY,
       polygonApiKey: config.polygonApiKey || process.env.POLYGON_API_KEY,
+    }, {
+      alpacaRegularCredentials: {
+        alpacaApiKeyId: config.alpacaApiKeyId || process.env.ALPACA_API_KEY_ID,
+        alpacaApiSecretKey: config.alpacaApiSecretKey || process.env.ALPACA_API_SECRET_KEY,
+      },
     });
   }
   return service.getQuote(symbol);
