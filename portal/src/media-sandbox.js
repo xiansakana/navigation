@@ -6,9 +6,14 @@ export function mediaSandboxInvocation(binary, args, inputs, output) {
   const bindings = new Map(inputs.map((file, index) => [file, '/work/input-' + index]));
   if (output) bindings.set(output, '/work/output' + path.extname(output));
   const mounts = [...bindings].flatMap(([source, target]) => [source === output ? '--bind' : '--ro-bind', source, target]);
+  // Portal keeps CAP_NET_BIND_SERVICE as an ambient capability. bwrap refuses
+  // to start as a non-root, non-setuid binary when it inherits any capability,
+  // so clear ambient/inheritable capabilities before exec while keeping the
+  // sandbox's user/network namespaces and capability drop intact.
   return {
-    binary: '/usr/bin/bwrap',
-    args: ['--unshare-all', '--unshare-user', '--die-with-parent', '--new-session', '--cap-drop', 'ALL',
+    binary: '/usr/bin/setpriv',
+    args: ['--inh-caps=-all', '--ambient-caps=-all', '--no-new-privs', '--', '/usr/bin/bwrap',
+      '--unshare-all', '--unshare-user', '--die-with-parent', '--new-session', '--cap-drop', 'ALL',
       '--ro-bind', '/usr', '/usr', '--ro-bind-try', '/lib', '/lib', '--ro-bind-try', '/lib64', '/lib64',
       '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--dir', '/work', ...mounts, '--chdir', '/work',
       '--', '/usr/bin/setpriv', '--no-new-privs', '--', binary, ...args.map(value => bindings.get(value) ?? value)],
