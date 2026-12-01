@@ -14,6 +14,8 @@ Portal 记账使用 `/etc/navigation/portal-market/market.json` 中的 Finnhub�
 
 使用 `./scripts/ecs-update.sh --expected-sha <提交> --only origin-peer-log` 安装或刷新源站连接分类日志。Nginx 根据地址改写前的 TCP 对端区分 Cloudflare、回环和直连。日志 `/var/log/nginx/navigation-origin-peers.log` 可用于核对收紧回源的影响，沿用 Nginx 的日志轮转策略。[Nginx Real IP](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 
+使用 `./scripts/ecs-update.sh --expected-sha <提交> --only origin-log-redaction` 更新 Nginx 的主访问日志。日志记录请求方法、路径和来源站点，查询参数仍原样转发到业务服务。[Nginx 访问日志](https://nginx.org/en/docs/http/ngx_http_log_module.html)
+
 Portal 登录按访客地址限流时，先从 Cloudflare 官方 `/client/v4/ips` 接口下载 IP 清单，再用 `scripts/render-cloudflare-real-ip.py` 从 stdin 生成 Nginx `http` 段的 include。用 `nginx -t` 验证后重载。Nginx 只接受 Cloudflare 网段的 `CF-Connecting-IP`，并向 Portal 转发单一的 `X-Forwarded-For $remote_addr`。核对现有虚拟主机和上传片段的转发配置后，在仅绑定回环的 Portal 中设置 `auth.trustedProxies` 为 `["127.0.0.1"]`，再重启 Portal。同步网段时先生成候选文件并验证，下载或验证失败时保留上一个已验证的 include。[Cloudflare IP 网段](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) · [Nginx Real IP](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 
 思源笔记和思源分享从固定上游版本构建镜像。使用 `--only siyuan,siyuan-share` 部署时会先构建或校验 Alpine 安全修补，再更新容器。

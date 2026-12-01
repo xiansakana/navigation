@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only checkout-permissions,postgres-app-role,postgres-admin-rotate,postgres-backup-role,origin-https,origin-peer-log,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only checkout-permissions,postgres-app-role,postgres-admin-rotate,postgres-backup-role,origin-https,origin-peer-log,origin-log-redaction,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -150,6 +150,11 @@ fi
 
 if [[ "$ONLY" == origin-peer-log && "$ROOT" == /opt/navigation ]]; then
     bash "$ROOT/scripts/configure-origin-peer-log.sh"
+    exit 0
+fi
+
+if [[ "$ONLY" == origin-log-redaction && "$ROOT" == /opt/navigation ]]; then
+    bash "$ROOT/scripts/configure-origin-access-log.sh"
     exit 0
 fi
 
