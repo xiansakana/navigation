@@ -54,7 +54,7 @@
   "server": {
     "host": "127.0.0.1",
     "port": 8787,
-    "notifyToken": "change-me-to-a-long-random-string"
+    "notifyToken": ""
   },
   "codex": {
     "enabled": false,

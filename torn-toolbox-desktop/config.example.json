@@ -47,7 +47,7 @@
     "qq": {
       "enabled": true,
       "url": "http://127.0.0.1:8787/notify",
-      "token": "change-me-to-a-long-random-string"
+      "token": ""
     }
   }
 }

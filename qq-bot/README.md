@@ -88,9 +88,9 @@ node src/send-test.js --group 987654321 "群通知测试"
 npm start
 ```
 
-```bash
+```bat
 curl -X POST http://127.0.0.1:8787/notify ^
-  -H "Authorization: Bearer change-me-to-a-long-random-string" ^
+  -H "Authorization: Bearer %QQ_NOTIFY_TOKEN%" ^
   -H "Content-Type: application/json" ^
   -d "{\"message\":\"测试推送\"}"
 ```
