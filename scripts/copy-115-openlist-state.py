@@ -28,6 +28,8 @@ def copy_state(source, target):
     with closing(sqlite3.connect((source / 'data.db').as_uri() + '?mode=ro', uri=True)) as original:
         with closing(sqlite3.connect(target / 'data.db')) as snapshot:
             original.backup(snapshot)
+            if snapshot.execute('PRAGMA journal_mode=DELETE').fetchone() != ('delete',):
+                raise RuntimeError('OpenList backup could not be made self-contained')
             if snapshot.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
                 raise RuntimeError('OpenList backup integrity check failed')
     with (target / 'config.json').open('x', encoding='utf-8') as output:
