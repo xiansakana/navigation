@@ -8,6 +8,14 @@ cd "$root"
 source "$root/scripts/navigation-node-env.sh"
 load_navigation_node
 worker_node="${NAVIGATION_NODE:-/usr/bin/node}"
+account=navigation-knowledge-storage
+portal_pid="$(pm2 pid portal | tail -n 1)"
+if [[ ! "$portal_pid" =~ ^[1-9][0-9]*$ ]] ||
+    ! tr '\0' '\n' < "/proc/$portal_pid/environ" | grep -Fx 'NAVIGATION_KNOWLEDGE_STORAGE_SHARED_FILES=1' >/dev/null; then
+    echo 'Deploy Portal with the knowledge storage ACL before switching the storage worker' >&2
+    exit 1
+fi
+bash "$root/scripts/configure-knowledge-storage-user.sh"
 source "$root/scripts/load-deployed-postgres-env.sh"
 load_deployed_postgres_env
 bash "$root/scripts/provision-postgres-runtime-role.sh" knowledge-storage
@@ -42,6 +50,8 @@ JS
     set -a
     source "$stage/env"
     set +a
+    KNOWLEDGE_STORAGE_CONFIG="$root/portal/data/knowledge-storage.json" \
+        runuser -u "$account" -- "$worker_node" "$root/scripts/knowledge-storage-worker.mjs" --check
     "$worker_node" --input-type=module <<'JS'
 import { portalPostgresDatabase } from './portal/src/postgres.js';
 import { verifyConfiguredPostgres } from './shared/db/postgres/readiness.js';
@@ -59,8 +69,11 @@ install -d -m 0755 "$dropin_dir"
 if [[ -f "$dropin" ]]; then cp -p -- "$dropin" "$stage/previous"; fi
 cat > "$dropin" <<EOF
 [Service]
+User=$account
+Group=$account
 ExecStart=
 ExecStart=$worker_node $root/scripts/knowledge-storage-worker.mjs
+ExecStartPre=$worker_node $root/scripts/knowledge-storage-worker.mjs --check
 EnvironmentFile=
 EnvironmentFile=$config
 ReadWritePaths=
@@ -82,7 +95,7 @@ verify_worker() {
     systemctl is-active --quiet "$service" || return
     [[ "$pid" == "$(systemctl show -p MainPID --value "$service")" ]] || return 1
     verify_navigation_systemd_node "$service" || return
-    "$worker_node" --input-type=module - "$pid" <<'JS'
+    "$worker_node" --input-type=module - "$pid" "$(id -u "$account")" "$(id -g "$account")" <<'JS'
 import { readFileSync } from 'node:fs';
 const env = readFileSync('/proc/' + process.argv[2] + '/environ', 'utf8').split('\0');
 const status = readFileSync('/proc/' + process.argv[2] + '/status', 'utf8');
@@ -92,7 +105,12 @@ if (!env.includes('NAVIGATION_KNOWLEDGE_STORAGE_POSTGRES_ROLE=1') ||
   throw new Error('Knowledge storage worker is missing its scoped database connection');
 }
 if (!/^CapEff:[ \t]+0+$/m.test(status)) throw new Error('Knowledge storage worker retained Linux capabilities');
-console.log('Knowledge storage worker database role verified');
+for (const [field, expected] of [['Uid', process.argv[3]], ['Gid', process.argv[4]]]) {
+  if (!status.match(new RegExp('^' + field + ':[\\t ]+(.+)$', 'm'))?.[1].trim().split(/\s+/).every(value => value === expected)) {
+    throw new Error('Knowledge storage worker identity check failed');
+  }
+}
+console.log('Knowledge storage worker account and database role verified');
 JS
 }
 

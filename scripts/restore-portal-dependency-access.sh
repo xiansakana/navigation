@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 if [[ "$root" != /opt/navigation ]]; then exit 0; fi
 dependencies="$root/portal/node_modules"
-for account in navigation-torn navigation-stock navigation-background; do
+for account in navigation-torn navigation-stock navigation-background navigation-knowledge-storage; do
     if id "$account" >/dev/null 2>&1; then
         setfacl -RP -m "u:$account:r-X" "$dependencies"
         runuser -u "$account" -- test -r "$dependencies/pg/package.json"

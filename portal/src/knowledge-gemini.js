@@ -15,6 +15,7 @@ import { runKnowledgeMedia } from './knowledge-media-process.js';
 import { parseVisualEvidence, visualChartAppendix } from './knowledge-visual-evidence.js';
 import { validateKnowledgeResult } from './knowledge-worker-api.js';
 import { geminiServerConfig } from './knowledge-gemini-config.js';
+import { knowledgeDocumentDirectoryMode } from './knowledge-http.js';
 
 export { geminiServerConfig } from './knowledge-gemini-config.js';
 
@@ -406,6 +407,8 @@ export async function runGeminiJob(db, directoryFor, authorize, { accounts, gene
     const report = (label, value) => progress(usingBackup ? model + ' · ' + label : label, value);
     await report('准备 Gemini 视频', 1);
     directory = await fsp.mkdtemp(path.join(directoryFor(id), '.gemini-'));
+    const directoryMode = knowledgeDocumentDirectoryMode();
+    if (directoryMode !== 0o700) await fsp.chmod(directory, directoryMode);
     const file = await videoFile(store, row, directory, signal);
     const size = (await fsp.stat(file)).size;
     if (size !== Number(row.byte_size)) throw new Error('原视频大小校验失败');

@@ -6,7 +6,7 @@ import { createKnowledgeStore } from './knowledge-store.js';
 import { knowledgeWorkerPackage, sendWorkerPackage } from './knowledge-worker-package.js';
 import { compatibleBaseUrl } from './knowledge-provider-credentials.js';
 import { failureMessage } from '../public/knowledge/failure.js';
-import { body, lock, serveSource, knowledgeDirectory, knowledgeFailure } from './knowledge-http.js';
+import { body, lock, serveSource, knowledgeDirectory, knowledgeFailure, knowledgeDocumentDirectoryMode } from './knowledge-http.js';
 
 const pairingRates = new Map();
 
@@ -135,7 +135,7 @@ async function workerApi(req, res, url, json, authorize, store = createKnowledge
       if (action === 'complete' && method === 'POST') {
         const raw = await body(req, 18 * 1024 * 1024), result = validateKnowledgeResult(raw);
         const directory = knowledgeDirectory(id);
-        await fsp.mkdir(directory, { recursive: true, mode: 0o700 });
+        await fsp.mkdir(directory, { recursive: true, mode: knowledgeDocumentDirectoryMode() });
         const batch = randomBytes(16).toString('hex');
         const names = new Map();
         for (let i = 0; i < result.frames.length; i++) {

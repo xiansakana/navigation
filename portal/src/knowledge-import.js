@@ -6,6 +6,7 @@ import { hashFile, storageConfig } from './knowledge-storage.js';
 import { bilibiliAccount } from './knowledge-bilibili-account.js';
 import { runUploadQueue } from './knowledge-upload-queue.js';
 import { createPostgresKnowledgeStore } from './knowledge-postgres-store.js';
+import { knowledgeDocumentDirectoryMode, publishKnowledgeSource } from './knowledge-http.js';
 
 export async function runKnowledgeImport(db, directoryFor, authorize, { download = downloadBilibili } = {}) {
   const store = db.query ? createPostgresKnowledgeStore(db) : createKnowledgeStore(db), job = await store.imports.claim();
@@ -24,7 +25,7 @@ export async function runKnowledgeImport(db, directoryFor, authorize, { download
   let result;
   try {
     if (!await allowed()) throw new Error('账号或链接导入权限已撤销');
-    await fsp.mkdir(directory, { recursive: true, mode: 0o700 });
+    await fsp.mkdir(directory, { recursive: true, mode: knowledgeDocumentDirectoryMode() });
     const disk = await fsp.statfs(directory);
     if (disk.bavail * disk.bsize < 3 * MAX_VIDEO_BYTES + 5 * 1024 ** 3) throw new Error('服务器可用空间不足');
     let last = 0;
@@ -43,7 +44,7 @@ export async function runKnowledgeImport(db, directoryFor, authorize, { download
     } });
     const hashes = await hashFile(result.file);
     if (!await allowed()) throw new Error('账号、权限或导入任务已变化');
-    const publish = () => fsp.rename(result.file, path.join(directory, 'source'));
+    const publish = () => publishKnowledgeSource(result.file, path.join(directory, 'source'));
     if (db.query) {
       if (!await store.imports.complete(job, hashes, result.media, publish)) throw new Error('导入任务已过期');
     } else {

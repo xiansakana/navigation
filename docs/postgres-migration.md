@@ -81,7 +81,7 @@ python3.11 scripts/backup-navigation.py --verify ARCHIVE --restore-postgres-serv
 | `NAVIGATION_QQ_MONITOR_POSTGRES_URL` | qq-bot |
 | `NAVIGATION_QUANT_POSTGRES_URL` | stock-manage |
 
-`knowledge-storage-worker` 在生产使用独立的 `navigation_knowledge_storage` 数据库角色。定向部署 `--only knowledge-storage-worker` 生成工作器专用的连接配置、校验表和列权限并切换服务。该角色仅可处理归档队列、读取归档所需的文档元数据和完成已授权的删除，无法读取笔记正文或直接删除文档。记账、实盘组合、抄底资金和 `qqq-dip` 已于 2026-11-27 完成迁移并切换到 PostgreSQL。
+`knowledge-storage-worker` 在生产使用独立的 `navigation_knowledge_storage` 数据库角色及 `navigation-knowledge-storage` 系统账号。首次切换先执行 `--only portal`，由 Portal 安装私有知识目录的 ACL 并以允许归档账号读取的权限发布原片。再执行 `--only knowledge-storage-worker`，生成专用连接并校验系统账号与数据库角色后切换服务。该角色仅可处理归档队列、读取归档所需的文档元数据和完成已授权的删除，无法读取笔记正文或直接删除文档。记账、实盘组合、抄底资金和 `qqq-dip` 已于 2026-11-27 完成迁移并切换到 PostgreSQL。
 
 同日完成剩余运行时状态迁移：Codex 会话/待办/队列/附件通过 `NAVIGATION_QQ_MONITOR_POSTGRES_URL` 接入；`torn_company_monitor_state` 与 `qq_bot_state` 由 `003-runtime-state.sql` 创建；命理知识库案例改为读取 `knowledge` 库的 `mingli_knowledge_cases`；Portal 后台心跳与 `/readyz` 不再依赖 SQLite。
 

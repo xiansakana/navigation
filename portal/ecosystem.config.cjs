@@ -10,7 +10,8 @@ module.exports = {
     cwd: __dirname,
     env: {
       ...require('../scripts/application-postgres-pm2.cjs'),
-      NAVIGATION_PORTAL_POSTGRES_ROLE: process.env.NAVIGATION_PORTAL_POSTGRES_ROLE || ''
+      NAVIGATION_PORTAL_POSTGRES_ROLE: process.env.NAVIGATION_PORTAL_POSTGRES_ROLE || '',
+      NAVIGATION_KNOWLEDGE_STORAGE_SHARED_FILES: process.env.NAVIGATION_KNOWLEDGE_STORAGE_SHARED_FILES || ''
     },
     ...(scoped ? {
       script: '/usr/bin/bash',

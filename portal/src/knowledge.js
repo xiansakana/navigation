@@ -22,7 +22,8 @@ import { reanalysisTargets, scheduleReanalysis } from './knowledge-reanalysis.js
 import { createKnowledgeCaseStore } from './mingli-knowledge-store.js';
 import { ASR_FIELDS } from './knowledge-asr.js';
 
-import { body, bytes, lock, stream, serveSource, knowledgeRoot, knowledgeDirectory, knowledgeFailure } from './knowledge-http.js';
+import { body, bytes, lock, stream, serveSource, knowledgeRoot, knowledgeDirectory, knowledgeFailure,
+  knowledgeDocumentDirectoryMode, publishKnowledgeSource } from './knowledge-http.js';
 
 export function canKnowledge(session, action = 'view') {
   return !!session?.userId && (!session.isGuest || ['view', 'notes:view'].includes(action))
@@ -236,7 +237,7 @@ async function knowledgeApi(req, res, url, session, json) {
       await fsp.mkdir(knowledgeRoot(), { recursive: true, mode: 0o700 });
       const disk = await fsp.statfs(knowledgeRoot());
       const item = await store.createUpload(uid, input, storageConfig(uid), disk.bavail * disk.bsize);
-      try { await fsp.mkdir(knowledgeDirectory(item.id), { recursive: true, mode: 0o700 }); }
+      try { await fsp.mkdir(knowledgeDirectory(item.id), { recursive: true, mode: knowledgeDocumentDirectoryMode() }); }
       catch (e) { await store.remove(uid, item.id); throw e; }
       return json(res, 201, { ok: true, document: item, chunkBytes: CHUNK_BYTES });
     }
@@ -301,7 +302,7 @@ async function knowledgeApi(req, res, url, session, json) {
         const digest = crypto.createHash('sha256');
         try { for (const p of parts) for await (const chunk of fs.createReadStream(path.join(directory, 'part-' + p.part))) { digest.update(chunk); await target.writeFile(chunk); } }
         finally { await target.close(); }
-        await fsp.rename(path.join(directory, 'source.tmp'), path.join(directory, 'source'));
+        await publishKnowledgeSource(path.join(directory, 'source.tmp'), path.join(directory, 'source'));
         if (!await store.enqueue(uid, id, digest.digest('hex'))) return json(res, 409, { ok: false, error: '视频已提交处理' });
         for (const p of parts) await fsp.rm(path.join(directory, 'part-' + p.part), { force: true });
         return json(res, 202, { ok: true, document: await store.get(uid, id) });

@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { runKnowledgeMedia } from './knowledge-media-process.js';
 import { qualitySettings } from './knowledge-bilibili-account.js';
+import { knowledgeDocumentDirectoryMode } from './knowledge-http.js';
 
 const headers = { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' };
 export const IMPORT_LIMIT = 1024 ** 3;
@@ -150,7 +151,7 @@ export async function downloadBilibili(input, directory, { fetcher = fetch, sign
   const data = await playback(meta, qualitySettings({ quality, strict }), fetcher, signal, cookie);
   const media = selectBilibiliMedia(data, { quality, strict }), urls = media.urls, budget = { remaining: IMPORT_LIMIT, downloaded: 0 };
   const temp = path.join(directory, 'link-download');
-  await fsp.mkdir(temp, { recursive: true, mode: 0o700 });
+  await fsp.mkdir(temp, { recursive: true, mode: knowledgeDocumentDirectoryMode() });
   try {
     for (let i = 0; i < urls.length; i++) await download(urls[i], path.join(temp, String(i)), budget, fetcher, signal, progress);
     const output = path.join(temp, 'merged.mp4');

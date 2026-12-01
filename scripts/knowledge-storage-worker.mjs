@@ -1,13 +1,21 @@
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { createKnowledgeStore } from '../portal/src/knowledge-store.js';
 import { createPostgresKnowledgeStore } from '../portal/src/knowledge-postgres-store.js';
 import { checkKnowledgeDatabase, getKnowledgeDatabase } from '../portal/src/knowledge-runtime.js';
-import { knowledgeDirectory } from '../portal/src/knowledge-http.js';
+import { knowledgeDirectory, knowledgeRoot } from '../portal/src/knowledge-http.js';
 import { storageConfig, sourcePath, OpenListStorage, archiveSource } from '../portal/src/knowledge-storage.js';
 
 await checkKnowledgeDatabase();
 const db = getKnowledgeDatabase(), store = db.query ? createPostgresKnowledgeStore(db) : createKnowledgeStore(db), sources = store.sources;
+if (process.argv.includes('--check')) {
+  if (!db.query || !process.env.KNOWLEDGE_STORAGE_CONFIG) throw new Error('Missing production storage configuration');
+  await fs.access(process.env.KNOWLEDGE_STORAGE_CONFIG, constants.R_OK);
+  await fs.access(knowledgeRoot(), constants.R_OK | constants.W_OK | constants.X_OK);
+  await db.close();
+  process.exit(0);
+}
 if (process.argv.includes('--migrate')) {
   const rows = db.query ? (await db.query("SELECT id,user_id,mime_type FROM navigation.knowledge_documents WHERE status IN ('ready','failed','queued')")).rows
     : db.prepare("SELECT id,user_id,mime_type FROM knowledge_documents WHERE status IN ('ready','failed','queued')").all();

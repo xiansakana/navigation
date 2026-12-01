@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { proxySource } from './knowledge-storage.js';
@@ -7,6 +8,18 @@ export const knowledgeRoot = () => path.resolve(process.env.KNOWLEDGE_DATA_DIR |
 export function knowledgeDirectory(id) {
   if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('文档编号无效');
   return path.join(knowledgeRoot(), id);
+}
+
+export function knowledgeDocumentDirectoryMode() {
+  // Production provisions a default ACL on the private knowledge tree.
+  return process.env.NAVIGATION_KNOWLEDGE_STORAGE_SHARED_FILES === '1' ? 0o770 : 0o700;
+}
+
+export async function publishKnowledgeSource(temporary, destination) {
+  if (process.env.NAVIGATION_KNOWLEDGE_STORAGE_SHARED_FILES === '1') {
+    await fsp.chmod(temporary, 0o640);
+  }
+  await fsp.rename(temporary, destination);
 }
 export async function bytes(req, max) {
   const chunks = []; let size = 0;

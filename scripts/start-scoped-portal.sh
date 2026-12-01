@@ -6,6 +6,10 @@ load_portal_service_user() {
     identities="$(bash "$ROOT/scripts/configure-portal-service-user.sh")" || return
     read -r NAVIGATION_PORTAL_UID NAVIGATION_PORTAL_GID <<< "$identities"
     export NAVIGATION_PORTAL_UID NAVIGATION_PORTAL_GID
+    if [[ -f "$ROOT/portal/data/knowledge-storage.json" ]]; then
+        bash "$ROOT/scripts/configure-knowledge-storage-user.sh" || return
+        export NAVIGATION_KNOWLEDGE_STORAGE_SHARED_FILES=1
+    fi
 }
 
 verify_portal_service_user() {
