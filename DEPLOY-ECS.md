@@ -8,6 +8,8 @@
 
 将 `scripts/nginx-origin-default.conf` 安装为 `/etc/nginx/conf.d/00-navigation-reject-unknown-https.conf` 后，先运行 `nginx -t`，再重载 Nginx。默认 HTTPS 虚拟主机会拒绝未配置域名或缺少 SNI 的握手。它使用现有回源证书路径，证书迁移或替换路径时须同步更新。部署时核对三个站点域名均能正常访问，并用站点域名和 `curl --resolve` 分别验证 TLS 1.2 与 TLS 1.3。[Nginx TLS 虚拟主机](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_reject_handshake)
 
+使用 `./scripts/ecs-update.sh --expected-sha <提交> --only origin-peer-log` 安装或刷新源站连接分类日志。Nginx 根据地址改写前的 TCP 对端区分 Cloudflare、回环和直连。日志 `/var/log/nginx/navigation-origin-peers.log` 可用于核对收紧回源的影响，沿用 Nginx 的日志轮转策略。[Nginx Real IP](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
+
 Portal 登录按访客地址限流时，先从 Cloudflare 官方 `/client/v4/ips` 接口下载 IP 清单，再用 `scripts/render-cloudflare-real-ip.py` 从 stdin 生成 Nginx `http` 段的 include。用 `nginx -t` 验证后重载。Nginx 只接受 Cloudflare 网段的 `CF-Connecting-IP`，并向 Portal 转发单一的 `X-Forwarded-For $remote_addr`。核对现有虚拟主机和上传片段的转发配置后，在仅绑定回环的 Portal 中设置 `auth.trustedProxies` 为 `["127.0.0.1"]`，再重启 Portal。同步网段时先生成候选文件并验证，下载或验证失败时保留上一个已验证的 include。[Cloudflare IP 网段](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) · [Nginx Real IP](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 
 思源笔记和思源分享从固定上游版本构建镜像。使用 `--only siyuan,siyuan-share` 部署时会先构建或校验 Alpine 安全修补，再更新容器。
