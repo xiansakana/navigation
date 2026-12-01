@@ -6,6 +6,8 @@
 
 首次部署 Cloudflare HTTPS 回源时，先安装受信任的源站证书和私钥，再运行 `scripts/enable-origin-https.sh`。可用 `NAVIGATION_ORIGIN_CERT`、`NAVIGATION_ORIGIN_KEY` 和 `NAVIGATION_ORIGIN_CA_FILE` 指定文件。脚本会核验证书链、主机名、私钥匹配和实际回源，已有虚拟主机配置会保留。Cloudflare 的实际加密模式需在控制面核对。[Cloudflare Origin CA](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/)
 
+Portal 登录按访客地址限流时，先从 Cloudflare 官方 `/client/v4/ips` 接口下载 IP 清单，再用 `scripts/render-cloudflare-real-ip.py` 从 stdin 生成 Nginx `http` 段的 include。用 `nginx -t` 验证后重载。Nginx 只接受 Cloudflare 网段的 `CF-Connecting-IP`，并向 Portal 转发单一的 `X-Forwarded-For $remote_addr`。核对现有虚拟主机和上传片段的转发配置后，在仅绑定回环的 Portal 中设置 `auth.trustedProxies` 为 `["127.0.0.1"]`，再重启 Portal。同步网段时先生成候选文件并验证，下载或验证失败时保留上一个已验证的 include。[Cloudflare IP 网段](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) · [Nginx Real IP](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
+
 思源笔记和思源分享从固定上游版本构建镜像。使用 `--only siyuan,siyuan-share` 部署时会先构建或校验 Alpine 安全修补，再更新容器。
 
 PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/deploy-ecs.sh --build-only` 构建候选镜像，再按正常流程部署 `--only piclist`。容器根文件系统为只读，上传暂存使用已有的数据卷及受限的 `/tmp`。
