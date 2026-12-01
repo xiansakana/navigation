@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,postgres-backup-role,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,postgres-backup-role,origin-https,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -128,6 +128,10 @@ fi
 if [[ -n "$ONLY" && "$ROOT" == /opt/navigation ]] && should_run postgres-backup-role; then
     docker exec -i navigation-postgres-postgres-1 psql -X -q -v ON_ERROR_STOP=1 \
         -U navigation_db_admin -d navigation --single-transaction -f - < "$ROOT/shared/db/postgres/backup-permissions.sql"
+fi
+
+if [[ -n "$ONLY" && "$ROOT" == /opt/navigation ]] && should_run origin-https; then
+    bash "$ROOT/scripts/enable-origin-https.sh"
 fi
 
 if [[ -n "$ONLY" ]] && should_run knowledge-storage-worker; then
