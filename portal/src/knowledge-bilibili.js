@@ -75,11 +75,17 @@ export async function inspectBilibili(input, { fetcher = fetch, cookie = '', sig
     duration, bvid: data.bvid, cid: page.cid, part, uploader: String(data.owner?.name || '').slice(0, 100),
     warnings: tagsUnavailable ? ['标签暂未读取，可手动填写。'] : [] };
 }
+const bilibiliMediaHosts = ['bilivideo.com', 'bilivideo.cn', 'bilivideo.net', 'hdslb.com'];
+// Bilibili's own playurl responses may redirect to its UPOS CDN nodes on
+// txlN.nexitech.cn (the signed /upgcxcode path and x-upsig-version response
+// header identify the service). Keep the allowance to that exact host family
+// instead of trusting every host under the third-party CDN domain.
+const bilibiliCdnHost = hostname => bilibiliMediaHosts.some(h => hostname.endsWith('.' + h)) ||
+  /^txl\d{1,3}\.nexitech\.cn$/.test(hostname);
 export function mediaUrl(value) {
   let u;
   try { u = new URL(value); } catch { throw new Error('B站视频流地址无效'); }
-  if (u.protocol !== 'https:' || u.username || u.password || u.port ||
-      !['bilivideo.com', 'bilivideo.cn', 'bilivideo.net', 'hdslb.com'].some(h => u.hostname.endsWith('.' + h))) throw new Error('B站视频流域名不在允许范围');
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || !bilibiliCdnHost(u.hostname)) throw new Error('B站视频流域名不在允许范围');
   return u.href;
 }
 export const qualityLabel = q => ({ 80: '1080p', 64: '720p', 32: '480p', 16: '360p' })[q] || '未知';

@@ -22,6 +22,9 @@ test('canonical Bilibili links accept share text, AV/BV and selected part; rejec
   for (const value of ['http://127.0.0.1/video/BV1LTpi69Efh/', 'https://www.bilibili.com.evil/video/BV1LTpi69Efh/', 'https://user@www.bilibili.com/video/BV1LTpi69Efh/', url + '?p=0', url + '?p=abc', 'file:///etc/passwd']) assert.throws(() => bilibiliUrl(value));
   assert.throws(() => mediaUrl('http://test.bilivideo.com/a'));
   assert.throws(() => mediaUrl('https://127.0.0.1/a'));
+  assert.equal(mediaUrl('https://txl5.nexitech.cn/upgcxcode/a'), 'https://txl5.nexitech.cn/upgcxcode/a');
+  for (const value of ['https://nexitech.cn/a', 'https://txl.nexitech.cn/a', 'https://txl5.nexitech.cn.evil.example/a',
+    'https://evil-txl5.nexitech.cn/a', 'https://txl5.nexitech.cn:8082/a', 'http://txl5.nexitech.cn/a']) assert.throws(() => mediaUrl(value));
 });
 test('metadata preserves UTF8, derives topic/tags, and binds the selected part rather than whole playlist', async () => {
   const m = await inspectBilibili(url + '?p=2', { fetcher });
@@ -52,6 +55,28 @@ test('stream downloads enforce aggregate size and CDN redirects, mux audio/video
     await assert.rejects(downloadBilibili(url, directory, { fetcher: u => u.includes('test.bilivideo.com') ? new Response('small', { headers: { 'content-length': String(IMPORT_LIMIT + 1) } }) : fetcher(u) }), /1GB/);
     await assert.rejects(downloadBilibili(url, directory, { fetcher: u => u.includes('test.bilivideo.com') ? new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/' } }) : fetcher(u) }), /域名/);
     assert.deepEqual(await fs.readdir(directory), []);
+  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+});
+
+test('downloads follow Bilibili UPOS txl CDN redirects without relaxing host or port checks', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-upos-'));
+  try {
+    const seen = [];
+    const fetcherWithRedirect = (target, options) => {
+      seen.push(target);
+      if (target.includes('test.bilivideo.com')) return new Response(null, { status: 302, headers: { location: 'https://txl5.nexitech.cn/upgcxcode/media' } });
+      if (target === 'https://txl5.nexitech.cn/upgcxcode/media') return new Response('mock media');
+      return fetcher(target, options);
+    };
+    const result = await downloadBilibili(url, directory, { fetcher: fetcherWithRedirect, async run(binary, input) {
+      if (binary.includes('ffprobe')) return JSON.stringify({ streams: [{ codec_type: 'video', width: 1920, height: 1080 }, { codec_type: 'audio' }] });
+      await fs.writeFile(input.at(-1), Buffer.alloc(32));
+    } });
+    assert.equal(result.bytes, 32);
+    assert.equal(seen.filter(u => u === 'https://txl5.nexitech.cn/upgcxcode/media').length, 2);
+    await result.cleanup();
+    await assert.rejects(downloadBilibili(url, directory, { fetcher: (target, options) => target.includes('test.bilivideo.com')
+      ? new Response(null, { status: 302, headers: { location: 'https://txl5.nexitech.cn:8082/media' } }) : fetcher(target, options) }), /域名/);
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
 });
 
