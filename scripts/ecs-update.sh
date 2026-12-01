@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only postgres-app-role,postgres-admin-rotate,postgres-backup-role,origin-https,origin-peer-log,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only checkout-permissions,postgres-app-role,postgres-admin-rotate,postgres-backup-role,origin-https,origin-peer-log,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -100,6 +100,20 @@ if [[ -n "$EXPECTED_SHA" ]]; then
     fi
     echo "==> 已核对部署提交: $actual_sha"
 fi
+if [[ "$ROOT" == /opt/navigation ]]; then
+    if [[ ! -d "$ROOT/.git" || -L "$ROOT/.git" || "$(stat -c '%u' "$ROOT/.git")" != 0 ]]; then
+        echo '错误: 生产部署仓库的 .git 必须是 root 所有的实际目录。' >&2
+        exit 1
+    fi
+    chmod 0700 -- "$ROOT/.git"
+fi
+
+if [[ "$ONLY" == checkout-permissions ]]; then
+    [[ "$ROOT" == /opt/navigation ]] || exit 1
+    echo '生产部署仓库的 .git 已设为仅 root 可访问。'
+    exit 0
+fi
+
 load_navigation_node
 
 # First platform transition: verify a private off-host archive before changing authentication/runtime.
