@@ -6,7 +6,7 @@
 
 首次部署 Cloudflare HTTPS 回源时，先安装受信任的源站证书和私钥，再运行 `scripts/enable-origin-https.sh`。可用 `NAVIGATION_ORIGIN_CERT`、`NAVIGATION_ORIGIN_KEY` 和 `NAVIGATION_ORIGIN_CA_FILE` 指定文件。脚本会核验证书链、主机名、私钥匹配和实际回源，已有虚拟主机配置会保留。Cloudflare 的实际加密模式需在控制面核对。[Cloudflare Origin CA](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/)
 
-将 `scripts/nginx-origin-default.conf` 安装为 `/etc/nginx/conf.d/00-navigation-reject-unknown-https.conf` 后，先运行 `nginx -t`，再重载 Nginx。默认 HTTPS 虚拟主机会拒绝未配置域名或缺少 SNI 的握手。部署时核对三个站点域名均能正常访问，直连回源探针使用站点域名和 `curl --resolve`。[Nginx TLS 虚拟主机](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_reject_handshake)
+将 `scripts/nginx-origin-default.conf` 安装为 `/etc/nginx/conf.d/00-navigation-reject-unknown-https.conf` 后，先运行 `nginx -t`，再重载 Nginx。默认 HTTPS 虚拟主机会拒绝未配置域名或缺少 SNI 的握手。它使用现有回源证书路径，证书迁移或替换路径时须同步更新。部署时核对三个站点域名均能正常访问，并用站点域名和 `curl --resolve` 分别验证 TLS 1.2 与 TLS 1.3。[Nginx TLS 虚拟主机](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_reject_handshake)
 
 Portal 登录按访客地址限流时，先从 Cloudflare 官方 `/client/v4/ips` 接口下载 IP 清单，再用 `scripts/render-cloudflare-real-ip.py` 从 stdin 生成 Nginx `http` 段的 include。用 `nginx -t` 验证后重载。Nginx 只接受 Cloudflare 网段的 `CF-Connecting-IP`，并向 Portal 转发单一的 `X-Forwarded-For $remote_addr`。核对现有虚拟主机和上传片段的转发配置后，在仅绑定回环的 Portal 中设置 `auth.trustedProxies` 为 `["127.0.0.1"]`，再重启 Portal。同步网段时先生成候选文件并验证，下载或验证失败时保留上一个已验证的 include。[Cloudflare IP 网段](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) · [Nginx Real IP](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 
