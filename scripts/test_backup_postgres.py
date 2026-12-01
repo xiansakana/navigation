@@ -23,12 +23,26 @@ class PostgreSQLBackupTest(unittest.TestCase):
                     db.execute('CREATE SCHEMA navigation')
                     db.execute('CREATE TABLE navigation.sample (amount BIGINT, media BYTEA)')
                     db.execute('INSERT INTO navigation.sample VALUES (%s, %s)', (2**60, b'\x00\xff'))
+                    db.execute('ALTER TABLE navigation.sample ENABLE ROW LEVEL SECURITY')
+                    db.execute('CREATE POLICY empty_sample ON navigation.sample FOR SELECT USING (false)')
+                    db.execute('CREATE ROLE navigation_backup LOGIN NOINHERIT')
+                    db.execute('GRANT USAGE ON SCHEMA navigation TO navigation_backup')
+                    db.execute('GRANT SELECT ON navigation.sample TO navigation_backup')
                 try:
                     with tempfile.TemporaryDirectory() as directory:
                         root = Path(directory) / 'repo'
                         (root / 'data').mkdir(parents=True)
                         (root / 'data' / 'navigation.db').write_bytes(b'obsolete SQLite')
                         (root / 'data' / 'settings.json').write_text('{}', encoding='utf-8')
+                        with self.assertRaisesRegex(RuntimeError, 'PostgreSQL snapshot failed'):
+                            backup.backup(root, Path(directory) / 'archives', postgres_service='backup-source')
+                        with db.transaction():
+                            permissions = Path(__file__).resolve().parents[1] / 'shared/db/postgres/backup-permissions.sql'
+                            db.execute(permissions.read_text(encoding='utf-8'))
+                        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                            with db.transaction():
+                                db.execute('SET LOCAL ROLE navigation_backup')
+                                db.execute('DELETE FROM navigation.sample')
                         archive = backup.backup(root, Path(directory) / 'archives', postgres_service='backup-source')
                         manifest = backup.verify(archive, postgres_service='backup-restore')
                         self.assertEqual(manifest['databaseFormat'], 'postgres-custom')
@@ -39,6 +53,8 @@ class PostgreSQLBackupTest(unittest.TestCase):
                             backup.verify(archive, postgres_service='backup-restore')
                 finally:
                     db.execute('DROP SCHEMA navigation CASCADE')
+                    db.execute('DROP OWNED BY navigation_backup')
+                    db.execute('DROP ROLE navigation_backup')
             finally:
                 db.execute('DROP DATABASE navigation_restore_backup_ci')
 

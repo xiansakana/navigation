@@ -14,6 +14,8 @@ AList 用固定的 Alpine 3.24 镜像运行上游发布的二进制和入口脚�
 
 PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。
 
+使用 `--only postgres-backup-role` 为 115 备份配置 `navigation_backup` 的完整只读导出权限。该操作沿用已有的 libpq 服务和凭据。恢复到新实例后先安装该角色授权，再运行备份并核对上传回执。
+
 NapCat 使用 `qq-bot/napcat/Dockerfile` 在固定的 QQ 镜像上安装 Ubuntu 安全更新。现有实例升级时保留 `/opt/napcat/config` 和 `/opt/napcat/ntqq`，并复查 QQ 在线状态和记账连接。管理界面可通过 SSH 隧道访问。
 
 Torn 的五类后台监控统一运行于 `torn-monitor-worker`，迁移、启停恢复及回滚边界见 [Torn监控工作器](docs/torn-monitor-worker.md)。首次切换使用 `scripts/ecs-update.sh --expected-sha <SHA> --only torn-monitor-worker,portal`；后续只更新Portal页面时使用 `--only portal`，不会重启该监控进程。修改扫描实现时须包含 `torn-monitor-worker`。旧 `--only company` / `--only undercut` 在已迁移环境会更新统一worker。

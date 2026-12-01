@@ -51,7 +51,7 @@ GitHub Actions 使用 PostgreSQL 17 验证 Portal HTTP、OAuth 撤权和并发�
 
 ## PostgreSQL 备份与恢复
 
-在备份机器安装与 PostgreSQL 服务端同版本的 `pg_dump`、`pg_restore` 和 `psql`。全站切换后，为现有 115 备份任务配置 `NAVIGATION_DATABASE_ENGINE=postgres` 和 `NAVIGATION_POSTGRES_BACKUP_SERVICE`，由 libpq 服务配置提供连接。备份账号需可读 `navigation` 下的表及序列。数据库使用事务一致的 `pg_dump` 自定义格式，备份任务继续用既有加密和上传验证流程。
+在备份机器安装与 PostgreSQL 服务端同版本的 `pg_dump`、`pg_restore` 和 `psql`。全站切换后，为现有 115 备份任务配置 `NAVIGATION_DATABASE_ENGINE=postgres` 和 `NAVIGATION_POSTGRES_BACKUP_SERVICE`，由 libpq 服务配置提供连接。用 `--only postgres-backup-role` 将 `navigation_backup` 限定为读取 `navigation` 下的表和序列，赋予完整导出行级隔离数据所需的 `BYPASSRLS`。备份账号无写权限和角色成员。数据库使用事务一致的 `pg_dump` 自定义格式，备份任务继续用既有加密和上传验证流程。
 
 生产服务各自使用独立的 PostgreSQL 角色。主机的 `/etc/navigation/postgres.env` 提供数据库地址和名称，各生产入口在连接前装载自身凭据。Codex CLI 定时更新使用 Codex 工作器角色，部署验收和 PM2 迁移检查使用 Portal 角色。初始化、恢复和结构迁移使用 PostgreSQL 管理连接。备份归档省略 ACL，恢复后先运行各服务的角色安装步骤，再启动消费者。
 

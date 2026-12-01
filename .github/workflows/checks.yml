@@ -100,7 +100,7 @@ jobs:
           [backup-source]
           host=/var/run/postgresql
           dbname=navigation_rehearsal_ci
-          user=rehearsal
+          user=navigation_backup
           [backup-restore]
           host=/var/run/postgresql
           dbname=navigation_restore_backup_ci
