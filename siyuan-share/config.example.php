@@ -2,6 +2,7 @@
 return [
     'app_name' => '思源笔记分享',
     'allow_registration' => false,
+    'bootstrap_admin_password_hash' => '',
     'default_storage_limit_mb' => 1024,
     'session_lifetime_days' => 30,
     'chunk_ttl_seconds' => 7200,

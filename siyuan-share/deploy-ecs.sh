@@ -9,7 +9,8 @@ chmod go-rwx .
 PORT="${SIYUAN_SHARE_PORT:-6807}"
 PUBLIC_URL="${SIYUAN_SHARE_PUBLIC_URL:-https://share.saoyu.fun}"
 SHARE_SOURCE_REVISION=263921d55fc096edd3669d22874ee185b96fea58
-SHARE_IMAGE="navigation-siyuan-share:${SHARE_SOURCE_REVISION:0:12}-php84-libxml2-r5"
+SHARE_BASE_IMAGE="navigation-siyuan-share:${SHARE_SOURCE_REVISION:0:12}-php84-libxml2-r5"
+SHARE_IMAGE="${SHARE_BASE_IMAGE}-bootstrap-v1"
 
 if ! command -v docker >/dev/null 2>&1; then
     echo "请先安装 Docker"
@@ -49,11 +50,15 @@ if "mirrors.aliyun.com" not in text:
 text += "\nRUN apk upgrade --no-cache libxml2\n"
 open(path, "w", encoding="utf-8").write(text)
 PY
-    DOCKER_BUILDKIT=1 docker build -t "$SHARE_IMAGE" -f "$dockerfile" "$src_dir"
+    DOCKER_BUILDKIT=1 docker build -t "$SHARE_BASE_IMAGE" -f "$dockerfile" "$src_dir"
 }
 
 if ! docker image inspect "$SHARE_IMAGE" >/dev/null 2>&1; then
-    build_share_image
+    if ! docker image inspect "$SHARE_BASE_IMAGE" >/dev/null 2>&1; then
+        build_share_image
+    fi
+    DOCKER_BUILDKIT=1 docker build -t "$SHARE_IMAGE" --build-arg "SHARE_BASE_IMAGE=$SHARE_BASE_IMAGE" \
+        bootstrap
 fi
 docker run --rm --network none --entrypoint php "$SHARE_IMAGE" -r \
     'if (version_compare(PHP_VERSION,"8.4.27","<") || !extension_loaded("pdo_sqlite") || !extension_loaded("gd") || !extension_loaded("zip")) exit(1);'

@@ -11,6 +11,8 @@ cp config.example.php config.php
 bash deploy-ecs.sh
 ```
 
+首次启动空库前，在私有 `config.php` 中设置 `bootstrap_admin_password_hash`。使用 PHP 的 `password_hash` 从无回显输入的独立密码生成哈希，只保存哈希。创建管理员后可清空此项。升级已有数据库时，继续使用原有管理员账号。
+
 ECS 的 HTTPS 反向代理将 `https://share.saoyu.fun` 转发至本机 `127.0.0.1:6807`。安全组无需开放 6807。
 
 Portal 首页仅提供跳转链接（新标签打开），不再经 `/share` 反代。
