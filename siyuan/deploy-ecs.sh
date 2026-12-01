@@ -13,8 +13,7 @@ fi
 
 if [ ! -f .env ]; then
     AUTH="$(openssl rand -hex 16)"
-    install -m 0600 .env.example .env
-    sed -i "s/请改成强密码/${AUTH}/" .env
+    (umask 077; set -o noclobber; printf 'SIYUAN_ACCESS_AUTH_CODE=%s\n' "$AUTH" > .env)
     echo "已将思源锁屏凭据写入 siyuan/.env"
 fi
 

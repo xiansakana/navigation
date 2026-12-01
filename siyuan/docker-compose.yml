@@ -7,6 +7,8 @@ services:
       context: .
     container_name: siyuan
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:6806:6806"
       - "127.0.0.1:6808:6808"
@@ -17,8 +19,7 @@ services:
       SIYUAN_LANG: zh-CN
       PUID: "1000"
       PGID: "1000"
-      SIYUAN_ACCESS_AUTH_CODE: ${SIYUAN_ACCESS_AUTH_CODE:-changeme}
+      SIYUAN_ACCESS_AUTH_CODE: ${SIYUAN_ACCESS_AUTH_CODE:?Configure the SiYuan access code in siyuan/.env}
     command:
       - serve
       - --workspace=/siyuan/workspace/
-      - --accessAuthCode=${SIYUAN_ACCESS_AUTH_CODE:-changeme}

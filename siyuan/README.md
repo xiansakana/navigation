@@ -44,7 +44,7 @@ Portal 对 `/publish/` 会强制 `loadPetals` 使用 `frontend=publish`（只加
 ## 鉴权
 
 - **Portal**：登录导航门户（原有账号密码）
-- **思源**：Docker 必须设置 `--accessAuthCode`（见 `.env`），首次进入 `/notes/` 时在思源界面输入
+- **思源**：在私有 `.env` 中设置 `SIYUAN_ACCESS_AUTH_CODE`，由环境变量传给内核，避免出现在进程命令行。首次进入 `/notes/` 时按原流程解锁。
 
 ## 定时备份
 
