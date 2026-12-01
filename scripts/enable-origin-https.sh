@@ -1,37 +1,70 @@
 #!/bin/bash
 # 在 ECS 上为 Cloudflare 回源开启 443：portal 继续占用 :80，nginx 仅监听 443 并反代到本机 80。
-# 使用自签证书即可配合 Cloudflare「完全」(Full)；「完全（严格）」需换成 Cloudflare Origin CA。
+# 首次配置使用已签发且可验证的 TLS 证书。
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-saoyu.fun}"
 SSL_DIR="/etc/nginx/ssl"
-CRT="$SSL_DIR/${DOMAIN}.crt"
-KEY="$SSL_DIR/${DOMAIN}.key"
+CRT="${NAVIGATION_ORIGIN_CERT:-$SSL_DIR/${DOMAIN}.crt}"
+KEY="${NAVIGATION_ORIGIN_KEY:-$SSL_DIR/${DOMAIN}.key}"
+CA="${NAVIGATION_ORIGIN_CA_FILE:-/etc/pki/tls/certs/ca-bundle.crt}"
 NGINX_CONF="/etc/nginx/nginx.conf"
 SITE_CONF="/etc/nginx/conf.d/saoyu-origin-https.conf"
 NAV_CONF="/etc/nginx/conf.d/navigation.conf"
 
-mkdir -p "$SSL_DIR"
-
-if [[ ! -s "$CRT" || ! -s "$KEY" ]]; then
-  echo "==> 生成 ${DOMAIN} 自签证书（15 年）"
-  openssl req -x509 -nodes -newkey rsa:2048 -days 5475 \
-    -keyout "$KEY" \
-    -out "$CRT" \
-    -subj "/CN=${DOMAIN}" \
-    -addext "subjectAltName=DNS:${DOMAIN},DNS:www.${DOMAIN}"
-  chmod 600 "$KEY"
-  chmod 644 "$CRT"
-else
-  echo "==> 已有证书，跳过生成: $CRT"
+[[ "$DOMAIN" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z0-9]+$ ]]
+exec 9>/run/navigation-origin-https.lock
+flock -x 9
+if [[ -e "$SITE_CONF" || -L "$SITE_CONF" ]]; then
+  nginx -t
+  echo '已保留现有 HTTPS 虚拟主机配置。'
+  exit 0
 fi
 
-if [[ -f "$NAV_CONF" ]]; then
+for file in "$CRT" "$KEY"; do
+  [[ "$file" =~ ^/[a-zA-Z0-9._/-]+$ && -s "$file" ]] || { echo '请先安装证书和私钥。' >&2; exit 1; }
+done
+[[ -r "$CA" ]]
+key_mode="$(stat -Lc '%a' "$KEY")"
+[[ "$(stat -Lc '%u' "$KEY")" == 0 ]] && (( (8#$key_mode & 077) == 0 ))
+for name in "$DOMAIN" "www.$DOMAIN"; do
+  openssl verify -CAfile "$CA" -untrusted "$CRT" -purpose sslserver -verify_hostname "$name" "$CRT"
+done
+cert_key="$(openssl x509 -in "$CRT" -pubkey -noout)"
+private_key="$(openssl pkey -in "$KEY" -passin pass: -pubout)"
+[[ "$cert_key" == "$private_key" ]] || { echo '证书与私钥不匹配。' >&2; exit 1; }
+
+staging="$(mktemp -d /etc/nginx/.navigation-origin.XXXXXX)"
+nginx_was_active=0
+if systemctl is-active --quiet nginx; then nginx_was_active=1; fi
+site_installed=0
+nginx_reconfigured=0
+cleanup() {
+  local result=$?
+  if (( result != 0 )); then
+    if (( site_installed )); then rm -f -- "$SITE_CONF"; fi
+    if [[ -e "$staging/nginx.conf" ]]; then mv -fT -- "$staging/nginx.conf" "$NGINX_CONF"; fi
+    if [[ -e "$staging/navigation.conf" || -L "$staging/navigation.conf" ]]; then
+      mv -fT -- "$staging/navigation.conf" "$NAV_CONF"
+    fi
+    if (( nginx_reconfigured )); then
+      if (( nginx_was_active )); then systemctl reload nginx; else systemctl stop nginx; fi
+    fi
+  fi
+  rm -f -- "$staging/site.conf" "$staging/nginx.conf"
+  rmdir -- "$staging"
+}
+trap cleanup EXIT
+
+if [[ -e "$NAV_CONF" || -L "$NAV_CONF" ]]; then
+  [[ ! -e "${NAV_CONF}.disabled" && ! -L "${NAV_CONF}.disabled" ]]
   echo "==> 停用会占用 :80 的 navigation.conf（portal 已占用 80）"
-  mv -f "$NAV_CONF" "${NAV_CONF}.disabled"
+  mv -T -- "$NAV_CONF" "$staging/navigation.conf"
 fi
 
 if grep -q 'listen       80;' "$NGINX_CONF" && ! grep -q 'saoyu-disabled-default-80' "$NGINX_CONF"; then
+  [[ ! -L "$NGINX_CONF" ]]
+  cp -a -- "$NGINX_CONF" "$staging/nginx.conf"
   echo "==> 注释 nginx 默认 server :80，避免与 portal 抢端口"
   python3 - <<'PY'
 from pathlib import Path
@@ -69,7 +102,7 @@ print("patched nginx.conf")
 PY
 fi
 
-cat > "$SITE_CONF" <<EOF
+cat > "$staging/site.conf" <<EOF
 # Cloudflare origin HTTPS: 443 -> portal :80
 server {
     listen 443 ssl http2;
@@ -99,15 +132,19 @@ server {
 }
 EOF
 
-python3 "$(dirname "$0")/sync-blog-upload-nginx.py" "$SITE_CONF" --write-only
+python3 "$(dirname "$0")/sync-blog-upload-nginx.py" "$staging/site.conf" --write-only
+mv -T -- "$staging/site.conf" "$SITE_CONF"
+site_installed=1
 
 echo "==> nginx -t"
 nginx -t
-systemctl enable nginx
-systemctl restart nginx
-systemctl --no-pager --full -l status nginx | head -20
+nginx_reconfigured=1
+if (( nginx_was_active )); then systemctl reload nginx; else systemctl start nginx; fi
 
 echo "==> 本机探测"
-curl -skI --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/" | head -15
-ss -tlnp | grep -E ':80|:443' || true
-echo "完成。Cloudflare 加密模式请改为「完全」(Full)，不要用「完全（严格）」直到换成 Origin CA。"
+curl --cacert "$CA" -fsS --max-time 15 --resolve "${DOMAIN}:443:127.0.0.1" -o /dev/null "https://${DOMAIN}/login/"
+systemctl enable nginx
+if [[ -e "$staging/navigation.conf" || -L "$staging/navigation.conf" ]]; then
+  mv -T -- "$staging/navigation.conf" "${NAV_CONF}.disabled"
+fi
+echo '已验证 HTTPS 回源，可以在 Cloudflare 控制面核对 Full (strict) 设置。'
