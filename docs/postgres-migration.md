@@ -59,7 +59,15 @@ GitHub Actions 使用 PostgreSQL 17 验证 Portal HTTP、OAuth 撤权和并发�
 
 确认没有管理员客户端会话后，可定向执行 `--only postgres-admin-rotate` 轮换管理员口令。脚本通过容器内的本地管理连接更新数据库口令，同时原位更新只读挂载的宿主机凭据文件，验证新口令有效、旧口令被拒绝。任一验证失败会尝试恢复原口令。轮换前保留的旧运行环境文件只用于审计，不能再用作应用连接配置。
 
-从 115 下载并解密归档后，在生产数据库之外预先建好一个空的 `navigation_restore_*` 数据库，通过 `python3.11 scripts/backup-navigation.py --verify ARCHIVE --restore-postgres-service SERVICE`（需要 Python 3.8+）核对归档和恢复。恢复使用单一事务。应用数据库账号和授权由部署配置重新建立。2026-11-27 的实测从 115 下载了全部 55 个加密分片，解密后与上传前的归档逐字节一致，独立恢复库共恢复 89 张业务表。
+从 115 下载并解密归档后，在独立 PostgreSQL 17 集群预先建好一个空的 `navigation_restore_*` 数据库，并配置只指向该恢复库的管理员 libpq 服务。归档保留行级策略及其角色引用。恢复前执行以下命令，预建策略依赖的角色；脚本创建的角色禁止登录且无表权限。
+
+```bash
+psql "service=SERVICE" -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f shared/db/postgres/restore-policy-roles.sql
+python3.11 scripts/backup-navigation.py --verify ARCHIVE --restore-postgres-service SERVICE
+```
+
+恢复使用单一事务。若要将恢复库正式投入使用，按部署配置应用 `portal-permissions.sql`、`portal-background-permissions.sql`、`codex-worker-permissions.sql`、`torn-worker-permissions.sql`、`qq-bot-permissions.sql`、`knowledge-storage-permissions.sql`、`stock-manage-permissions.sql`、`qqq-dip-permissions.sql` 和 `backup-permissions.sql`。分别配置各服务的专用登录凭据，核对角色 ACL、行级策略、备份连接及旧共享角色禁用状态，再启动消费者。2026-11-27 的实测从 115 下载了全部 55 个加密分片，解密后与上传前的归档逐字节一致，独立恢复库共恢复 89 张业务表。
 
 ## 生产启用现状
 
