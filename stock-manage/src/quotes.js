@@ -11,6 +11,7 @@ import { createForeignExchangeService } from '../../shared/foreign-exchange.js';
 import { fundCode, hongKongFundIsin } from '../../shared/fund-holdings.js';
 import { getHkFundQuote, hkFundInfo } from './hk-fund-nav.js';
 import { findMainlandInstruments, getFundNav } from './fund-nav.js';
+import { createAlpacaInstrumentSearch } from './alpaca-instrument-search.js';
 
 function parseOptionSymbol(symbol) {
   const m = String(symbol).toUpperCase().match(/^([A-Z]+)(\d{6})([CP])(\d+(?:\.\d+)?)$/);
@@ -152,6 +153,7 @@ export function adjustCandlesForSplits(candles) {
 export function createQuoteService(config) {
   const finnhubKey = config.finnhubApiKey;
   const polygonKey = config.polygonApiKey;
+  const searchAlpaca = createAlpacaInstrumentSearch(config);
   const stockHistoryCache = new Map();
   const stockHistoryCacheMs = 5 * 60 * 1000;
 
@@ -909,18 +911,19 @@ export function createQuoteService(config) {
         return [{ symbol: code, name: code }];
       }
     }
-    if (!finnhubKey) return [];
+    if (!finnhubKey) return searchAlpaca(query);
     const url = `https://finnhub.io/api/v1/search?q=${encodeURIComponent(query)}&token=${finnhubKey}`;
     let data;
     try {
       data = await fetchJson(url);
     } catch {
-      return [];
+      return searchAlpaca(query);
     }
-    return (data.result || [])
+    const matches = (Array.isArray(data?.result) ? data.result : [])
       .filter((r) => r.symbol && (!r.type || String(r.type).includes('Common') || r.type === 'ETP'))
       .slice(0, 12)
       .map((r) => ({ symbol: r.symbol, name: r.description || r.symbol }));
+    return matches.length ? matches : searchAlpaca(query);
   }
 
   async function getQuote(symbol, now = new Date()) {

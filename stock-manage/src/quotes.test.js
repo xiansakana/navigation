@@ -454,6 +454,31 @@ test('instrument name uses the exact Finnhub search result instead of the quote 
   assert.equal(await service.getInstrumentName('aapl'), 'Apple Inc.');
 });
 
+test('US search works without Finnhub and shares one Alpaca catalog across queries', async (context) => {
+  const originalFetch = global.fetch;
+  context.after(() => { global.fetch = originalFetch; });
+  let calls = 0;
+  const asset = (symbol, name, status = 'active') => ({ symbol, name, status, class: 'us_equity' });
+  global.fetch = async (url, options) => {
+    calls++;
+    assert.match(String(url), /^https:\/\/paper-api\.alpaca\.markets\/v2\/assets\?/);
+    assert.equal(options.redirect, 'error');
+    return response([
+      asset('AAP', 'Advance Auto Parts Inc.'), asset('AAPL', 'Apple Inc.'),
+      asset('AAPLZ', 'Former Apple Company', 'inactive'), asset('BRK.B', 'Berkshire Hathaway Inc.')
+    ]);
+  };
+  const service = createQuoteService({ alpacaApiKeyId: 'test-id', alpacaApiSecretKey: 'test-secret' });
+  const [byName, byCode, byAlias] = await Promise.all([
+    service.search('Apple'), service.search('AAPL'), service.search('brk-b')
+  ]);
+  assert.deepEqual(byName, [{ symbol: 'AAPL', name: 'Apple Inc.' }]);
+  assert.deepEqual(byCode, byName);
+  assert.deepEqual(byAlias, [{ symbol: 'BRK.B', name: 'Berkshire Hathaway Inc.' }]);
+  assert.equal(await service.getInstrumentName('AAPL'), 'Apple Inc.');
+  assert.equal(calls, 1);
+});
+
 test('instrument name uses Yahoo company metadata without a Finnhub key', async (context) => {
   const originalFetch = global.fetch;
   context.after(() => { global.fetch = originalFetch; });
