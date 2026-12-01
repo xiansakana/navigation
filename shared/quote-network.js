@@ -58,7 +58,7 @@ async function deadline(operation, remainingMs, abort) {
 }
 
 export async function fetchQuoteResource(url, {
-  headers = {}, retries = 2, timeoutMs = 12000, json = true, encoding = 'utf-8',
+  headers = {}, redirect = 'follow', retries = 2, timeoutMs = 12000, json = true, encoding = 'utf-8',
   rateLimitDelayMs = 500, fetchImpl = globalThis.fetch,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console
 } = {}) {
@@ -71,7 +71,7 @@ export async function fetchQuoteResource(url, {
     const abort = () => controller.abort();
     let phase = '连接/响应头';
     try {
-      const response = await deadline(() => fetchImpl(url, { headers, signal: controller.signal }), remaining(), abort);
+      const response = await deadline(() => fetchImpl(url, { headers, redirect, signal: controller.signal }), remaining(), abort);
       if (!response.ok) {
         const error = new Error(`HTTP ${response.status}`);
         error.status = response.status;

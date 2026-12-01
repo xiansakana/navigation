@@ -2,6 +2,7 @@
 import { loadConfig, createStore } from '../src/storage.js';
 import { portfolioCliUserId } from '../../shared/portfolio-user.js';
 import { deriveHoldings } from '../src/trades.js';
+import { finnhubRequestOptions } from '../../shared/finnhub-auth.js';
 
 const config = loadConfig();
 const store = createStore(config, { userId: portfolioCliUserId() });
@@ -29,13 +30,14 @@ tests.push(['yahoo-opt', `https://query1.finance.yahoo.com/v8/finance/chart/${ya
 tests.push(['yahoo-opt-O', `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(poly)}?interval=1d&range=5d`]);
 
 // Finnhub quote on underlying only
-tests.push(['fh-quote', `https://finnhub.io/api/v1/quote?symbol=${m[1]}&token=${config.finnhubApiKey}`]);
-tests.push(['fh-chain', `https://finnhub.io/api/v1/stock/option-chain?symbol=${m[1]}&token=${config.finnhubApiKey}`]);
+const finnhubAuth = finnhubRequestOptions(config.finnhubApiKey || '');
+tests.push(['fh-quote', `https://finnhub.io/api/v1/quote?symbol=${m[1]}`, finnhubAuth]);
+tests.push(['fh-chain', `https://finnhub.io/api/v1/stock/option-chain?symbol=${m[1]}`, finnhubAuth]);
 
 console.log('sample', sample, poly);
-for (const [label, url] of tests) {
+for (const [label, url, options] of tests) {
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const res = await fetch(url, { ...options, headers: { 'User-Agent': 'Mozilla/5.0', ...options?.headers } });
     const text = await res.text();
     let body;
     try { body = JSON.parse(text); } catch { body = text.slice(0, 200); }

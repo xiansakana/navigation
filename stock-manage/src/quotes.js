@@ -7,6 +7,7 @@ import {
 } from './markets.js';
 import { dateTimeFormatter } from './date-formatters.js';
 import { fetchQuoteResource } from '../../shared/quote-network.js';
+import { finnhubRequestOptions } from '../../shared/finnhub-auth.js';
 import { createForeignExchangeService } from '../../shared/foreign-exchange.js';
 import { fundCode, hongKongFundIsin } from '../../shared/fund-holdings.js';
 import { getHkFundQuote, hkFundInfo } from './hk-fund-nav.js';
@@ -153,6 +154,7 @@ export function adjustCandlesForSplits(candles) {
 
 export function createQuoteService(config, { alpacaRegularCredentials = config } = {}) {
   const finnhubKey = config.finnhubApiKey;
+  const requestFinnhub = url => fetchQuoteResource(url, finnhubRequestOptions(finnhubKey));
   const polygonKey = config.polygonApiKey;
   const searchAlpaca = createAlpacaInstrumentSearch(config);
   const getAlpacaRegularQuote = createAlpacaRegularQuote(alpacaRegularCredentials);
@@ -169,10 +171,10 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
   async function getStockFromFinnhub(symbol) {
     if (!finnhubKey) throw new Error('未配置 Finnhub API Key');
     const sym = String(symbol).toUpperCase();
-    const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${finnhubKey}`;
+    const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}`;
     let q;
     try {
-      q = await fetchJson(url);
+      q = await requestFinnhub(url);
     } catch (e) {
       throw new Error(`Finnhub ${e.message}`);
     }
@@ -295,10 +297,10 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
     if (!finnhubKey) throw new Error('未配置 Finnhub API Key');
     const to = Math.floor(endTimestamp / 1000);
     const from = to - Math.round(days * 86400);
-    const url = `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(symbol)}&resolution=D&from=${from}&to=${to}&token=${finnhubKey}`;
+    const url = `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(symbol)}&resolution=D&from=${from}&to=${to}`;
     let data;
     try {
-      data = await fetchJson(url);
+      data = await requestFinnhub(url);
     } catch (e) {
       throw new Error(`Finnhub ${e.message}`);
     }
@@ -921,10 +923,10 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
       }
     }
     if (!finnhubKey) return searchAlpaca(query);
-    const url = `https://finnhub.io/api/v1/search?q=${encodeURIComponent(query)}&token=${finnhubKey}`;
+    const url = `https://finnhub.io/api/v1/search?q=${encodeURIComponent(query)}`;
     let data;
     try {
-      data = await fetchJson(url);
+      data = await requestFinnhub(url);
     } catch {
       return searchAlpaca(query);
     }

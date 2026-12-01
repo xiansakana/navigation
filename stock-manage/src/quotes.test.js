@@ -443,8 +443,10 @@ test('normalizes raw reverse split discontinuities', () => {
 test('instrument name uses the exact Finnhub search result instead of the quote symbol', async (context) => {
   const originalFetch = global.fetch;
   context.after(() => { global.fetch = originalFetch; });
-  global.fetch = async (url) => {
-    assert.match(String(url), /finnhub.io\/api\/v1\/search/);
+  global.fetch = async (url, options) => {
+    assert.equal(url, 'https://finnhub.io/api/v1/search?q=AAPL');
+    assert.equal(options.headers['X-Finnhub-Token'], 'test-key');
+    assert.equal(options.redirect, 'error');
     return response({ result: [
       { symbol: 'AAPL.W', description: 'Wrong security', type: 'Common Stock' },
       { symbol: 'AAPL', description: 'Apple Inc.', type: 'Common Stock' }

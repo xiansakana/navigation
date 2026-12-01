@@ -1,4 +1,5 @@
 import { fetchQuoteResource } from './quote-network.js';
+import { finnhubRequestOptions } from './finnhub-auth.js';
 
 export const FX_CURRENCIES = ['CNY', 'USD', 'HKD', 'JPY', 'MYR', 'EUR', 'GBP', 'SGD'];
 const FRED_SERIES = { USD: ['DEXCHUS', false], HKD: ['DEXHKUS', false], JPY: ['DEXJPUS', false],
@@ -33,7 +34,7 @@ export function createForeignExchangeService({ finnhubApiKey = '', request = fet
     const found = {};
     if (finnhubApiKey) {
       try {
-        const data = await fetchResource('https://finnhub.io/api/v1/forex/rates?base=USD&token=' + encodeURIComponent(finnhubApiKey));
+        const data = await fetchResource('https://finnhub.io/api/v1/forex/rates?base=USD', finnhubRequestOptions(finnhubApiKey));
         const quotes = data?.quote || {}, cny = Number(quotes.CNY || quotes.CNH);
         for (const currency of needed) {
           const denominator = currency === 'USD' ? 1 : Number(quotes[currency]);

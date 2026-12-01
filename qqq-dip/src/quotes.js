@@ -1,4 +1,5 @@
 import { fetchQuoteResource } from '../../shared/quote-network.js';
+import { finnhubRequestOptions } from '../../shared/finnhub-auth.js';
 import { createAlpacaRegularQuote } from '../../shared/alpaca-regular-quote.js';
 import { createCnyHistoryLoader } from './cny-history.js';
 import { latestCompletedSession, nyParts } from './market-hours.js';
@@ -64,16 +65,17 @@ export function createQuoteService(config) {
   const getSentiment = createSentimentLoader();
   const getCnyHistory = createCnyHistoryLoader(fetchJson);
   const finnhubKey = config.finnhubApiKey;
+  const requestFinnhub = url => fetchQuoteResource(url, { ...finnhubRequestOptions(finnhubKey), rateLimitDelayMs: 2000 });
   const polygonKey = config.polygonApiKey;
   const getAlpacaRegularQuote = createAlpacaRegularQuote(config);
   const getAlpacaQqqClose = createAlpacaQqqClose(config);
 
   async function getStockFromFinnhub(sym) {
     if (!finnhubKey) throw new Error('未配置 Finnhub API Key');
-    const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${finnhubKey}`;
+    const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}`;
     let q;
     try {
-      q = await fetchJson(url);
+      q = await requestFinnhub(url);
     } catch (e) {
       throw new Error(e.message);
     }
@@ -168,10 +170,10 @@ export function createQuoteService(config) {
     const sym = String(symbol).toUpperCase();
     const to = Math.floor(Date.now() / 1000);
     const from = to - days * 86400;
-    const url = `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(sym)}&resolution=D&from=${from}&to=${to}&token=${finnhubKey}`;
+    const url = `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(sym)}&resolution=D&from=${from}&to=${to}`;
     let data;
     try {
-      data = await fetchJson(url);
+      data = await requestFinnhub(url);
     } catch (e) {
       throw new Error(`Finnhub K线 ${e.message}`);
     }
@@ -339,8 +341,7 @@ export function createQuoteService(config) {
     const errors = [];
     if (finnhubKey) {
       try {
-        const url = `https://finnhub.io/api/v1/forex/rates?base=USD&token=${finnhubKey}`;
-        const data = await fetchJson(url);
+        const data = await requestFinnhub('https://finnhub.io/api/v1/forex/rates?base=USD');
         const rate = data?.quote?.CNY || data?.quote?.CNH;
         if (rate) {
           const out = { rate: Number(rate), source: 'finnhub' };

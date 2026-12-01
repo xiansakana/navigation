@@ -13,7 +13,13 @@ test('FRED cross rates use correct units and observations from the same date', (
 test('Finnhub batches all currencies, coalesces concurrent readers and preserves metadata in cache', async () => {
   let calls = 0;
   const service = createForeignExchangeService({ finnhubApiKey: 'secret', clock: () => Date.parse('2026-10-11'),
-    request: async url => { calls++; assert.match(url, /finnhub/); return { date:'2026-10-09', quote:{ CNY:7,HKD:7.8,JPY:140,MYR:4,EUR:0.9,GBP:0.8,SGD:1.3 } }; } });
+    request: async (url, options) => {
+      calls++;
+      assert.equal(url, 'https://finnhub.io/api/v1/forex/rates?base=USD');
+      assert.equal(options.headers['X-Finnhub-Token'], 'secret');
+      assert.equal(options.redirect, 'error');
+      return { date:'2026-10-09', quote:{ CNY:7,HKD:7.8,JPY:140,MYR:4,EUR:0.9,GBP:0.8,SGD:1.3 } };
+    } });
   const results = await Promise.all([service.getRates(),service.getRates(),service.getRates()]);
   assert.equal(calls,1);assert.equal(results[0].quotes.HKD.rate,7/7.8);
   const usd = await service.getRate('USD'); assert.equal(usd.source,'finnhub');assert.equal(usd.asOf,'2026-10-09');assert.equal(calls,1);
