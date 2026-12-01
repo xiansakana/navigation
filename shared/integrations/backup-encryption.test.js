@@ -42,11 +42,17 @@ test('115 backup preserves failed uploads, authenticates ciphertext, and deletes
     const ciphertext = Buffer.concat(receipt.parts.map(part => objects.get(part.objectPath)));
     await fs.writeFile(encrypted, ciphertext);
     const key = await fs.readFile(path.join(directory, '.encryption-key'));
+    const existingPartial = restored + '.partial';
+    await fs.writeFile(existingPartial, 'another restore');
     await decryptBackup(encrypted, restored, key);
     assert.deepEqual(await fs.readFile(restored), original);
     ciphertext[30] ^= 1;
     await fs.writeFile(encrypted, ciphertext);
     await assert.rejects(decryptBackup(encrypted, path.join(directory, 'tampered'), key));
     await assert.rejects(fs.access(path.join(directory, 'tampered')));
+    await assert.rejects(decryptBackup(encrypted, restored, key));
+    assert.deepEqual(await fs.readFile(restored), original);
+    assert.equal(await fs.readFile(existingPartial, 'utf8'), 'another restore');
+    assert.ok(!(await fs.readdir(directory)).some(name => name.startsWith('.navigation-restore-')));
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
 });

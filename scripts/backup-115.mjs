@@ -27,11 +27,15 @@ export async function decryptBackup(input, output, key) {
   if (!header.subarray(0, 8).equals(magic)) throw new Error('Unknown backup format');
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, header.subarray(8));
   decipher.setAuthTag(tag);
-  const temporary = output + '.partial';
+  const directory = await fsp.mkdtemp(path.join(path.dirname(output), '.navigation-restore-'));
+  const temporary = path.join(directory, 'archive');
   try {
     await pipeline(fs.createReadStream(input, { start: 20, end: size - 17 }), decipher, fs.createWriteStream(temporary, { flags: 'wx', mode: 0o600 }));
     await fsp.rename(temporary, output);
-  } catch (error) { await fsp.rm(temporary, { force: true }); throw error; }
+  } finally {
+    await fsp.rm(temporary, { force: true });
+    await fsp.rmdir(directory);
+  }
 }
 
 function backupStorage() {

@@ -63,18 +63,18 @@ RBAC 快照新增 `revision`，更新采用比较版本的事务；缓存读取�
 
 115避免长期占用 ECS 容量，但逻辑导出、压缩和上传仍有临时磁盘、有限内存和 IO 开销。逻辑导出每万条检查余量，低于512MiB会停止。备份锁防止任务重叠。数据库快照是一致的；可变文件跨备份时间段采集，外部115视频和B2对象仍需保留原有存储，不能把此包称为所有外部对象的独立副本。
 
-恢复密钥：`/opt/backups/navigation/.encryption-key`，权限600，必须另存到可信异机。它不在115加密包中；遗失后无法解密。目录700，临时包和收据600，备份可能包含全部用户的私有数据。
+恢复密钥位于备份目录的 `.encryption-key`，当前生产 PostgreSQL 备份目录为 `/opt/backups/navigation/postgres`。密钥权限600，必须另存到可信异机。它不在115加密包中；遗失后无法解密。目录700，临时包和收据600，备份可能包含全部用户的私有数据。
 
-恢复演练在有足够磁盘的独立目录执行：
+在有足够磁盘的独立目录执行恢复演练。将 `receipt` 设为成功备份的 `.115.json` 回执路径。
 
 ```bash
 # 下载过程只把密文写入指定文件，不输出存储管理令牌或签名 URL。
-node scripts/backup-115.mjs download /opt/backups/navigation/<archive>.115.json > backup.enc
+umask 077
+node scripts/backup-115.mjs download "$receipt" > backup.enc
 node scripts/backup-115.mjs decrypt backup.enc backup.tar.gz /secure/location/.encryption-key
-python3.11 scripts/backup-navigation.py --verify backup.tar.gz
 ```
 
-脚本需要 Python 3.8+；ECS 默认的 `python3` 是 3.6，直接执行会报语法错误，使用上面的 `python3.11`。
+生产 PostgreSQL 归档按 [PostgreSQL 备份与恢复](postgres-migration.md#postgresql-备份与恢复) 完成校验和事务恢复。旧 SQLite 归档使用 `python3.11 scripts/backup-navigation.py --verify backup.tar.gz`。脚本需要 Python 3.8+，ECS 默认的 `python3` 是 3.6。
 
 `--verify` 完整校验归档内文件，恢复 SQLite 并执行 integrity_check/foreign_key_check；需要容纳解压数据库的磁盘。恢复与检查按需使用最多64MiB的 SQLite 页缓存，避免默认小缓存导致大库频繁重复读取；不会把整个数据库装入内存。正式恢复前停止所有写进程，保留现有数据，恢复到新目录核对业务后再切换，不自动覆盖运行中的数据库。
 
