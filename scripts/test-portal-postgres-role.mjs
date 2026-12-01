@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { createSessionCookie, getSession, resolveSessionUser, verifyLogin } from '../portal/src/auth.js';
 import { createPostgresBookkeepingStore } from '../portal/src/bookkeeping-postgres.js';
 import { moduleInventoryPostgres } from '../portal/src/modules.js';
+import { createPasswordRecord, upsertUser } from '../portal/src/rbac.js';
 import { createPostgresCodexStore } from '../shared/codex/codex-postgres-store.js';
 import { createPortfolioBackend } from '../shared/db/portfolio-runtime.js';
 import { createPostgresRbacStore } from '../shared/db/postgres/rbac-store.js';
@@ -50,6 +52,27 @@ test('Portal retains business operations using a dedicated database role', async
       snapshot.users.push({ id: 'owner' });
       await identity.save(snapshot);
       assert.deepEqual((await identity.load()).users, [{ id: 'owner' }]);
+      const rotation = await identity.load();
+      rotation.roles = [{ id: 'role_admin', permissions: ['*'] }];
+      const admin = { id: 'fixture-admin', username: 'fixture-admin', enabled: true, roleIds: ['role_admin'],
+        ...createPasswordRecord('fixture-old-password') };
+      rotation.users.push(admin);
+      await identity.save(rotation);
+
+      const secret = 'fixture-session-key-used-only-for-this-test';
+      const cookie = createSessionCookie(admin.id, secret);
+      const oldSession = getSession({ headers: { cookie } }, secret);
+      const before = await identity.load();
+      assert.ok(verifyLogin(admin.username, 'fixture-old-password', {}, before));
+      assert.ok(resolveSessionUser(oldSession, {}, before));
+      upsertUser(before, { ...admin, password: 'fixture-new-password' });
+      await identity.save(before);
+      const after = await identity.load();
+      assert.equal(verifyLogin(admin.username, 'fixture-old-password', {}, after), null);
+      assert.ok(verifyLogin(admin.username, 'fixture-new-password', {}, after));
+      assert.equal(resolveSessionUser(oldSession, {}, after), null);
+      assert.deepEqual(after.users.find(user => user.id === admin.id)?.roleIds, ['role_admin']);
+      assert.deepEqual(after.users.find(user => user.id === 'owner'), { id: 'owner' });
       const audit = await db.query(`INSERT INTO navigation.data_access_audit
         (actor_id,owner_id,module_id,scope,method,path,status,created_at)
         VALUES ('owner','owner','bookkeeping','read','GET','/api/bookkeeping/accounts',200,'2026-01-01')`);
