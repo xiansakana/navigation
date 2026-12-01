@@ -263,11 +263,14 @@ export function buildMenusFromServices(services, overrides) {
 }
 
 function createDefaultRbac(config) {
+    var adminUser = config.auth || {};
+    if (typeof adminUser.password !== 'string' || !adminUser.password.trim() || adminUser.password === 'change-me') {
+        throw new Error('初始化权限库前请设置独立的 auth.password');
+    }
     var servicePerms = buildServicePermissions(config.services);
     var stockManagePerms = buildStockManagePermissions();
     var qqqDipPerms = buildQqqDipPermissions();
-    var adminUser = config.auth || {};
-    var pwd = createPasswordRecord(adminUser.password || 'change-me');
+    var pwd = createPasswordRecord(adminUser.password);
     var created = {
         users: [{
             id: 'usr_admin',

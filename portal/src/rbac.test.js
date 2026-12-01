@@ -6,7 +6,30 @@ import path from 'node:path';
 import { getDatabase, closeDatabase } from '../../shared/db/index.js';
 import { loadRbacBlob } from '../../shared/db/rbac-store.js';
 
-import { ensureGuestAccess, syncRbacPermissions, canTestNotificationSlack, canWriteService, canManageBusinessNotification } from './rbac.js';
+import { authenticateUser, loadRbac, ensureGuestAccess, syncRbacPermissions, canTestNotificationSlack, canWriteService, canManageBusinessNotification } from './rbac.js';
+
+test('a fresh identity store requires a configured administrator password', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'navigation-rbac-bootstrap-'));
+    const previousPath = process.env.NAVIGATION_DB_PATH;
+    process.env.NAVIGATION_DB_PATH = path.join(directory, 'test.db');
+    try {
+        const db = getDatabase({ rbacJsonPath: path.join(directory, 'missing-rbac.json'), portfolioJsonPath: path.join(directory, 'missing-portfolio.json') });
+        const config = { services: [], auth: { username: 'admin' } };
+        const bootstrapError = /初始化权限库前请设置独立的 auth.password/;
+        assert.throws(() => loadRbac(config), bootstrapError);
+        assert.throws(() => loadRbac({ ...config, auth: { ...config.auth, password: 'change-me' } }), bootstrapError);
+        assert.equal(loadRbacBlob(db), null);
+        const password = 'configured-bootstrap-test';
+        const rbac = loadRbac({ ...config, auth: { ...config.auth, password } });
+        assert.ok(authenticateUser(rbac, 'admin', password));
+        assert.equal(authenticateUser(rbac, 'admin', 'change-me'), null);
+    } finally {
+        closeDatabase();
+        if (previousPath === undefined) delete process.env.NAVIGATION_DB_PATH;
+        else process.env.NAVIGATION_DB_PATH = previousPath;
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+});
 
 test('sync persistently retires target and score permissions without removing custom permissions', () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'navigation-rbac-retired-'));

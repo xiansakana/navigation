@@ -5,7 +5,7 @@
   },
   "auth": {
     "username": "admin",
-    "password": "change-me",
+    "password": "",
     "sessionSecret": "change-me-long-random-secret",
     "anonymousGuest": true,
     "guestUsername": "guest"

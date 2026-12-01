@@ -43,6 +43,8 @@ RBAC 快照新增 `revision`，更新采用比较版本的事务；缓存读取�
 
 生产 `auth.sessionSecret` 必须独立随机、至少32字符，不能使用示例值或密码。登录仅验证数据库密码，禁用账号不能登录。Cookie 包括 HttpOnly、SameSite=Lax，生产设置 `auth.secureCookies=true`；本地 HTTP 开发需显式保持 false。密钥轮换会要求重新登录。
 
+首次建立 SQLite 权限库前，在私有运行配置中设置独立的 `auth.password`。已有权限库继续使用数据库中的凭据。
+
 登录失败按账号和来源限速并短期退避；内存桶有数量及过期限制。只有 `auth.trustedProxies` 列出的直接代理地址可提供转发 IP，默认不信任外部头。它是当前单实例保护，不是跨节点限流。
 
 浏览器写接口复用 `shared/http.js`，内部 Token 接口、OAuth 回调、本机直送握手保留各自协议。代理上传使用背压流式转发，仅发布站 loadPetals 小型 JSON 限量缓冲改写；响应现有改写限32MiB。透传响应保留 CSP，注入 HTML 的策略需要后续按上游分开治理；尚未声称全站 CSP 已落实。

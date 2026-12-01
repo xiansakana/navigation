@@ -5,7 +5,7 @@
   },
   "auth": {
     "username": "admin",
-    "password": "换成强密码",
+    "password": "",
     "sessionSecret": "换成随机字符串",
     "anonymousGuest": true,
     "guestUsername": "guest"
