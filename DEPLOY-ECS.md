@@ -125,6 +125,8 @@ Portal 的资源面板通过 `navigation-resource-collector.socket` 读取 PM2 �
 
 用 `--only stock-manage` 安装或恢复股票管理的独立 PostgreSQL 角色。该角色覆盖持仓、证券账户、基金、量化及记账联动。记账流水仅允许追加证券解绑估值，资产快照仅读取账户和日期以安排历史估值补查。
 
+股票管理和抄底监控由各自的专用系统账号运行时，PM2 使用 `shared/navigation-market-node` 启用 Linux `NoNewPrivileges`，再启动指定的 Node.js 运行时。部署及 PM2 恢复验证会核对进程的 `NoNewPrivs` 状态。
+
 生产主机已备好 `navigation-codex-worker` 账号和仓库部署密钥时，`--only codex-worker` 在任务队列空闲时将工作器及 Codex 管理套接字迁到该账号。切换从旧目录备份 SQLite 会话索引并保留原 Git 工作区副本。生产工作区路径、模型配置和会话 ID 沿用。运行账号的生效标记为 `/etc/navigation/codex-worker/account-enabled`，自动更新器用相同身份验证候选 CLI。
 
 如需在 ECS 交互式执行：

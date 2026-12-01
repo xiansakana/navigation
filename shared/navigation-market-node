@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+
+exec /usr/bin/setpriv --no-new-privs -- "${NAVIGATION_MARKET_NODE:?}" "$@"

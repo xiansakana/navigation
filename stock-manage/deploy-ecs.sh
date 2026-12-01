@@ -77,5 +77,6 @@ if [[ "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; then
 fi
 if [[ -n "${NAVIGATION_STOCK_UID:-}" ]]; then
     test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_STOCK_UID"
+    grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$pid/status"
 fi
 pm2 save

@@ -30,7 +30,12 @@ if [[ "$ROOT" == /opt/navigation && -f /etc/navigation/qqq-dip-postgres-password
     read -r NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID <<< "$identities"
     export NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID
     pm2 startOrRestart ecosystem.config.cjs --update-env
+    port="$(node -p 'require("./config.json").server?.port || 5001')"
+    curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused \
+        --retry-max-time 35 --max-time 5 "http://127.0.0.1:$port/readyz" >/dev/null
     verify_pm2_postgres_env qqq-dip
+    pid="$(pm2 pid qqq-dip | tail -n 1)"
+    grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$pid/status"
 else
     pm2 delete qqq-dip 2>/dev/null || true
     TRUST_PROXY=1 pm2 start src/server.js --name qqq-dip --interpreter "${NAVIGATION_NODE:-node}"

@@ -301,6 +301,7 @@ if should_run qqq-dip; then
                 verify_pm2_postgres_env qqq-dip
                 pid="$(pm2 pid qqq-dip | tail -n 1)"
                 test "$(ps -p "$pid" -o euid= | tr -d ' ')" = "$NAVIGATION_QQQ_UID"
+                grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$pid/status"
                 tr '\0' '\n' < "/proc/$pid/environ" | grep -x 'NAVIGATION_DATABASE_ENGINE=postgres' >/dev/null
             )
         else

@@ -22,6 +22,7 @@ for (const stored of configured) {
   const expectedGid = stored.name === 'portal' && savedEnv('NAVIGATION_PORTAL_GID') || stored.gid || 0;
   assert.equal(Number(/^Uid:\s+\d+\s+(\d+)/m.exec(status)?.[1]), Number(expectedUid), stored.name);
   assert.equal(Number(/^Gid:\s+\d+\s+(\d+)/m.exec(status)?.[1]), Number(expectedGid), stored.name);
+  if (savedEnv('NAVIGATION_MARKET_NODE')) assert.match(status, /^NoNewPrivs:\s+1$/m, stored.name);
   const env = readFileSync('/proc/' + live.pid + '/environ', 'utf8').split('\0');
   for (const key of ['NAVIGATION_POSTGRES_URL', 'NAVIGATION_POSTGRES_APP_ROLE', 'NAVIGATION_TORN_POSTGRES_RESTRICTED',
     'NAVIGATION_PORTAL_BACKGROUND_POSTGRES_ROLE', 'NAVIGATION_PORTAL_POSTGRES_ROLE', 'NAVIGATION_BLOG_MEDIA_SANDBOX']) {
