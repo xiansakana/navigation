@@ -2,14 +2,16 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { createPostgresKnowledgeSourceStore, finishPostgresKnowledgeStorageDelete } from '../portal/src/knowledge-source-store.js';
-import { checkKnowledgeDatabase, getKnowledgeDatabase } from '../portal/src/knowledge-runtime.js';
 import { knowledgeDirectory, knowledgeRoot } from '../portal/src/knowledge-http.js';
 import { storageConfig, sourcePath, OpenListStorage, archiveSource } from '../portal/src/knowledge-storage.js';
-import { usesScopedKnowledgeStoragePostgres } from '../shared/db/postgres/config.js';
+import { portalPostgresDatabase } from '../portal/src/postgres.js';
+import { postgresUrlFor, usesScopedKnowledgeStoragePostgres } from '../shared/db/postgres/config.js';
+import { verifyConfiguredPostgres } from '../shared/db/postgres/readiness.js';
 
-await checkKnowledgeDatabase();
-const db = getKnowledgeDatabase();
-const scoped = db.query && usesScopedKnowledgeStoragePostgres();
+const url = postgresUrlFor('knowledge');
+const db = url ? portalPostgresDatabase(url) : (await import('../portal/src/knowledge-runtime.js')).getKnowledgeDatabase();
+if (url) await verifyConfiguredPostgres(db);
+const scoped = Boolean(url) && usesScopedKnowledgeStoragePostgres();
 let store;
 if (scoped) {
   store = {
