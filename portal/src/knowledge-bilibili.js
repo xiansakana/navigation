@@ -166,7 +166,7 @@ export async function downloadBilibili(input, directory, { fetcher = fetch, sign
       ...inputs.flatMap(file => ['-protocol_whitelist', 'file,pipe', '-i', file]),
       '-map', '0:v:0', '-map', (urls.length > 1 ? '1' : '0') + ':a:0', '-c', 'copy', '-movflags', '+faststart', output],
     { signal, timeout: 180000, inputs, output }); }
-    catch { throw new Error('音视频合并失败，请检查服务器FFmpeg或改用上传文件'); }
+    catch (e) { throw new Error('音视频合并失败，请检查服务器FFmpeg或改用上传文件：' + String(e.message || '').slice(-300)); }
     const size = (await fsp.stat(output)).size;
     if (size < 12 || size > IMPORT_LIMIT) throw new Error('下载的视频为空或超过1GB限制');
     let probe;
