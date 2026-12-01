@@ -3,6 +3,7 @@ import { loadConfig, createStore } from '../src/storage.js';
 import { portfolioCliUserId } from '../../shared/portfolio-user.js';
 import { deriveHoldings } from '../src/trades.js';
 import { finnhubRequestOptions } from '../../shared/finnhub-auth.js';
+import { massiveRequestOptions } from '../../shared/massive-auth.js';
 
 const config = loadConfig();
 const store = createStore(config, { userId: portfolioCliUserId() });
@@ -12,15 +13,15 @@ const sample = holdings.find((h) => h.type === 'option')?.symbol || 'BULL270115C
 const m = sample.toUpperCase().match(/^([A-Z]+)(\d{6})([CP])(\d+(?:\.\d+)?)$/);
 const strikeInt = Math.round(parseFloat(m[4]) * 1000);
 const poly = `O:${m[1]}${m[2]}${m[3]}${String(strikeInt).padStart(8, '0')}`;
-const key = config.polygonApiKey;
+const massiveAuth = massiveRequestOptions(config.polygonApiKey);
 const today = new Date();
 const yday = new Date(today.getTime() - 86400000 * 5);
 const fmt = (d) => d.toISOString().slice(0, 10);
 
 const tests = [
-  ['prev', `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(poly)}/prev?adjusted=true&apiKey=${key}`],
-  ['range5d', `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(poly)}/range/1/day/${fmt(yday)}/${fmt(today)}?adjusted=true&sort=asc&apiKey=${key}`],
-  ['open-close', `https://api.polygon.io/v1/open-close/${encodeURIComponent(poly)}/${fmt(today)}?adjusted=true&apiKey=${key}`],
+  ['prev', `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(poly)}/prev?adjusted=true`, massiveAuth],
+  ['range5d', `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(poly)}/range/1/day/${fmt(yday)}/${fmt(today)}?adjusted=true&sort=asc`, massiveAuth],
+  ['open-close', `https://api.polygon.io/v1/open-close/${encodeURIComponent(poly)}/${fmt(today)}?adjusted=true`, massiveAuth],
   ['yahoo-chart', `https://query1.finance.yahoo.com/v8/finance/chart/${m[1]}?interval=1d&range=5d`],
 ];
 

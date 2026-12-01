@@ -1,5 +1,6 @@
 import { bookkeepingPolygonKey } from './bookkeeping-market-config.js';
 import { fetchQuoteResource } from '../../shared/quote-network.js';
+import { massiveRequestOptions } from '../../shared/massive-auth.js';
 import { isAShareSymbol, ashareExchange, hkCode, normalizeSymbol } from '../../stock-manage/src/markets.js';
 import { fundCode, hongKongFundIsin } from '../../shared/fund-holdings.js';
 import { getFundNavHistory } from '../../stock-manage/src/fund-nav.js';
@@ -54,7 +55,8 @@ export function createSecurityHistory(db,{request=fetchQuoteResource,key=bookkee
     if(option && key && clock()>=polygonBlockedUntil) {
       const ticker='O:'+option[1]+option[2]+option[3]+String(Math.round(Number(option[4])*1000)).padStart(8,'0');
       try {
-        const data=await request('https://api.polygon.io/v2/aggs/ticker/'+encodeURIComponent(ticker)+'/range/1/day/'+start+'/'+end+'?adjusted=false&sort=asc&limit=50000&apiKey='+encodeURIComponent(key),{timeoutMs:6000,retries:0,logger:null});
+        const data=await request('https://api.polygon.io/v2/aggs/ticker/'+encodeURIComponent(ticker)+'/range/1/day/'+start+'/'+end
+          +'?adjusted=false&sort=asc&limit=50000',{...massiveRequestOptions(key),timeoutMs:6000,retries:0,logger:null});
         const prices=(data.results||[]).map(p=>({date:shift(new Date(p.t).toISOString().slice(0,10),1),close:Number(p.c),source:'polygon'})).filter(p=>Number.isFinite(p.close)&&p.close>=0);
         if(prices.length)return {prices,splits:[]};
       }catch(error){if(/HTTP 429/.test(error.message))polygonBlockedUntil=clock()+3600000;}

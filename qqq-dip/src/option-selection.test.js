@@ -114,16 +114,18 @@ test('chain snapshots preserve ask, timestamp, multiplier and later pages for se
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   let calls = 0;
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, options) => {
     calls++;
     const parsed = new URL(url);
     assert.match(parsed.pathname, /snapshot\/options\/QQQ/);
-    assert.equal(parsed.searchParams.get('apiKey'), 'test-key');
+    assert.equal(parsed.searchParams.has('apiKey'), false);
+    assert.equal(options.headers.Authorization, 'Bearer test-key');
+    assert.equal(options.redirect, 'error');
     const c = option(calls === 1 ? 925 : 950, calls === 1 ? 16.51 : 3.5);
     const payload = { results: [{ details: { ticker: c.ticker, strike_price: c.strike,
       expiration_date: expiry, shares_per_contract: 100 },
     last_quote: { ask: c.ask, midpoint: 1, last_updated: Math.floor(now / 1000) * 1e9 } }],
-    ...(calls === 1 ? { next_url: 'https://api.polygon.io/v3/snapshot/options/QQQ?cursor=next' } : {}) };
+    ...(calls === 1 ? { next_url: 'https://api.polygon.io/v3/snapshot/options/QQQ?cursor=next&apiKey=fixture' } : {}) };
     return { ok: true, json: async () => payload };
   };
   const rows = await createQuoteService({ polygonApiKey: 'test-key' }).searchLeapCalls('QQQ', 875, 980, expiry, expiry);

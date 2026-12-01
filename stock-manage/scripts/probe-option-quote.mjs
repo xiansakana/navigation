@@ -3,6 +3,7 @@ import { loadConfig, createStore } from '../src/storage.js';
 import { portfolioCliUserId } from '../../shared/portfolio-user.js';
 import { createQuoteService } from '../src/quotes.js';
 import { deriveHoldings } from '../src/trades.js';
+import { massiveRequestOptions } from '../../shared/massive-auth.js';
 
 const config = loadConfig();
 const store = createStore(config, { userId: portfolioCliUserId() });
@@ -34,14 +35,14 @@ const m = sample.toUpperCase().match(/^([A-Z]+)(\d{6})([CP])(\d+(?:\.\d+)?)$/);
 const strikeInt = Math.round(parseFloat(m[4]) * 1000);
 const poly = `O:${m[1]}${m[2]}${m[3]}${String(strikeInt).padStart(8, '0')}`;
 const urls = [
-  `https://api.polygon.io/v3/snapshot/options/${m[1]}/${encodeURIComponent(poly)}?apiKey=${config.polygonApiKey}`,
-  `https://api.polygon.io/v2/last/trade/${encodeURIComponent(poly)}?apiKey=${config.polygonApiKey}`,
-  `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(poly)}/prev?adjusted=true&apiKey=${config.polygonApiKey}`
+  `https://api.polygon.io/v3/snapshot/options/${m[1]}/${encodeURIComponent(poly)}`,
+  `https://api.polygon.io/v2/last/trade/${encodeURIComponent(poly)}`,
+  `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(poly)}/prev?adjusted=true`
 ];
 for (const url of urls) {
   const label = url.includes('snapshot') ? 'snapshot' : url.includes('last/trade') ? 'lastTrade' : 'prev';
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, massiveRequestOptions(config.polygonApiKey));
     const body = await res.json();
     console.log('\n==', label, 'HTTP', res.status, 'status', body.status, body.error || body.message || '');
     if (label === 'snapshot') {

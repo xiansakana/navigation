@@ -8,6 +8,7 @@ import {
 import { dateTimeFormatter } from './date-formatters.js';
 import { fetchQuoteResource } from '../../shared/quote-network.js';
 import { finnhubRequestOptions } from '../../shared/finnhub-auth.js';
+import { massiveRequestOptions } from '../../shared/massive-auth.js';
 import { createForeignExchangeService } from '../../shared/foreign-exchange.js';
 import { fundCode, hongKongFundIsin } from '../../shared/fund-holdings.js';
 import { getHkFundQuote, hkFundInfo } from './hk-fund-nav.js';
@@ -156,6 +157,7 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
   const finnhubKey = config.finnhubApiKey;
   const requestFinnhub = url => fetchQuoteResource(url, finnhubRequestOptions(finnhubKey));
   const polygonKey = config.polygonApiKey;
+  const requestMassive = (url, options) => fetchQuoteResource(url, { ...options, ...massiveRequestOptions(polygonKey) });
   const searchAlpaca = createAlpacaInstrumentSearch(config);
   const getAlpacaRegularQuote = createAlpacaRegularQuote(alpacaRegularCredentials);
   const stockHistoryCache = new Map();
@@ -202,10 +204,10 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
     const url =
       `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(symbol)}` +
       `/range/1/day/${ymdDaysAgo(days, endTimestamp)}/${ymdUTC(endTimestamp)}` +
-      `?adjusted=true&sort=asc&limit=50000&apiKey=${polygonKey}`;
+      '?adjusted=true&sort=asc&limit=50000';
     let data;
     try {
-      data = await fetchJson(url, {}, { retries: 0 });
+      data = await requestMassive(url, { retries: 0 });
     } catch (e) {
       throw new Error(`Polygon ${e.message}`);
     }
@@ -745,16 +747,16 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
     const url =
       `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(polygonSymbol)}` +
       `/range/1/day/${ymdDaysAgo(25)}/${ymdUTC(Date.now())}` +
-      `?adjusted=true&sort=asc&limit=30&apiKey=${polygonKey}`;
-    const data = await fetchJson(url);
+      '?adjusted=true&sort=asc&limit=30';
+    const data = await requestMassive(url);
     return Array.isArray(data.results) ? data.results : [];
   }
 
   async function getOptionFromSnapshot(polygonSymbol, underlying) {
     const snapUrl =
       `https://api.polygon.io/v3/snapshot/options/${encodeURIComponent(underlying)}/` +
-      `${encodeURIComponent(polygonSymbol)}?apiKey=${polygonKey}`;
-    const data = await fetchJson(snapUrl);
+      encodeURIComponent(polygonSymbol);
+    const data = await requestMassive(snapUrl);
     const snap = data?.results;
     if (!snap) throw new Error(data?.error || data?.message || '无快照');
     const price = pickOptionPrice(snap);
@@ -870,10 +872,8 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
       name = `${parsed.underlying} ${details.expiration_date || parsed.expiration} ${details.contract_type || parsed.type} $${details.strike_price || parsed.strike}`;
     } else if (polygonKey && quote.source !== 'cboe-delayed-midpoint') {
       try {
-        const contractUrl =
-          `https://api.polygon.io/v3/reference/options/contracts/${encodeURIComponent(polygonSymbol)}` +
-          `?apiKey=${polygonKey}`;
-        const contractData = await fetchJson(contractUrl);
+        const contractUrl = `https://api.polygon.io/v3/reference/options/contracts/${encodeURIComponent(polygonSymbol)}`;
+        const contractData = await requestMassive(contractUrl);
         const c = contractData?.results;
         if (!c) throw new Error('期权不存在或已过期');
         name = `${parsed.underlying} ${c.expiration_date} ${c.contract_type} $${c.strike_price}`;

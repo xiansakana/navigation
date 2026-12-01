@@ -1,5 +1,6 @@
 import { fetchQuoteResource } from '../../shared/quote-network.js';
 import { finnhubRequestOptions } from '../../shared/finnhub-auth.js';
+import { massiveRequestOptions } from '../../shared/massive-auth.js';
 import { createAlpacaRegularQuote } from '../../shared/alpaca-regular-quote.js';
 import { createCnyHistoryLoader } from './cny-history.js';
 import { latestCompletedSession, nyParts } from './market-hours.js';
@@ -67,6 +68,7 @@ export function createQuoteService(config) {
   const finnhubKey = config.finnhubApiKey;
   const requestFinnhub = url => fetchQuoteResource(url, { ...finnhubRequestOptions(finnhubKey), rateLimitDelayMs: 2000 });
   const polygonKey = config.polygonApiKey;
+  const requestMassive = url => fetchQuoteResource(url, { ...massiveRequestOptions(polygonKey), rateLimitDelayMs: 2000 });
   const getAlpacaRegularQuote = createAlpacaRegularQuote(config);
   const getAlpacaQqqClose = createAlpacaQqqClose(config);
 
@@ -87,10 +89,10 @@ export function createQuoteService(config) {
 
   async function getStockFromPolygon(sym) {
     if (!polygonKey) throw new Error('未配置 Polygon API Key');
-    const url = `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(sym)}/prev?adjusted=true&apiKey=${polygonKey}`;
+    const url = `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(sym)}/prev?adjusted=true`;
     let data;
     try {
-      data = await fetchJson(url);
+      data = await requestMassive(url);
     } catch (e) {
       throw new Error(`Polygon ${e.message}`);
     }
@@ -144,10 +146,10 @@ export function createQuoteService(config) {
     const to = new Date();
     const from = new Date(to.getTime() - days * 86400000);
     const fmt = (d) => d.toISOString().slice(0, 10);
-    const url = `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(sym)}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=${days}&apiKey=${polygonKey}`;
+    const url = `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(sym)}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=${days}`;
     let data;
     try {
-      data = await fetchJson(url);
+      data = await requestMassive(url);
     } catch (e) {
       throw new Error(`Polygon K线 ${e.message}`);
     }
@@ -376,10 +378,10 @@ export function createQuoteService(config) {
     const parsed = parseOptionSymbol(upper);
     if (!parsed) throw new Error('期权代码格式错误');
     const polygonSymbol = toPolygonOptionSymbol(upper);
-    const url = `https://api.polygon.io/v3/snapshot/options/${encodeURIComponent(parsed.underlying)}/${encodeURIComponent(polygonSymbol)}?apiKey=${polygonKey}`;
+    const url = `https://api.polygon.io/v3/snapshot/options/${encodeURIComponent(parsed.underlying)}/${encodeURIComponent(polygonSymbol)}`;
     let data;
     try {
-      data = await fetchJson(url);
+      data = await requestMassive(url);
     } catch (e) {
       throw new Error(`Polygon snapshot ${e.message}`);
     }
@@ -433,20 +435,19 @@ export function createQuoteService(config) {
       'strike_price.gte': String(strikeLow),
       'strike_price.lte': String(strikeHigh),
       'expiration_date.gte': expiryGte,
-      'expiration_date.lte': expiryLte,
-      apiKey: polygonKey
+      'expiration_date.lte': expiryLte
     });
     const url = `https://api.polygon.io/v3/snapshot/options/${encodeURIComponent(u)}?${params}`;
     try {
       const rows = [];
       let next = url;
       for (let page = 0; next && page < 3; page++) {
-        const data = await fetchJson(next);
+        const data = await requestMassive(next);
         rows.push(...(data.results || []));
         if (!data.next_url) break;
         const more = new URL(data.next_url);
-        if (more.origin !== 'https://api.polygon.io') throw new Error('期权链分页地址无效');
-        more.searchParams.set('apiKey', polygonKey);
+        if (more.origin !== 'https://api.polygon.io' || more.username || more.password) throw new Error('期权链分页地址无效');
+        more.searchParams.delete('apiKey');
         next = more.href;
       }
       return rows.map((r) => {

@@ -275,10 +275,13 @@ test('stock history uses Polygon aggregates and normalizes candles', async (cont
   const originalFetch = global.fetch;
   context.after(() => { global.fetch = originalFetch; });
   let calls = 0;
-  global.fetch = async (url) => {
+  global.fetch = async (url, options) => {
     calls += 1;
     assert.match(String(url), /api\.polygon\.io\/v2\/aggs\/ticker\/AAPL/);
     assert.match(String(url), /adjusted=true/);
+    assert.equal(new URL(url).searchParams.has('apiKey'), false);
+    assert.equal(options.headers.Authorization, 'Bearer p');
+    assert.equal(options.redirect, 'error');
     return response({
       results: [
         { t: 2000, o: 11, h: 13, l: 10, c: 12, v: 200 },
