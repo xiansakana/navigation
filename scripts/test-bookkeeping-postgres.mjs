@@ -115,11 +115,12 @@ await withTestDatabase(async ({ url, client, pg }) => {
     assertEqual(prices.quote('QQQ', '2026-01-06').close, 400, '证券历史价格');
 
     const reviewUser = 'v';
-    await store.saveAccount(reviewUser, { name: '现金', balance: 100 });
+    await store.saveAccount(reviewUser, { name: '现金', balance: 100, snapshotAt: '2026-11-30T12:00:00' });
     const review = await reviewIcostImportPostgres(pool, portfolio, reviewUser, [
       { sourceKey: 'review-1', type: '支出', amount: 9, currency: 'CNY', category: '餐饮', accountName: '现金', date: '2026-12-01T12:00:00' }
     ], [], ['post'], { visible: () => true, canPost: true, quote: fx.quote });
     assert(typeof review.revision === 'string', '导入预览 revision');
+    assertEqual([review.candidates[0].postAllowed, review.unresolved], [true, 0], '快照后的流水可计入余额');
     const confirmed = await reviewIcostImportPostgres(pool, portfolio, reviewUser, [
       { sourceKey: 'review-1', type: '支出', amount: 9, currency: 'CNY', category: '餐饮', accountName: '现金', date: '2026-12-01T12:00:00' }
     ], [], ['post'], { visible: () => true, canPost: true, quote: fx.quote, expected: review.revision });
