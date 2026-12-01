@@ -2,6 +2,8 @@
 
 本仓库为 ECS 服务栈（portal / qq-bot / torn-toolbox / stock-manage / qqq-dip）。Torn 浏览器脚本在 [xiansakana-torn-scripts](https://github.com/xiansakana/xiansakana-torn-scripts)。
 
+在由 Nginx 终止 HTTPS 的生产主机上，`portal/config.json` 的 `server.host` 使用 `127.0.0.1`，`server.port` 与 Nginx 的回环上游一致。恢复旧配置后重新核对此项，并验证公网 HTTP 跳转和 HTTPS 登录。Portal 的明文后端端口仅供本机使用。
+
 思源笔记和思源分享从固定上游版本构建镜像。使用 `--only siyuan,siyuan-share` 部署时会先构建或校验 Alpine 安全修补，再更新容器。
 
 PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/deploy-ecs.sh --build-only` 构建候选镜像，再按正常流程部署 `--only piclist`。容器根文件系统为只读，上传暂存使用已有的数据卷及受限的 `/tmp`。

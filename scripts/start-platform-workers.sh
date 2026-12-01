@@ -27,6 +27,7 @@ fi
 if node --input-type=module -e "import {codexConfig} from './shared/runtime-config.js';process.exit(codexConfig()?.externalExecutor?0:1)"; then
   (
     load_pm2_postgres_env codex-worker
+    load_codex_worker_postgres_env
     if [[ "$ROOT" == /opt/navigation ]] && id navigation-qq-bot >/dev/null 2>&1; then
       NAVIGATION_CODEX_ARTIFACT_READER_UID="$(id -u navigation-qq-bot)"
       test "$NAVIGATION_CODEX_ARTIFACT_READER_UID" -gt 0
@@ -34,7 +35,6 @@ if node --input-type=module -e "import {codexConfig} from './shared/runtime-conf
       setfacl -m "u:$NAVIGATION_CODEX_ARTIFACT_READER_UID:--x" /var/lib/qq-codex
       node "$ROOT/scripts/share-existing-qq-codex-artifacts.mjs"
     fi
-    load_codex_worker_postgres_env
     if [[ "$ROOT" == /opt/navigation && -f /etc/navigation/codex-worker/account-enabled ]]; then
       bash "$ROOT/scripts/configure-codex-worker-account.sh"
       export NAVIGATION_CODEX_WORKER_UID=$(id -u navigation-codex-worker)
