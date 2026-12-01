@@ -7,6 +7,11 @@ services:
       context: .
     container_name: alist
     restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec", 'umask "$$UMASK"; exec /opt/alist/alist server --no-prefix']
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:${ALIST_PORT:-5244}:5244"
     volumes:
@@ -14,8 +19,6 @@ services:
       - ./files:/data/files
     environment:
       TZ: Asia/Shanghai
-      PUID: "0"
-      PGID: "0"
       UMASK: "022"
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5244/"]
