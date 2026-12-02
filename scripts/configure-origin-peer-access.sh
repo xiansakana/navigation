@@ -84,16 +84,6 @@ if '$navigation_deny_direct' in config:
         sys.exit('Inconsistent origin peer guard')
 else:
     config = config[:match.end()] + gate + config[match.end():]
-if path.name == 'share.saoyu.fun.conf':
-    header = 'add_header Strict-Transport-Security "max-age=31536000" always;'
-    header_pattern = re.compile(r'(?m)^([ \t]*)add_header[ \t]+Strict-Transport-Security\b[^;\n]*;[ \t]*$')
-    headers = list(header_pattern.finditer(config))
-    if headers:
-        if len(headers) != 1 or headers[0].group(0).strip() != header or headers[0].group(1) != match[1]:
-            sys.exit('Unexpected share HSTS configuration requires review')
-    else:
-        offset = match.end() + len(gate)
-        config = config[:offset] + '\n' + match[1] + header + config[offset:]
 mode = sys.argv[2]
 if mode:
     indent = match[1]
@@ -114,6 +104,20 @@ if mode:
     if 'ssl_verify_client' in config or 'ssl_client_certificate' in config:
         sys.exit('Existing origin client verification requires review')
     config = config[:offset] + section + config[offset:]
+if path.name == 'share.saoyu.fun.conf':
+    header = 'add_header Strict-Transport-Security "max-age=31536000" always;'
+    header_pattern = re.compile(r'(?m)^([ \t]*)add_header[ \t]+Strict-Transport-Security\b[^;\n]*;[ \t]*$')
+    headers = list(header_pattern.finditer(config))
+    if headers:
+        if len(headers) != 1 or headers[0].group(0).strip() != header or headers[0].group(1) != match[1]:
+            sys.exit('Unexpected share HSTS configuration requires review')
+    else:
+        certificate_pattern = re.compile(r'(?m)^([ \t]*)ssl_certificate[ \t]+')
+        certificates = [candidate for candidate in certificate_pattern.finditer(config) if candidate.start() > match.end()]
+        if len(certificates) != 1 or certificates[0].group(1) != match[1]:
+            sys.exit('Expected a single share certificate directive before adding HSTS')
+        offset = certificates[0].start()
+        config = config[:offset] + match[1] + header + '\n' + config[offset:]
 sys.stdout.write(config)
 PY
 done
