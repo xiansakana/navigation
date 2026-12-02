@@ -74,6 +74,61 @@ else
 fi
 docker compose version | grep -Fx "Docker Compose version $COMPOSE_VERSION"
 
+# Keep the root Buildx plugin current so future Docker builds include fixes for
+# Bake entitlement checks and the revoked-CA certificate handling.
+BUILDX_VERSION=v0.38.2
+BUILDX_SHA256=7992ec09413b80ff57ba4e081f56fc833d7bac1d5e71143c6c809e7e6065f6d6
+BUILDX_PLUGIN=/root/.docker/cli-plugins/docker-buildx
+if [ -e "$BUILDX_PLUGIN" ] || [ -L "$BUILDX_PLUGIN" ]; then
+    if [ -L "$BUILDX_PLUGIN" ] || [ ! -f "$BUILDX_PLUGIN" ] ||
+        ! "$BUILDX_PLUGIN" version 2>/dev/null | grep -Fq "$BUILDX_VERSION"; then
+        echo "Refusing to replace an unexpected root Docker Buildx plugin: $BUILDX_PLUGIN" >&2
+        exit 1
+    fi
+    installed_sha256=$(sha256sum "$BUILDX_PLUGIN" | awk '{print $1}')
+    if [ "$installed_sha256" != "$BUILDX_SHA256" ]; then
+        echo "Refusing to accept a root Docker Buildx plugin with an unexpected SHA-256: $BUILDX_PLUGIN" >&2
+        exit 1
+    fi
+else
+    if ! command -v curl >/dev/null 2>&1; then
+        if [ -f /etc/alinux-release ] || [ -f /etc/centos-release ] || [ -f /etc/redhat-release ]; then
+            yum install -y curl
+        else
+            apt-get update
+            apt-get install -y curl
+        fi
+    fi
+    buildx_work=$(mktemp -d)
+    buildx_plugin_tmp=
+    cleanup_buildx_work() {
+        if [ -n "$buildx_plugin_tmp" ]; then rm -f -- "$buildx_plugin_tmp"; fi
+        if [ -n "$buildx_work" ]; then rm -rf -- "$buildx_work"; fi
+    }
+    trap cleanup_buildx_work EXIT
+    curl --fail --silent --show-error --location --retry 2 \
+        "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-amd64" \
+        -o "$buildx_work/docker-buildx"
+    printf '%s  %s\n' "$BUILDX_SHA256" "$buildx_work/docker-buildx" | sha256sum -c
+    if [ -L /root/.docker ] || [ -L /root/.docker/cli-plugins ]; then
+        echo "Refusing to install through a symlinked root Docker config directory" >&2
+        exit 1
+    fi
+    install -d -m 0700 /root/.docker /root/.docker/cli-plugins
+    buildx_plugin_tmp=$(mktemp "${BUILDX_PLUGIN}.install.XXXXXXXXXX")
+    install -m 0755 "$buildx_work/docker-buildx" "$buildx_plugin_tmp"
+    if ! ln "$buildx_plugin_tmp" "$BUILDX_PLUGIN"; then
+        echo "Refusing to replace a root Docker Buildx plugin installed concurrently" >&2
+        exit 1
+    fi
+    rm -f -- "$buildx_plugin_tmp"
+    buildx_plugin_tmp=
+    rm -rf "$buildx_work"
+    buildx_work=
+    trap - EXIT
+fi
+docker buildx version | grep -F "$BUILDX_VERSION"
+
 mkdir -p /opt/napcat/config /opt/napcat/ntqq
 if ! command -v setfacl >/dev/null 2>&1; then
     if [ -f /etc/alinux-release ] || [ -f /etc/centos-release ] || [ -f /etc/redhat-release ]; then
