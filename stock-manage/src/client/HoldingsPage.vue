@@ -586,20 +586,13 @@ function pnlTodayClick() {
   queryPnlPeriod();
 }
 
-async function refreshQuotes(symbol?: string, options: { silent?: boolean } = {}) {
-  const silent = options.silent === true;
+async function refreshQuotes(symbol?: string) {
   if (quotesBusy.value || !canP('refresh', 'edit')) return;
   quotesBusy.value = true;
-  if (!silent) {
-    quoteVisible.value = true;
-    quoteMax.value = 0;
-    quoteValue.value = 0;
-  }
-  const report = (message: string) => {
-    if (silent) return;
-    quoteVisible.value = true;
-    quoteMessage.value = message;
-  };
+  quoteVisible.value = true;
+  quoteMax.value = 0;
+  quoteValue.value = 0;
+  const report = (message: string) => { quoteVisible.value = true; quoteMessage.value = message; };
   report(symbol ? `正在刷新 ${symbol} 报价…` : '正在刷新持仓报价，请稍候…');
   const scope = pnlQuery();
   const revision = portfolioLoadRevision;
@@ -628,24 +621,20 @@ async function refreshQuotes(symbol?: string, options: { silent?: boolean } = {}
       const msg = r.errors.slice(0, 5).map((e: any) => `${e.symbol}: ${e.error}`).join(' · ');
       const message = `已刷新 ${r.ok} 个，失败 ${r.failed} 个：${msg}`;
       report(message);
-      if (!silent) {
-        if ((window as any).portalToast?.show) (window as any).portalToast.show(message, { type: 'warn', group: 'quote-refresh' });
-        else toastErr(message);
-      }
+      if ((window as any).portalToast?.show) (window as any).portalToast.show(message, { type: 'warn', group: 'quote-refresh' });
+      else toastErr(message);
     } else if (r?.ok) {
       const message = symbol ? `已刷新 ${symbol} 报价` : `已刷新 ${r.ok} 个报价`;
       report(message);
-      if (!silent) {
-        if ((window as any).portalToast?.show) (window as any).portalToast.show(message, { type: 'success', group: 'quote-refresh' });
-        else toastOk(message);
-      }
+      if ((window as any).portalToast?.show) (window as any).portalToast.show(message, { type: 'success', group: 'quote-refresh' });
+      else toastOk(message);
     }
   } catch (e: any) {
     report(`刷新失败：${e.message}`);
-    if (!silent) toastErr(e.message);
+    toastErr(e.message);
   } finally {
     quotesBusy.value = false;
-    if (!silent) quoteVisible.value = false;
+    quoteVisible.value = false;
   }
 }
 
@@ -659,25 +648,14 @@ let importQuoteSyncUntil = 0;
 const syncAccountView = async () => {
   if (document.hidden) return;
   if (!state.value.accountCashEnabled && Date.now() < importQuoteSyncUntil) return;
-  if (quoteSyncBusy || quotesBusy.value || document.getElementById('modal-root')?.children.length) return;
+  if (quoteSyncBusy || document.getElementById('modal-root')?.children.length) return;
   quoteSyncBusy = true;
   try { await loadPortfolio(); } catch { /* retry on next tick */ }
   finally { quoteSyncBusy = false; }
 };
 
-function autoRefreshQuotes() {
-  if (document.hidden || quotesBusy.value || !canP('refresh', 'edit')) return;
-  if (Date.now() < importQuoteSyncUntil) return;
-  if (document.getElementById('modal-root')?.children.length) return;
-  if (document.body.classList.contains('sm-merge-dragging')) return;
-  const active = document.activeElement as HTMLElement | null;
-  if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return;
-  void refreshQuotes(undefined, { silent: true });
-}
-
 function onVisibilityChange() { void syncAccountView(); }
 let syncTimer: any = null;
-let autoQuoteTimer: any = null;
 
 onMounted(async () => {
   applyLayoutPrefs();
@@ -698,7 +676,6 @@ onMounted(async () => {
   }
   document.addEventListener('visibilitychange', onVisibilityChange);
   syncTimer = setInterval(() => { void syncAccountView(); }, 15000);
-  autoQuoteTimer = setInterval(autoRefreshQuotes, 60000);
   mergeDrag = installMergeDrag({ root: document, canEdit: () => canP('meta', 'edit'), onMerge: mergeHoldingsInto });
   window.navigationSkeleton?.finish?.();
 });
@@ -713,7 +690,6 @@ onUnmounted(() => {
   window.removeEventListener('storage', onStorage);
   document.removeEventListener('visibilitychange', onVisibilityChange);
   clearInterval(syncTimer);
-  clearInterval(autoQuoteTimer);
   mergeDrag?.destroy();
   delete (window as any)._stockReload;
 });

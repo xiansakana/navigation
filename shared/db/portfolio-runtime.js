@@ -39,6 +39,10 @@ function createSqliteBackend(db, options = {}) {
     db,
     storeFor,
     defaultUserId,
+    userIds() {
+      if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='portfolio_users'").get()) return [];
+      return db.prepare('SELECT user_id FROM portfolio_users ORDER BY user_id').all().map(row => row.user_id);
+    },
     read: (userId) => storeFor(userId).read(),
     readRaw(userId) {
       const user = resolve(userId);
@@ -124,6 +128,10 @@ function createPostgresBackend(db, options = {}) {
     db,
     storeFor,
     defaultUserId,
+    async userIds() {
+      const { rows } = await db.query('SELECT user_id FROM navigation.portfolio_users ORDER BY user_id');
+      return rows.map(row => row.user_id);
+    },
     read: async (userId) => storeFor(await resolve(userId)).read(),
     readRaw: async (userId) => storeFor(await resolve(userId)).readRaw(),
     write: async (data, writeOptions, userId) => storeFor(await resolve(userId)).write(data, writeOptions),

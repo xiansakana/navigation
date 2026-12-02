@@ -11,7 +11,7 @@ import { findInternationalStockName, findMainlandInstruments, findReinvestmentNa
 import { TRADE_ASSET_TYPES, tradeAssetType } from '../public/js/trade-asset-type.js';
 import { serveUiAsset } from '../../shared/ui-assets.js';
 import { createPortfolioIdentityMiddleware } from '../../shared/portfolio-user.js';
-import { currentPortfolioUserId } from '../../shared/portfolio-user.js';
+import { currentPortfolioUserId, runWithPortfolioUser } from '../../shared/portfolio-user.js';
 import { getDatabase } from '../../shared/db/index.js';
 import { createPostgresPoolRegistry } from '../../shared/db/postgres/pool.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
@@ -815,6 +815,70 @@ app.get('/api/option/:symbol', async (req, res) => {
   }
 });
 
+async function refreshQuoteSet(symbols, hooks = {}) {
+  const updated = {};
+  const rates = {};
+  const errors = [];
+  const active = new Set();
+  const total = symbols.length;
+  let completed = 0;
+  let ok = 0;
+  let nextStart = 0;
+  const report = (phase, details = {}) => hooks.onProgress?.({
+    phase, completed, total, ok, failed: errors.length, active: [...active], ...details
+  });
+  const withRefreshedQuotes = (latest) => {
+    const merged = { ...latest.quotes };
+    for (const [sym, quote] of Object.entries(updated)) {
+      if (fundIdentifier(sym) && merged[sym]?.asOf > quote.asOf) continue;
+      merged[sym] = completePortfolioFundQuote(quote, merged[sym]);
+    }
+    return { ...latest, quotes: merged };
+  };
+  report('quotes');
+  // Pace starts to avoid bursts against providers while overlapping slow requests.
+  await mapWithConcurrency(symbols, 3, async (sym) => {
+    const now = Date.now();
+    const delay = Math.max(0, nextStart - now);
+    nextStart = now + delay + 1000;
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    active.add(sym);
+    report('quotes');
+    let received = false;
+    try {
+      updated[sym] = await quotes.getQuote(sym);
+      ok++;
+      received = true;
+    } catch (error) {
+      errors.push({ symbol: sym, error: error.message || '失败' });
+    }
+    completed++;
+    active.delete(sym);
+    let valuation;
+    if (received && hooks.snapshot) {
+      valuation = await hooks.snapshot(async () => withRefreshedQuotes(await store.read()));
+    }
+    report('quotes', { symbol: sym, valuation });
+  });
+  report('fx');
+  const refreshFx = async (symbol, field, getRate) => {
+    try {
+      const { rate } = await getRate();
+      if (rate > 0) rates[field] = rate;
+    } catch (error) {
+      errors.push({ symbol, error: error.message || '汇率失败' });
+    }
+  };
+  const latest = await store.read();
+  const fx = [refreshFx('USDCNY', 'usdCnyRate', quotes.getUsdCny)];
+  if (latest.investmentAccounts?.some(account => account.currency === 'HKD')) {
+    fx.push(refreshFx('USDHKD', 'usdHkdRate', quotes.getUsdHkd));
+  }
+  await Promise.all(fx);
+  const saved = await store.write({ ...withRefreshedQuotes(latest), ...rates });
+  return { ok, errors, data: saved };
+}
+
 app.post('/api/quotes/refresh', async (req, res) => {
   if (!requireStockPermission(req, res, 'refresh', 'edit')) return;
   const data = await store.read();
@@ -825,77 +889,31 @@ app.post('/api/quotes/refresh', async (req, res) => {
   if (!symbols.length) {
     return res.status(400).json({ error: '暂无持仓可刷新' });
   }
-  const updated = {};
-  const rates = {};
-  const errors = [];
   const reply = progressResponse(req, res);
   const streaming = req.query.progress === '1';
-  const active = new Set();
-  const total = symbols.length;
-  let completed = 0;
-  let ok = 0;
-  let nextStart = 0;
-  let lastSnapshot = 0;
-  const report = (phase, details) => reply.progress(phase, { completed, total, ok, failed: errors.length, active: [...active], ...details });
-  const withRefreshedQuotes = (latest) => {
-    const merged = { ...latest.quotes };
-    for (const [sym, quote] of Object.entries(updated)) {
-      if (fundIdentifier(sym) && merged[sym]?.asOf > quote.asOf) continue;
-      merged[sym] = completePortfolioFundQuote(quote, merged[sym]);
-    }
-    return { ...latest, quotes: merged };
-  };
-  report('quotes');
   let phase = 'quotes';
-  const heartbeat = streaming ? setInterval(() => report(phase), 8000) : null;
+  let lastEvent = null;
+  let lastSnapshot = 0;
+  const heartbeat = streaming ? setInterval(() => reply.progress(phase, lastEvent || {}), 8000) : null;
   try {
-    // Pace starts to avoid bursts against providers while overlapping slow requests.
-    await mapWithConcurrency(symbols, 3, async (sym) => {
-      const now = Date.now();
-      const delay = Math.max(0, nextStart - now);
-      nextStart = now + delay + 1000;
-      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-      active.add(sym);
-      report('quotes');
-      let received = false;
-      try {
-        updated[sym] = await quotes.getQuote(sym);
-        ok++;
-        received = true;
-      } catch (error) {
-        errors.push({ symbol: sym, error: error.message || '失败' });
-      }
-      completed++;
-      active.delete(sym);
-      let valuation;
-      if (received && streaming && !res.destroyed && Date.now() - lastSnapshot >= 750) {
-        const live = withRefreshedQuotes(await store.read());
+    const result = await refreshQuoteSet(symbols, {
+      onProgress(event) {
+        phase = event.phase;
+        lastEvent = event;
+        reply.progress(event.phase, event);
+      },
+      async snapshot(readMerged) {
+        if (!streaming || res.destroyed || Date.now() - lastSnapshot < 750) return null;
+        const live = await readMerged();
         live.investmentAccounts = await portfolio.project(undefined, live);
         const { holdings, fundHoldings, summary, missingQuotes } = await portfolioForRequest(req, live, { valuationOnly: true });
-        valuation = { holdings, fundHoldings, summary, missingQuotes };
         lastSnapshot = Date.now();
+        return { holdings, fundHoldings, summary, missingQuotes };
       }
-      report('quotes', { symbol: sym, valuation });
     });
-    phase = 'fx';
-    report(phase);
-    const refreshFx = async (symbol, field, getRate) => {
-      try {
-        const { rate } = await getRate();
-        if (rate > 0) rates[field] = rate;
-      } catch (error) {
-        errors.push({ symbol, error: error.message || '汇率失败' });
-      }
-    };
-    const fx = [refreshFx('USDCNY', 'usdCnyRate', quotes.getUsdCny)];
-    if (data.investmentAccounts?.some(account => account.currency === 'HKD')) {
-      fx.push(refreshFx('USDHKD', 'usdHkdRate', quotes.getUsdHkd));
-    }
-    await Promise.all(fx);
-    const saved = await store.write({ ...withRefreshedQuotes(await store.read()), ...rates });
-    const payload = await portfolioForRequest(req, saved);
-    payload.refresh = { ok, failed: errors.length, errors };
-    if (!ok && errors.length) {
+    const payload = await portfolioForRequest(req, result.data);
+    payload.refresh = { ok: result.ok, failed: result.errors.length, errors: result.errors };
+    if (!result.ok && result.errors.length) {
       if (streaming) return reply.finish(payload);
       return reply.finish({ error: '行情刷新全部失败', ...payload }, 502);
     }
@@ -906,6 +924,36 @@ app.post('/api/quotes/refresh', async (req, res) => {
     clearInterval(heartbeat);
   }
 });
+
+const QUOTE_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+let quoteRefreshJob = null;
+
+async function refreshQuotesForUser(userId) {
+  return runWithPortfolioUser(userId, async () => {
+    const data = await store.read();
+    const symbols = [...new Set(deriveHoldings([...openingFundTrades(await openingFundsForAccount()), ...data.trades]).map(h => h.symbol))];
+    if (!symbols.length) return { skipped: true };
+    return refreshQuoteSet(symbols);
+  });
+}
+
+function refreshQuotesInBackground() {
+  if (quoteRefreshJob) return quoteRefreshJob;
+  quoteRefreshJob = (async () => {
+    for (const userId of await portfolio.userIds()) {
+      try {
+        const result = await refreshQuotesForUser(userId);
+        if (result.skipped) continue;
+        if (result.errors.length) console.warn(`后台行情刷新部分失败：${userId} 成功 ${result.ok}，失败 ${result.errors.length}`, result.errors.slice(0, 5));
+        else console.info(`后台行情刷新完成：${userId} 刷新 ${result.ok} 个标的`);
+      } catch (error) {
+        console.error(`后台行情刷新失败：${userId}`, error.message);
+      }
+    }
+  })().catch(error => console.error('后台行情刷新任务失败', error.message))
+    .finally(() => { quoteRefreshJob = null; });
+  return quoteRefreshJob;
+}
 
 app.get('/vendor/echarts.min.js', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', 'node_modules', 'echarts', 'dist', 'echarts.min.js'));
@@ -925,3 +973,7 @@ const { host, port } = preflightPort === undefined ? config.server : {host:'127.
 app.listen(port, host, () => {
   console.log(`stock-manage http://${host}:${port}`);
 });
+if (preflightPort === undefined) {
+  setTimeout(() => { void refreshQuotesInBackground(); }, 15000).unref();
+  setInterval(refreshQuotesInBackground, QUOTE_REFRESH_INTERVAL_MS).unref();
+}
