@@ -34,8 +34,12 @@ export function createPostgresKnowledgeCaseStore(db) {
       params.push(documentId);
     }
     const advanced = caseFilterSql(filters, { postgres: true });
-    for (const clause of advanced.clauses) add(clause.replace(/\bnotes\b/g, 'c.notes'));
-    params.push(...advanced.args);
+    if (advanced.clauses.length) {
+      let index = params.length + 1;
+      const sql = advanced.clauses.map(clause => clause.replace(/\bnotes\b/g, 'c.notes')).join(' AND ');
+      where += ' AND (' + sql.replace(/\?/g, () => '$' + (index++)) + ')';
+      params.push(...advanced.args);
+    }
     const counts = (await db.query('SELECT count(*) AS total,count(DISTINCT substr(c.case_key,1,8)) AS "uniqueCharts"' + where, params)).rows[0];
     const limitIndex = params.length + 1;
     const cases = (await db.query('SELECT c.*,d.title AS document_title,d.topic,d.source_url' + where
