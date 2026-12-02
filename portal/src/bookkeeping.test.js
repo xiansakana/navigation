@@ -53,6 +53,45 @@ test('reviewed iCost import projects and posts only explicitly selected balance 
     assert.equal(review({2:'skip'}).duplicates,2);
   } finally {db.close();}
 });
+test('editing a historical import after the account baseline posts the correction to the balance',()=>{
+  const {db,store}=setup();
+  try {
+    const accountId=store.saveAccount('a',{name:'微信',balance:1000,currency:'CNY',snapshotAt:'2026-10-11'});
+    const options={visible:()=>true,canPost:true,quote:()=>null};
+    const row={date:'2026-11-14T10:00:00',type:'支出',amount:10,currency:'CNY',category:'餐饮',accountName:'微信',sourceKey:'history-after'};
+    assert.equal(reviewIcostImport(db,store,'a',[row],[],{0:'history'},options).inserted,1);
+    let entry=store.entries('a')[0];
+    assert.equal(entry.historical,true);
+    assert.equal(store.accounts('a')[0].balance,1000);
+    store.saveEntry('a',{...entry,amount:25},entry.id);
+    entry=store.entries('a')[0];
+    assert.equal(entry.historical,false);
+    assert.equal(store.accounts('a')[0].balance,975);
+    assert.equal(store.accounts('a')[0].id,accountId);
+  } finally {db.close();}
+});
+test('historical imports stay excluded before the baseline or after a later reconciliation',()=>{
+  const {db,store}=setup();
+  try {
+    const accountId=store.saveAccount('a',{name:'微信',balance:1000,currency:'CNY',snapshotAt:'2026-10-11'});
+    const options={visible:()=>true,canPost:true,quote:()=>null};
+    const before={date:'2026-10-10T10:00:00',type:'支出',amount:10,currency:'CNY',category:'餐饮',accountName:'微信',sourceKey:'history-before'};
+    assert.equal(reviewIcostImport(db,store,'a',[before],[],{0:'history'},options).inserted,1);
+    let entry=store.entries('a').find(item=>item.date.startsWith('2026-10-10'));
+    store.saveEntry('a',{...entry,amount:25},entry.id);
+    assert.equal(store.entries('a').find(item=>item.id===entry.id).historical,true);
+    assert.equal(store.accounts('a')[0].balance,1000);
+
+    store.saveEntry('a',{date:'2026-11-20T10:00:00',type:'余额调整',amount:5,currency:'CNY',accountId,category:'余额调整'});
+    const after={date:'2026-11-14T10:00:00',type:'支出',amount:10,currency:'CNY',category:'餐饮',accountName:'微信',sourceKey:'history-reconciled'};
+    assert.equal(reviewIcostImport(db,store,'a',[after],[],{0:'history'},options).inserted,1);
+    entry=store.entries('a').find(item=>item.date.startsWith('2026-11-14'));
+    store.saveEntry('a',{...entry,amount:25},entry.id);
+    assert.equal(store.entries('a').find(item=>item.id===entry.id).historical,true);
+    assert.equal(store.accounts('a')[0].balance,1005);
+  } finally {db.close();}
+});
+
 test('account balances use integer cents, transfers and refunds; changes reverse correctly', () => {
   const { db, store:s } = setup();
   try {

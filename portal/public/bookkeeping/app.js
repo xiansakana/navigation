@@ -296,7 +296,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
         editing.initialRefundDate=item.refundPostedAt||now();
         html += field('refundDate','退款实际到账时间',editing.initialRefundDate,'type="datetime-local" step="1"');
       }
-      if (item.historical) html += '<p class="bk-form-hint">这是历史导入记录，编辑或删除不会改变资产基准。原导出的跨币种转账没有到账金额。</p>';
+      if (item.historical) html += '<p class="bk-form-hint">这是历史导入记录；余额基准或最近核对之后的金额修改会计入账户余额，基准之前的不改变资产基准。原导出的跨币种转账没有到账金额。</p>';
     } else if (mode === 'account') {
       editorTitle = item.id?'编辑账户':'新增账户';
       html = field('name','账户名称',item.name,'required maxlength="100"') + select('group','资产分组',state.accountGroups.length?state.accountGroups.map(g=>g.name):['资金账户'],item.group||state.accountGroups[0]?.name||'资金账户') + select('accountType','账户类型',['现金','银行卡','信用卡','储值卡','投资账户','社保账户','应收款','应付款','其他资产'],item.accountType||'其他资产') + field('icon','账户图标',item.icon||'◈','maxlength="20"') + select('currency','货币',currencies,item.currency||'CNY') + (item.id?'<p class="bk-form-hint">当前余额 '+m(item.balance,item.currency)+'，如需修改请使用“核对余额”。</p>':field('balance','初始余额（负数为欠款）',0,'type="number" step="0.01" required')) + field('creditLimit','信用额度',item.creditLimit||0,'type="number" min="0" step="0.01"') + field('billDay','账单日（0 表示未设置）',item.billDay||0,'type="number" min="0" max="31"') + field('dueDay','还款日（0 表示未设置）',item.dueDay||0,'type="number" min="0" max="31"') + field('note','账户备注',item.note) + '<label>计入总资产<input type="checkbox" name="included" '+(item.included!==false?'checked':'')+'></label>';

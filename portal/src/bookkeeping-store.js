@@ -161,11 +161,38 @@ function initializeBookkeepingStore(db) {
     return eid;
   }
   const refundSource = eid => 'linked-refund:v1:' + eid;
+  const entryFinancialsChanged = (entry, old) => entry.type !== old.type || entry.date !== old.date ||
+    entry.amount !== Number(old.amount) || entry.currency !== old.currency || entry.accountId !== old.account_id ||
+    entry.toAccountId !== old.to_account_id || (entry.toAmount ?? null) !== (old.to_amount == null ? null : Number(old.to_amount)) ||
+    entry.fee !== Number(old.fee);
+  function balanceCutoff(userId, accountId, toAccountId, eid) {
+    const ids = [...new Set([accountId, toAccountId].filter(Boolean))];
+    if (!ids.length) return '';
+    let cutoff = '';
+    for (const id of ids) {
+      const account = db.prepare('SELECT snapshot_at FROM bookkeeping_accounts WHERE user_id=? AND id=?').get(userId, id);
+      const adjustment = db.prepare(`SELECT max(date) AS date FROM bookkeeping_entries
+        WHERE user_id=? AND account_id=? AND type='余额调整' AND id<>?`).get(userId, id, eid);
+      const value = [account?.snapshot_at, adjustment?.date].filter(Boolean)
+        .map(item => String(item).slice(0, 10)).filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item)).sort().at(-1);
+      if (!value) return '';
+      cutoff = cutoff && cutoff < value ? cutoff : value;
+    }
+    return cutoff;
+  }
   function saveEntry(userId, input, eid) {
     return db.transaction(() => {
       const old = eid && db.prepare('SELECT * FROM bookkeeping_entries WHERE user_id=? AND id=?').get(userId, eid);
       if (eid && !old) fail('账单不存在');
-      const normalized = normalizeEntry(userId, input, old?.affects_balance === 0, old ? [old.account_id,old.to_account_id] : [], old);
+      let historical = old?.affects_balance === 0;
+      let normalized = normalizeEntry(userId, input, historical, old ? [old.account_id,old.to_account_id] : [], old);
+      if (historical && old && normalized.type !== '余额调整' && entryFinancialsChanged(normalized, old)) {
+        const cutoff = balanceCutoff(userId, normalized.accountId, normalized.toAccountId, eid);
+        if (cutoff && normalized.date.slice(0, 10) > cutoff) {
+          historical = false;
+          normalized = normalizeEntry(userId, input, false, old ? [old.account_id,old.to_account_id] : [], old);
+        }
+      }
       catalog.validateEntry(userId, normalized, old);
       if (old?.source_key?.startsWith('linked-refund:v1:') &&
         (normalized.type !== old.type || normalized.amount !== old.amount || normalized.date !== old.date ||
@@ -189,8 +216,9 @@ function initializeBookkeepingStore(db) {
       }
       let raw=old?.raw?JSON.parse(old.raw):null;
       if(raw?.kind==='icost-screenshot-adjustment-v1' && (normalized.type!==old.type || normalized.date!==old.date || normalized.amount!==old.amount || normalized.currency!==old.currency || normalized.accountId!==old.account_id || normalized.fee!==old.fee))raw={...raw,checkpoint:null};
+      if(!historical && raw?.reviewedBalance)raw={...raw,reviewedBalance:'posted'};
       if (old) db.prepare('DELETE FROM bookkeeping_entries WHERE user_id=? AND id=?').run(userId, eid);
-      const saved = insertEntry(userId, normalized, { id: eid, historical: old?.affects_balance === 0, sourceKey: old?.source_key, raw });
+      const saved = insertEntry(userId, normalized, { id: eid, historical, sourceKey: old?.source_key, raw });
       if (refund) {
         if (linked) db.prepare('DELETE FROM bookkeeping_entries WHERE user_id=? AND id=?').run(userId, linked.id);
         insertEntry(userId, refund, { id: linked?.id, sourceKey: refundSource(saved) });

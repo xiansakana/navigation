@@ -182,12 +182,44 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
   }
 
   const refundSource = eid => 'linked-refund:v1:' + eid;
+  const entryFinancialsChanged = (entry, old) => entry.type !== old.type || entry.date !== old.date ||
+    entry.amount !== Number(old.amount) || entry.currency !== old.currency || entry.accountId !== old.account_id ||
+    entry.toAccountId !== old.to_account_id || (entry.toAmount ?? null) !== (old.to_amount == null ? null : Number(old.to_amount)) ||
+    entry.fee !== Number(old.fee);
+  async function balanceCutoff(client, uid, accountId, toAccountId, eid) {
+    const ids = [...new Set([accountId, toAccountId].filter(Boolean))];
+    if (!ids.length) return '';
+    let cutoff = '';
+    for (const id of ids) {
+      const account = await one(client, 'SELECT snapshot_at FROM navigation.bookkeeping_accounts WHERE user_id=$1 AND id=$2', [uid, id]);
+      const adjustment = await one(client, `SELECT max(date) AS date FROM navigation.bookkeeping_entries
+        WHERE user_id=$1 AND account_id=$2 AND type='余额调整' AND id<>$3`, [uid, id, eid]);
+      const value = [account?.snapshot_at, adjustment?.date].filter(Boolean)
+        .map(item => String(item).slice(0, 10)).filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item)).sort().at(-1);
+      // Never guess: an account without a baseline keeps historical imports excluded.
+      if (!value) return '';
+      cutoff = cutoff && cutoff < value ? cutoff : value;
+    }
+    return cutoff;
+  }
   async function saveEntry(uid, input, eid) {
     return db.transaction(async client => {
       const old = eid ? entryRow(await one(client, 'SELECT * FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2', [uid, eid])) : null;
       if (eid && !old) fail('账单不存在');
-      const normalized = await normalizeEntry(uid, input, old?.affects_balance === 0,
+      let historical = old?.affects_balance === 0;
+      let normalized = await normalizeEntry(uid, input, historical,
         old ? [old.account_id, old.to_account_id] : [], old, client);
+      // A financial correction to a historical import after the account's last
+      // baseline/reconciliation must reach the balance; otherwise editing the
+      // amount can never update the asset account.
+      if (historical && old && normalized.type !== '余额调整' && entryFinancialsChanged(normalized, old)) {
+        const cutoff = await balanceCutoff(client, uid, normalized.accountId, normalized.toAccountId, eid);
+        if (cutoff && normalized.date.slice(0, 10) > cutoff) {
+          historical = false;
+          normalized = await normalizeEntry(uid, input, false,
+            old ? [old.account_id, old.to_account_id] : [], old, client);
+        }
+      }
       await catalog.validateEntry(uid, normalized, old, client);
       if (old?.source_key?.startsWith('linked-refund:v1:') &&
         (normalized.type !== old.type || normalized.amount !== old.amount || normalized.date !== old.date ||
@@ -213,8 +245,9 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
       if (raw?.kind === 'icost-screenshot-adjustment-v1' && (normalized.type !== old.type || normalized.date !== old.date
         || normalized.amount !== old.amount || normalized.currency !== old.currency
         || normalized.accountId !== old.account_id || normalized.fee !== old.fee)) raw = { ...raw, checkpoint: null };
+      if (!historical && raw?.reviewedBalance) raw = { ...raw, reviewedBalance: 'posted' };
       if (old) await client.query('DELETE FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2', [uid, eid]);
-      const saved = await insertEntry(uid, normalized, { id: eid, historical: old?.affects_balance === 0, sourceKey: old?.source_key, raw }, client);
+      const saved = await insertEntry(uid, normalized, { id: eid, historical, sourceKey: old?.source_key, raw }, client);
       if (refund) {
         if (linked) await client.query('DELETE FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2', [uid, linked.id]);
         await insertEntry(uid, refund, { id: linked?.id, sourceKey: refundSource(saved) }, client);
