@@ -17,7 +17,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -p=3 -mod=readonly -buildvcs=false -trimpath -tags 'fts5 sqlcipher' \
         -ldflags='-s -w -linkmode=external -extldflags=-static' -o /out/kernel . \
     && go build -p=3 -mod=readonly -buildvcs=false -trimpath \
-        -ldflags='-s -w -linkmode=external -extldflags=-static' -o /out/siyuan-ocr ./ocr/cmd/ocr-worker
+        -ldflags='-s -w -linkmode=external' -o /out/siyuan-ocr ./ocr/cmd/ocr-worker \
+    && ldd /out/siyuan-ocr
 
 FROM b3log/siyuan:v3.8.12@sha256:3e1b65ce633e437fed4ed440367d0dc316039b02d4554a47bdda16790b6a973d
 ARG TARGETARCH
