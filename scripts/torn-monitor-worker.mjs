@@ -25,7 +25,21 @@ process.env.NAVIGATION_PROCESS_ROLE = 'torn-monitor-worker';
 const config = loadConfig(), controller = new AbortController();
 const postgresUrl = postgresUrlFor('tornUsers');
 const runDb = postgresUrl ? portalPostgresDatabase(postgresUrl) : getDatabase();
-if (postgresUrl) await verifyConfiguredPostgres(runDb);
+if (postgresUrl) {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    try {
+      await verifyConfiguredPostgres(runDb);
+      break;
+    } catch (error) {
+      if (error.code !== 'POSTGRES_NOT_READY' || Date.now() >= deadline) {
+        console.error('Torn monitor worker database startup failed:', error.code || 'unknown');
+        process.exit(1);
+      }
+      await delay(1_000);
+    }
+  }
+}
 const startedAt = Date.now(), seen = new Map();
 let stopping = false, ready = false;
 installWorkerApi(portalTornRequest, bazaarListings, controller.signal);
