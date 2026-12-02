@@ -15,6 +15,7 @@ import { connectionStore } from './connection-store.js';
 
 export const CHUNK_BYTES = 4 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
+export const KNOWLEDGE_MIN_FREE_SPACE = 2 * 1024 ** 3;
 export const ACTIVE_STATES = ['processing'];
 export const MODEL_FIELDS = ['codexModel', 'codexEffort', 'apiModel', 'apiEffort', 'geminiModel', 'geminiTranscript'];
 const efforts = ['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
@@ -83,8 +84,11 @@ export function uploadInput(raw, defaults) {
     modelSettings: modelSettings({}, defaults) };
 }
 
+export function knowledgeDiskRequired(bytes, reserved = 0) {
+  return Math.max(KNOWLEDGE_MIN_FREE_SPACE, Number(bytes) + Number(reserved) * 2);
+}
 export function assertUploadDiskSpace(bytes, reserved, availableBytes) {
-  if (Number(bytes) * 3 + reserved * 2 + 5 * 1024 ** 3 > availableBytes) throw new Error('服务器可用空间不足');
+  if (knowledgeDiskRequired(bytes, reserved) > availableBytes) throw new Error('服务器可用空间不足');
 }
 
 export function projectKnowledgeDocument(row, { reanalysis, storage, sourceImport }) {

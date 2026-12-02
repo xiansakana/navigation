@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { createKnowledgeStore, MAX_VIDEO_BYTES } from './knowledge-store.js';
+import { createKnowledgeStore, knowledgeDiskRequired, MAX_VIDEO_BYTES } from './knowledge-store.js';
 import { downloadBilibili, inspectBilibili, inspectBilibiliQuality } from './knowledge-bilibili.js';
 import { hashFile, storageConfig } from './knowledge-storage.js';
 import { bilibiliAccount } from './knowledge-bilibili-account.js';
@@ -27,7 +27,7 @@ export async function runKnowledgeImport(db, directoryFor, authorize, { download
     if (!await allowed()) throw new Error('账号或链接导入权限已撤销');
     await fsp.mkdir(directory, { recursive: true, mode: knowledgeDocumentDirectoryMode() });
     const disk = await fsp.statfs(directory);
-    if (disk.bavail * disk.bsize < 3 * MAX_VIDEO_BYTES + 5 * 1024 ** 3) throw new Error('服务器可用空间不足');
+    if (disk.bavail * disk.bsize < knowledgeDiskRequired(MAX_VIDEO_BYTES)) throw new Error('服务器可用空间不足');
     let last = 0;
     const cookie = await bilibiliAccount(db).credentials(uid), settings = JSON.parse(job.settings_json);
     result = await download(job.url, directory, { signal, cookie, ...settings, progress(bytes) {

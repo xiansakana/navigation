@@ -3,7 +3,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { bilibiliUrl, inspectBilibili, inspectBilibiliQuality } from './knowledge-bilibili.js';
 import { bilibiliAccount, qualitySettings } from './knowledge-bilibili-account.js';
-import { createKnowledgeStore, metadata, backendName, MAX_VIDEO_BYTES } from './knowledge-store.js';
+import { createKnowledgeStore, metadata, backendName, knowledgeDiskRequired, MAX_VIDEO_BYTES } from './knowledge-store.js';
 import { storageConfig, sourcePath } from './knowledge-storage.js';
 import { findSourceDuplicate } from './knowledge-source-dedupe.js';
 import { connectionStore } from './connection-store.js';
@@ -116,7 +116,7 @@ export async function runUploadQueue(db, directoryFor, authorize, { inspect = in
     const base = path.dirname(directoryFor('0'.repeat(32)));
     await fsp.mkdir(base, { recursive: true, mode: 0o700 });
     const disk = await fsp.statfs(base);
-    if (disk.bavail * disk.bsize < 3 * MAX_VIDEO_BYTES + 5 * 1024 ** 3) throw new Error('服务器可用空间不足，请清理后重试');
+    if (disk.bavail * disk.bsize < knowledgeDiskRequired(MAX_VIDEO_BYTES)) throw new Error('服务器可用空间不足，请清理后重试');
     const config = storageConfig(uid);
     if (!await authorize(uid)) throw new Error('账号或批量导入权限已撤销');
     db.transaction(() => {

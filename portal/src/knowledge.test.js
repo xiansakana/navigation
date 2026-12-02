@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { getDatabase, closeDatabase } from '../../shared/db/index.js';
 import { handleKnowledgeApi } from './knowledge.js';
 import { handleKnowledgeWorkerApi, validateKnowledgeResult } from './knowledge-worker-api.js';
-import { createKnowledgeStore, CHUNK_BYTES, MAX_VIDEO_BYTES } from './knowledge-store.js';
+import { createKnowledgeStore, CHUNK_BYTES, MAX_VIDEO_BYTES, KNOWLEDGE_MIN_FREE_SPACE, assertUploadDiskSpace } from './knowledge-store.js';
 import { SYSTEM_PERMISSIONS, buildMenusFromServices, getVisibleMenus } from './rbac.js';
 import { resolveLoggedInPermissions } from './auth.js';
 import { canonicalPortalPagePath, resolveRoute } from './router.js';
@@ -591,6 +591,9 @@ test('validation rejects bad formats, excessive video sizes and fabricated times
   assert.throws(() => validateKnowledgeResult(result({ frames: [{ time: 2, data: Buffer.from('not-jpeg').toString('base64') }] })));
   assert.equal(validateKnowledgeResult(result()).provenance.backend, 'codex');
   assert.equal(MAX_VIDEO_BYTES, 1024 ** 3);
+  assert.equal(KNOWLEDGE_MIN_FREE_SPACE, 2 * 1024 ** 3);
+  assert.doesNotThrow(() => assertUploadDiskSpace(MAX_VIDEO_BYTES, 0, KNOWLEDGE_MIN_FREE_SPACE));
+  assert.throws(() => assertUploadDiskSpace(MAX_VIDEO_BYTES, 0, KNOWLEDGE_MIN_FREE_SPACE - 1), /服务器可用空间不足/);
   assert.equal(crypto.createHash('sha256').update('token').digest('hex').length, 64);
 });
 
