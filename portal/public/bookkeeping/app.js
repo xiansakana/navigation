@@ -291,12 +291,27 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     let html = '';
     if (mode === 'entry') {
       editorTitle = detailGroup ? '修改'+window.bookkeepingDetailGroups[detailGroup].label : item.id ? '编辑账单' : isCopy ? '复制账单' : '记一笔';
+      const cutoffFor = entry => {
+        const ids=[entry.accountId,entry.toAccountId].filter(Boolean);
+        if(!ids.length)return '';
+        let cutoff='';
+        for(const id of ids){
+          const value=state.accounts.find(account=>account.id===id)?.balanceCutoff;
+          if(!value)return '';
+          cutoff=cutoff&&cutoff<value?cutoff:value;
+        }
+        return cutoff;
+      };
+      const historicalCutoff=item.historical?cutoffFor(item):'';
+      const canIncludeHistorical=!!historicalCutoff&&String(item.date||'').slice(0,10)>historicalCutoff;
       html = select('type','类型',item.type==='余额调整'?[...types,'余额调整']:types,item.type||'支出') + field('amount','金额',item.amount??'','type="number" step="0.01" required') + select('currency','货币',currencies,item.currency||'CNY') + field('date','日期与时间',item.date||now(),'type="datetime-local" step="1" required') + select('category','一级分类',[],item.category) + select('subcategory','二级分类',[],item.subcategory,'无二级分类') + select('accountId','付款 / 收款账户',accountOptions(),item.accountId,'未关联账户') + select('toAccountId','转入账户',accountOptions(),item.toAccountId,'请选择') + field('toAmount','实际到账金额',item.toAmount??'','type="number" min="0.01" step="0.01"') + field('fee','手续费（付款币种）',item.fee||0,'type="number" min="0" step="0.01"') + field('book','账本',item.book||$('book').value||'个人账本','required') + field('tags','标签',item.tags) + '<label><span class="bk-location-heading">位置 <small id="location-status"></small></span><span class="bk-location-input"><input name="location" aria-label="位置" value="'+esc(item.location)+'"><button type="button" id="location-retry" class="btn ghost" aria-label="重新获取当前位置" title="重新获取当前位置">⌖</button></span></label>' + field('refund','退款金额',item.refund||0,'type="number" min="0" step="0.01"') + field('discount','优惠信息（辅助字段）',item.discount||0,'type="number" min="0" step="0.01"') + '<label class="full">备注<textarea name="note" maxlength="5000">' + esc(item.note) + '</textarea></label><datalist id="category-suggestions">' + state.categories.map(c => '<option value="'+esc(c)+'">').join('') + '</datalist>';
       if (item.id && ['支出','已报销'].includes(item.type)) {
         editing.initialRefundDate=item.refundPostedAt||now();
         html += field('refundDate','退款实际到账时间',editing.initialRefundDate,'type="datetime-local" step="1"');
       }
-      if (item.historical) html += '<p class="bk-form-hint">这是历史导入记录；余额基准或最近核对之后的金额修改会计入账户余额，基准之前的不改变资产基准。原导出的跨币种转账没有到账金额。</p>';
+      if (item.historical) {
+        html += '<label class="bk-check"><input type="checkbox" name="affectsBalance" '+(canIncludeHistorical?'checked':'disabled')+'> 计入账户余额</label><p class="bk-form-hint">'+(canIncludeHistorical?'默认计入余额；取消勾选则这条历史记录只补明细。':'发生在余额基准或最近一次余额核对之前，只能作为明细，不能计入余额。')+'原导出的跨币种转账没有到账金额。</p>';
+      }
     } else if (mode === 'account') {
       editorTitle = item.id?'编辑账户':'新增账户';
       html = field('name','账户名称',item.name,'required maxlength="100"') + select('group','资产分组',state.accountGroups.length?state.accountGroups.map(g=>g.name):['资金账户'],item.group||state.accountGroups[0]?.name||'资金账户') + select('accountType','账户类型',['现金','银行卡','信用卡','储值卡','投资账户','社保账户','应收款','应付款','其他资产'],item.accountType||'其他资产') + field('icon','账户图标',item.icon||'◈','maxlength="20"') + select('currency','货币',currencies,item.currency||'CNY') + (item.id?'<p class="bk-form-hint">当前余额 '+m(item.balance,item.currency)+'，如需修改请使用“核对余额”。</p>':field('balance','初始余额（负数为欠款）',0,'type="number" step="0.01" required')) + field('creditLimit','信用额度',item.creditLimit||0,'type="number" min="0" step="0.01"') + field('billDay','账单日（0 表示未设置）',item.billDay||0,'type="number" min="0" max="31"') + field('dueDay','还款日（0 表示未设置）',item.dueDay||0,'type="number" min="0" max="31"') + field('note','账户备注',item.note) + '<label>计入总资产<input type="checkbox" name="included" '+(item.included!==false?'checked':'')+'></label>';
@@ -353,6 +368,10 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     const opened=editing; $('save-item').disabled=true;
     if(opened.mode==='entry'){await locationCapture?.wait();if(editing!==opened || !$('editor').open)return;}
     const input = Object.fromEntries(new FormData(event.target)); const { mode,item } = editing; $('save-item').disabled=true;
+    if (mode==='entry' && item?.historical) {
+      const toggle=event.target.elements.affectsBalance;
+      input.affectsBalance=toggle?.checked?'post':'history';
+    }
     try {
       if (mode==='entry') {
         if (!input.toAmount) delete input.toAmount;

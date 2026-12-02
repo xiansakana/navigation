@@ -70,6 +70,14 @@ function initializeBookkeepingStore(db) {
     catalog.seed(userId);
     const list = db.prepare(`SELECT a.* FROM bookkeeping_accounts a LEFT JOIN bookkeeping_groups g ON g.user_id=a.user_id AND g.name=a.group_name
       WHERE a.user_id = ? ORDER BY g.sort_order,a.sort_order,a.rowid`).all(userId);
+    const adjustmentDates = new Map(db.prepare(`SELECT account_id,max(date) AS date
+      FROM bookkeeping_entries WHERE user_id=? AND type='余额调整' GROUP BY account_id`).all(userId)
+      .map(row => [row.account_id, String(row.date || '').slice(0, 10)]));
+    const cutoffOf = a => {
+      const values = [String(a.snapshot_at || '').slice(0, 10), adjustmentDates.get(a.id)]
+        .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value));
+      return values.sort().at(-1) || '';
+    };
     const delta = new Map();
     for (const e of selectBalanceEntries.iterate(userId)) {
       const add = (accountId, amount) => { if (accountId) delta.set(accountId, (delta.get(accountId) || 0) + amount); };
@@ -80,7 +88,7 @@ function initializeBookkeepingStore(db) {
     return decorateInvestmentBalances(db, userId, list.map(a => ({ id: a.id, name: a.name, group: a.group_name, currency: a.currency,
       opening: a.opening / 100, balance: (a.opening + (delta.get(a.id) || 0)) / 100,
       included: !!a.included, creditLimit: a.credit_limit / 100, billDay: a.bill_day, dueDay: a.due_day,
-      note: a.note, snapshotAt: a.snapshot_at, archived: !!a.archived, sortOrder:a.sort_order, icon:a.icon, accountType:a.account_type })));
+      note: a.note, snapshotAt: a.snapshot_at, balanceCutoff: cutoffOf(a), archived: !!a.archived, sortOrder:a.sort_order, icon:a.icon, accountType:a.account_type })));
   }
   function saveAccount(userId, input, accountId) {
     return db.transaction(() => saveAccountData(userId,input,accountId))();
@@ -165,6 +173,8 @@ function initializeBookkeepingStore(db) {
     entry.amount !== Number(old.amount) || entry.currency !== old.currency || entry.accountId !== old.account_id ||
     entry.toAccountId !== old.to_account_id || (entry.toAmount ?? null) !== (old.to_amount == null ? null : Number(old.to_amount)) ||
     entry.fee !== Number(old.fee);
+  const affectsBalanceChoice = value => value === 'post' || value === true ? true :
+    value === 'history' || value === false ? false : null;
   function balanceCutoff(userId, accountId, toAccountId, eid) {
     const ids = [...new Set([accountId, toAccountId].filter(Boolean))];
     if (!ids.length) return '';
@@ -186,9 +196,12 @@ function initializeBookkeepingStore(db) {
       if (eid && !old) fail('账单不存在');
       let historical = old?.affects_balance === 0;
       let normalized = normalizeEntry(userId, input, historical, old ? [old.account_id,old.to_account_id] : [], old);
-      if (historical && old && normalized.type !== '余额调整' && entryFinancialsChanged(normalized, old)) {
+      if (historical && old && normalized.type !== '余额调整') {
         const cutoff = balanceCutoff(userId, normalized.accountId, normalized.toAccountId, eid);
-        if (cutoff && normalized.date.slice(0, 10) > cutoff) {
+        const eligible = !!cutoff && normalized.date.slice(0, 10) > cutoff;
+        const choice = affectsBalanceChoice(input.affectsBalance);
+        if (!eligible && choice === true) fail('该记录发生在余额基准或最近一次余额核对之前，不能计入账户余额');
+        if (eligible && (choice === true || (choice === null && entryFinancialsChanged(normalized, old)))) {
           historical = false;
           normalized = normalizeEntry(userId, input, false, old ? [old.account_id,old.to_account_id] : [], old);
         }

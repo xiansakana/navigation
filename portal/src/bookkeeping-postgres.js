@@ -58,6 +58,14 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
     const list = (await many(run, `SELECT a.* FROM navigation.bookkeeping_accounts a
       LEFT JOIN navigation.bookkeeping_groups g ON g.user_id=a.user_id AND g.name=a.group_name
       WHERE a.user_id=$1 ORDER BY g.sort_order,a.sort_order,a._sqlite_rowid`, [uid])).map(accountRow);
+    const adjustmentDates = new Map((await many(run, `SELECT account_id,max(date) AS date
+      FROM navigation.bookkeeping_entries WHERE user_id=$1 AND type='余额调整' GROUP BY account_id`, [uid]))
+      .map(row => [row.account_id, String(row.date || '').slice(0, 10)]));
+    const cutoffOf = a => {
+      const values = [String(a.snapshot_at || '').slice(0, 10), adjustmentDates.get(a.id)]
+        .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value));
+      return values.sort().at(-1) || '';
+    };
     const delta = new Map();
     for (const e of await many(run, `SELECT type,account_id,to_account_id,amount,to_amount,fee
       FROM navigation.bookkeeping_entries WHERE user_id=$1 AND affects_balance=1`, [uid])) {
@@ -72,7 +80,7 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
       id: a.id, name: a.name, group: a.group_name, currency: a.currency,
       opening: a.opening / 100, balance: (a.opening + (delta.get(a.id) || 0)) / 100,
       included: !!a.included, creditLimit: a.credit_limit / 100, billDay: a.bill_day, dueDay: a.due_day,
-      note: a.note, snapshotAt: a.snapshot_at, archived: !!a.archived, sortOrder: a.sort_order, icon: a.icon, accountType: a.account_type
+      note: a.note, snapshotAt: a.snapshot_at, balanceCutoff: cutoffOf(a), archived: !!a.archived, sortOrder: a.sort_order, icon: a.icon, accountType: a.account_type
     })), investments);
   }
 
@@ -186,6 +194,8 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
     entry.amount !== Number(old.amount) || entry.currency !== old.currency || entry.accountId !== old.account_id ||
     entry.toAccountId !== old.to_account_id || (entry.toAmount ?? null) !== (old.to_amount == null ? null : Number(old.to_amount)) ||
     entry.fee !== Number(old.fee);
+  const affectsBalanceChoice = value => value === 'post' || value === true ? true :
+    value === 'history' || value === false ? false : null;
   async function balanceCutoff(client, uid, accountId, toAccountId, eid) {
     const ids = [...new Set([accountId, toAccountId].filter(Boolean))];
     if (!ids.length) return '';
@@ -211,10 +221,14 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
         old ? [old.account_id, old.to_account_id] : [], old, client);
       // A financial correction to a historical import after the account's last
       // baseline/reconciliation must reach the balance; otherwise editing the
-      // amount can never update the asset account.
-      if (historical && old && normalized.type !== '余额调整' && entryFinancialsChanged(normalized, old)) {
+      // amount can never update the asset account. The editor can explicitly
+      // keep the row as history, while pre-baseline/reconciled rows stay excluded.
+      if (historical && old && normalized.type !== '余额调整') {
         const cutoff = await balanceCutoff(client, uid, normalized.accountId, normalized.toAccountId, eid);
-        if (cutoff && normalized.date.slice(0, 10) > cutoff) {
+        const eligible = !!cutoff && normalized.date.slice(0, 10) > cutoff;
+        const choice = affectsBalanceChoice(input.affectsBalance);
+        if (!eligible && choice === true) fail('该记录发生在余额基准或最近一次余额核对之前，不能计入账户余额');
+        if (eligible && (choice === true || (choice === null && entryFinancialsChanged(normalized, old)))) {
           historical = false;
           normalized = await normalizeEntry(uid, input, false,
             old ? [old.account_id, old.to_account_id] : [], old, client);

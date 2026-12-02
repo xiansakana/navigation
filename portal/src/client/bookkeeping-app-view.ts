@@ -345,7 +345,7 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
     ]),
     h('div', { id: 'group-manager', class: 'bk-panel hidden' }),
     h('div', { id: 'account-groups', class: 'bk-account-grid' }),
-    h('p', { class: 'bk-muted' }, '截图余额作为初始基准；导入的历史账单默认不重复影响余额，但在余额基准或最近核对之后修改金额会计入账户余额。')
+    h('p', { class: 'bk-muted' }, '截图余额作为初始基准；导入的历史账单在余额基准或最近核对之后的修改默认计入余额，也可在编辑时选择仅补明细。')
   ]);
 
   const catalogView = () => h('section', { id: 'catalog-view', class: 'bk-view hidden' }, [
