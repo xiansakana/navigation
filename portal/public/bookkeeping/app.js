@@ -16,9 +16,27 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
   const can = p => (me?.permissions || []).some(grant => grant === '*' || grant === 'bookkeeping:*' || grant === 'bookkeeping:' + p || (p.endsWith(':view') && grant === 'bookkeeping:' + p.replace(/:view$/, ':edit')));
   async function api(path, options = {}) {
     const r = await fetch('/api/bookkeeping' + path, { ...options, headers: { ...(options.body && typeof options.body === 'string' ? { 'Content-Type':'application/json' } : {}), ...options.headers } });
-    const data = await r.json(); if (!r.ok || data.ok === false) throw new Error(data.error || '请求失败'); return data;
+    const data = await r.json();
+    if (!r.ok || data.ok === false) {
+      const error = new Error(data.error || '请求失败');
+      error.status = r.status;
+      error.requestId = data.requestId || '';
+      throw error;
+    }
+    return data;
   }
   const write = (path, data, method = 'POST') => api(path, { method, body: JSON.stringify(data) });
+  async function savePeriodPreference(value) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await write('/preferences', value, 'PUT');
+        return;
+      } catch (error) {
+        if ((error.status && error.status < 500) || attempt === 2) throw error;
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+  }
   function options(values, selected = '', empty = null) {
     return (empty != null ? '<option value="">' + esc(empty) + '</option>' : '') + values.map(v => {
       const item = typeof v === 'object' ? v : { value:v, label:v };
@@ -62,7 +80,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
   periods.configure({
     reload: () => reloadPeriod(),
     clearFocus: () => analysis.clearFocus(),
-    save: value => { periodSave = periodSave.then(() => write('/preferences', value, 'PUT')).catch(e => { showError('日期筛选保存失败：' + e.message); }); }
+    save: value => { periodSave = periodSave.then(() => savePeriodPreference(value)).catch(e => { showError('日期筛选保存失败：' + e.message + (e.requestId ? '（请求编号 ' + e.requestId + '）' : '')); }); }
   });
 
   function renderEntries() {
