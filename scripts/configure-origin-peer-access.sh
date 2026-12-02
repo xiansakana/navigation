@@ -72,6 +72,29 @@ import sys
 
 path = pathlib.Path(sys.argv[1])
 config = path.read_text()
+lines = config.splitlines(keepends=True)
+proxy_pass_pattern = re.compile(r'^([ \t]*)proxy_pass[ \t]+[^;\n]+;[ \t]*$')
+forwarded_host_pattern = re.compile(r'^([ \t]*)proxy_set_header[ \t]+X-Forwarded-Host[ \t]+([^;\n]+);[ \t]*$')
+for index, line in enumerate(lines):
+    current = forwarded_host_pattern.match(line.rstrip('\r\n'))
+    if not current:
+        continue
+    previous = proxy_pass_pattern.match(lines[index - 1].rstrip('\r\n')) if index else None
+    if current.group(1) != (previous.group(1) if previous else None) or current.group(2).strip() != '$host':
+        sys.exit('Unexpected X-Forwarded-Host configuration requires review')
+updated = []
+for index, line in enumerate(lines):
+    updated.append(line)
+    proxy_pass = proxy_pass_pattern.match(line.rstrip('\r\n'))
+    if not proxy_pass:
+        continue
+    expected = proxy_pass.group(1) + 'proxy_set_header X-Forwarded-Host $host;'
+    next_line = lines[index + 1].rstrip('\r\n') if index + 1 < len(lines) else ''
+    if next_line == expected:
+        continue
+    newline = '\r\n' if line.endswith('\r\n') else '\n' if line.endswith('\n') else ''
+    updated.append(expected + newline)
+config = ''.join(updated)
 server = 'saoyu.fun www.saoyu.fun' if path.name == 'saoyu-origin-https.conf' else 'share.saoyu.fun'
 pattern = re.compile(r'(?m)^([ \t]*)server_name[ \t]+' + re.escape(server) + r';$')
 matches = list(pattern.finditer(config))

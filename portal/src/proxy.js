@@ -474,7 +474,9 @@ export async function proxyHttpRequest(service, req, res) {
             upstream?.destroy();
             done();
         };
-        var fwdHost = req.headers['x-forwarded-host'] || req.headers.host || target.host;
+        // X-Forwarded-Host is client-controlled unless the ingress explicitly replaces it.
+        // Use the Host received from the trusted Portal ingress and overwrite any supplied value.
+        var fwdHost = req.headers.host || target.host;
         var fwdProto = req.headers['x-forwarded-proto']
             || (req.socket && req.socket.encrypted ? 'https' : 'http');
         var fwdFor = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';

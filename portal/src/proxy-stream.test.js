@@ -68,3 +68,30 @@ test('the stock portfolio API forwards gzip while preserving the JSON representa
     await Promise.all([new Promise(resolve => portal.close(resolve)), new Promise(resolve => upstream.close(resolve))]);
   }
 });
+
+test('proxy ignores a client-supplied X-Forwarded-Host', { timeout: 10000 }, async () => {
+  let received;
+  const upstream = http.createServer((req, res) => {
+    received = { host: req.headers.host, forwardedHost: req.headers['x-forwarded-host'] };
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(received));
+  });
+  upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
+  const portal = http.createServer((req, res) => void proxyHttpRequest({ id: 'alist', path: '/alist', internalUrl: `http://127.0.0.1:${upstream.address().port}` }, req, res));
+  portal.listen(0, '127.0.0.1'); await once(portal, 'listening');
+  try {
+    const response = await new Promise((resolve, reject) => {
+      const client = http.get({ hostname: '127.0.0.1', port: portal.address().port, path: '/alist/s/example',
+        headers: { Host: 'saoyu.fun', 'X-Forwarded-Host': 'attacker.example' } }, res => {
+        const chunks = []; res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+      });
+      client.on('error', reject);
+    });
+    assert.deepEqual(response, { host: 'saoyu.fun', forwardedHost: 'saoyu.fun' });
+    assert.deepEqual(received, response);
+  } finally {
+    portal.closeAllConnections(); upstream.closeAllConnections();
+    await Promise.all([new Promise(resolve => portal.close(resolve)), new Promise(resolve => upstream.close(resolve))]);
+  }
+});
