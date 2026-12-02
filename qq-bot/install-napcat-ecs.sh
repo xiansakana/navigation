@@ -18,6 +18,62 @@ fi
 systemctl enable docker
 systemctl start docker
 
+# The configured RPM mirror still ships Compose 2.27.0, which is below the
+# upstream fix for remote OCI Compose path traversal. Keep the root CLI plugin
+# pinned to a verified upstream release; the package-managed plugin stays intact.
+COMPOSE_VERSION=v5.8.1
+COMPOSE_SHA256=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+COMPOSE_PLUGIN=/root/.docker/cli-plugins/docker-compose
+if [ -e "$COMPOSE_PLUGIN" ] || [ -L "$COMPOSE_PLUGIN" ]; then
+    if [ -L "$COMPOSE_PLUGIN" ] || [ ! -f "$COMPOSE_PLUGIN" ] ||
+        ! "$COMPOSE_PLUGIN" version 2>/dev/null | grep -Fxq "Docker Compose version $COMPOSE_VERSION"; then
+        echo "Refusing to replace an unexpected root Docker Compose plugin: $COMPOSE_PLUGIN" >&2
+        exit 1
+    fi
+    installed_sha256=$(sha256sum "$COMPOSE_PLUGIN" | awk '{print $1}')
+    if [ "$installed_sha256" != "$COMPOSE_SHA256" ]; then
+        echo "Refusing to accept a root Docker Compose plugin with an unexpected SHA-256: $COMPOSE_PLUGIN" >&2
+        exit 1
+    fi
+else
+    if ! command -v curl >/dev/null 2>&1; then
+        if [ -f /etc/alinux-release ] || [ -f /etc/centos-release ] || [ -f /etc/redhat-release ]; then
+            yum install -y curl
+        else
+            apt-get update
+            apt-get install -y curl
+        fi
+    fi
+    compose_work=$(mktemp -d)
+    compose_plugin_tmp=
+    cleanup_compose_work() {
+        if [ -n "$compose_plugin_tmp" ]; then rm -f -- "$compose_plugin_tmp"; fi
+        if [ -n "$compose_work" ]; then rm -rf -- "$compose_work"; fi
+    }
+    trap cleanup_compose_work EXIT
+    curl --fail --silent --show-error --location --retry 2 \
+        "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64" \
+        -o "$compose_work/docker-compose"
+    printf '%s  %s\n' "$COMPOSE_SHA256" "$compose_work/docker-compose" | sha256sum -c
+    if [ -L /root/.docker ] || [ -L /root/.docker/cli-plugins ]; then
+        echo "Refusing to install through a symlinked root Docker config directory" >&2
+        exit 1
+    fi
+    install -d -m 0700 /root/.docker /root/.docker/cli-plugins
+    compose_plugin_tmp=$(mktemp "${COMPOSE_PLUGIN}.install.XXXXXXXXXX")
+    install -m 0755 "$compose_work/docker-compose" "$compose_plugin_tmp"
+    if ! ln "$compose_plugin_tmp" "$COMPOSE_PLUGIN"; then
+        echo "Refusing to replace a root Docker Compose plugin installed concurrently" >&2
+        exit 1
+    fi
+    rm -f -- "$compose_plugin_tmp"
+    compose_plugin_tmp=
+    rm -rf "$compose_work"
+    compose_work=
+    trap - EXIT
+fi
+docker compose version | grep -Fx "Docker Compose version $COMPOSE_VERSION"
+
 mkdir -p /opt/napcat/config /opt/napcat/ntqq
 if ! command -v setfacl >/dev/null 2>&1; then
     if [ -f /etc/alinux-release ] || [ -f /etc/centos-release ] || [ -f /etc/redhat-release ]; then
