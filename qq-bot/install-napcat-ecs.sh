@@ -19,6 +19,19 @@ systemctl enable docker
 systemctl start docker
 
 mkdir -p /opt/napcat/config /opt/napcat/ntqq
+if ! command -v setfacl >/dev/null 2>&1; then
+    if [ -f /etc/alinux-release ] || [ -f /etc/centos-release ] || [ -f /etc/redhat-release ]; then
+        yum install -y acl
+    else
+        apt-get update
+        apt-get install -y acl
+    fi
+fi
+# Keep QQ login state and configuration readable only by the NapCat owner.
+find /opt/napcat/config /opt/napcat/ntqq -type d \
+    -exec setfacl -m 'g::---,o::---,d:u::rwx,d:g::---,d:o::---' {} +
+find /opt/napcat/config /opt/napcat/ntqq -type f \
+    -exec setfacl -m 'g::---,o::---' {} +
 cd /opt/napcat
 
 if [ ! -f docker-compose.yml ]; then
@@ -32,10 +45,18 @@ services:
     restart: always
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     mac_address: "02:42:ac:11:00:02"
     environment:
-      - NAPCAT_UID=0
-      - NAPCAT_GID=0
+      - NAPCAT_UID=10001
+      - NAPCAT_GID=10001
       - ACCOUNT=${ACCOUNT:-}
       - NAPCAT_QUICK_ACCOUNT=${ACCOUNT:-}
       - NAPCAT_QUICK_PASSWORD=${NAPCAT_QUICK_PASSWORD:-}
