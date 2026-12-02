@@ -1,0 +1,20 @@
+diff --git a/kernel/go.mod b/kernel/go.mod
+index 7aa3c54..6e610ad 100644
+--- a/kernel/go.mod
++++ b/kernel/go.mod
+@@ -46 +46 @@ require (
+-	github.com/gorilla/websocket v1.5.3
++	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
+@@ -131 +131 @@ require (
+-	github.com/andybalholm/brotli v1.2.3 // indirect
++	github.com/andybalholm/brotli v1.2.7 // indirect
+diff --git a/kernel/go.sum b/kernel/go.sum
+index eb3c08f..994d206 100644
+--- a/kernel/go.sum
++++ b/kernel/go.sum
+@@ -61,0 +62,2 @@ github.com/andybalholm/brotli v1.2.3/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUS
++github.com/andybalholm/brotli v1.2.7 h1:UgafRPGMam5ySHfRkhthMqOFA6IFoeF3D7mWIDLjG5A=
++github.com/andybalholm/brotli v1.2.7/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
+@@ -258,0 +261,2 @@ github.com/gorilla/websocket v1.5.3/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/ad
++github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 h1:PYKzliEgITjLJoJqbV90S0YRaG8LNAsICH6fp6MApC0=
++github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4/go.mod h1:r4w70xmWCQKmi1ONH4KIaBptdivuRPyosB9RmPlGEwA=
