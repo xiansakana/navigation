@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   siyuan-share-web:
-    image: ${SIYUAN_SHARE_IMAGE:-navigation-siyuan-share:263921d55fc0-php84-libxml2-r5-bootstrap-v2}
+    image: ${SIYUAN_SHARE_IMAGE:-navigation-siyuan-share:263921d55fc0-php84-libxml2-r5-bootstrap-v2-openssl3510}
     container_name: siyuan-share-web
     restart: unless-stopped
     cap_drop:

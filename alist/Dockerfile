@@ -3,7 +3,8 @@ FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0
 
 RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories \
     && apk upgrade --no-cache \
-    && apk add --no-cache bash ca-certificates su-exec tzdata
+    && apk add --no-cache bash ca-certificates su-exec tzdata \
+    && apk add --no-cache --upgrade --repository https://dl-cdn.alpinelinux.org/alpine/v3.24/main 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
 
 WORKDIR /opt/alist/
 COPY --from=upstream /opt/alist/alist ./
