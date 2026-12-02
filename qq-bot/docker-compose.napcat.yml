@@ -7,6 +7,8 @@ services:
     container_name: napcat
     hostname: napcat
     restart: always
+    security_opt:
+      - no-new-privileges:true
     # 固定 MAC，避免容器重建后被腾讯当成新设备、无法快速登录
     mac_address: "02:42:ac:11:00:02"
     environment:

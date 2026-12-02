@@ -30,6 +30,8 @@ services:
     container_name: napcat
     hostname: napcat
     restart: always
+    security_opt:
+      - no-new-privileges:true
     mac_address: "02:42:ac:11:00:02"
     environment:
       - NAPCAT_UID=0
