@@ -5,10 +5,32 @@ root="$(cd "$(dirname "$0")/.." && pwd -P)"
 directory=/etc/nginx/conf.d
 rule=02-navigation-origin-peer-access.conf
 sites=(saoyu-origin-https.conf share.saoyu.fun.conf)
+mode="${1:-}"
+[[ -z "$mode" || "$mode" == observe || "$mode" == enforce ]]
 exec 9>/run/navigation-origin-https.lock
 flock -x 9
 systemctl is-active --quiet nginx
-for file in "$rule" "${sites[@]}"; do
+files=("$rule" "${sites[@]}")
+if [[ -n "$mode" ]]; then
+    client_ca=/etc/nginx/ssl/navigation-origin-client-ca.pem
+    aop=03-navigation-origin-client.conf
+    [[ -s "$client_ca" && ! -L "$client_ca" ]]
+    openssl x509 -in "$client_ca" -noout -checkend 86400
+    if [[ "$mode" == enforce ]]; then
+        [[ -f "$directory/$aop" ]]
+        since="$(date --date='10 minutes ago' --iso-8601=seconds)"
+        for host in saoyu.fun www.saoyu.fun share.saoyu.fun; do
+            if ! awk -v host="$host" -v since="$since" \
+                '$1 >= since && $2 == host && $3 == "SUCCESS" && $4 == 200 { verified=1 } END { exit !verified }' \
+                /var/log/nginx/navigation-origin-client.log; then
+                echo "Missing a recent successful certificate check for $host" >&2
+                exit 1
+            fi
+        done
+    fi
+    files+=("$aop")
+fi
+for file in "${files[@]}"; do
     [[ ! -L "$directory/$file" ]]
 done
 
@@ -27,7 +49,7 @@ cleanup() {
         done
         if (( reloaded )); then nginx -t && systemctl reload nginx; fi
     fi
-    for file in "$rule" "${sites[@]}" ranges; do
+    for file in "${files[@]}" ranges; do
         rm -f -- "$staging/$file.before" "$staging/$file.next"
     done
     rmdir -- "$staging"
@@ -38,9 +60,12 @@ curl --fail --silent --show-error --max-time 15 'https://api.cloudflare.com/clie
     python3 "$root/scripts/render-cloudflare-real-ip.py" --peer-log > "$staging/ranges.next"
 cmp "$staging/ranges.next" "$directory/01-navigation-origin-peer-log.conf"
 install -m 0644 "$root/scripts/nginx-origin-peer-access.conf" "$staging/$rule.next"
+if [[ -n "$mode" ]]; then
+    install -m 0644 "$root/scripts/nginx-origin-client.conf" "$staging/$aop.next"
+fi
 for file in "${sites[@]}"; do
     cp -a -- "$directory/$file" "$staging/$file.next"
-    python3 - "$directory/$file" > "$staging/$file.next" <<'PY'
+    python3 - "$directory/$file" "$mode" > "$staging/$file.next" <<'PY'
 import pathlib
 import re
 import sys
@@ -59,11 +84,31 @@ if '$navigation_deny_direct' in config:
         sys.exit('Inconsistent origin peer guard')
 else:
     config = config[:match.end()] + gate + config[match.end():]
+mode = sys.argv[2]
+if mode:
+    indent = match[1]
+    start = '\n' + indent + '# BEGIN Navigation origin client verification'
+    end = '\n' + indent + '# END Navigation origin client verification'
+    block = [
+        'ssl_verify_client optional;',
+        'ssl_client_certificate /etc/nginx/ssl/navigation-origin-client-ca.pem;',
+    ]
+    if mode == 'enforce':
+        block.append('if ($navigation_deny_origin_client) { return 403; }')
+    section = start + ''.join('\n' + indent + line for line in block) + end
+    offset = match.end() + len(gate)
+    if start in config or end in config:
+        if not config.startswith(start, offset) or config.count(start) != 1 or config.count(end) != 1:
+            sys.exit('Inconsistent origin client verification block')
+        config = config[:offset] + config[config.index(end, offset) + len(end):]
+    if 'ssl_verify_client' in config or 'ssl_client_certificate' in config:
+        sys.exit('Existing origin client verification requires review')
+    config = config[:offset] + section + config[offset:]
 sys.stdout.write(config)
 PY
 done
 
-for file in "$rule" "${sites[@]}"; do
+for file in "${files[@]}"; do
     if cmp -s "$staging/$file.next" "$directory/$file"; then continue; fi
     if [[ -f "$directory/$file" ]]; then cp -a -- "$directory/$file" "$staging/$file.before"; fi
     mv -fT -- "$staging/$file.next" "$directory/$file"
