@@ -38,13 +38,15 @@ test('sync persistently retires target and score permissions without removing cu
     try {
         const retired = ['service:stock-manage:col-target:view', 'service:stock-manage:col-signal:view', 'service:stock-manage:col-target:edit', 'service:stock-manage:col-signal:edit'];
         const custom = 'custom:report:view';
-        const data = { permissions: retired.map(id => ({ id, name: id })).concat([{ id: custom, name: 'Custom' }]), roles: [{ id: 'custom', permissions: [...retired, custom, 'service:stock-manage:col-name:view'] }, { id: 'role_admin', permissions: ['*', ...retired] }], users: [], menus: [] };
+        const retiredAList = ['service:alist:view', 'service:alist:edit'];
+        const legacyAList = { id: 'legacy-alist:view', name: 'Legacy AList feature', serviceId: 'alist' };
+        const data = { permissions: retired.concat(retiredAList).map(id => ({ id, name: id })).concat([legacyAList, { id: custom, name: 'Custom' }]), roles: [{ id: 'custom', permissions: [...retired, ...retiredAList, legacyAList.id, custom, 'service:stock-manage:col-name:view'] }, { id: 'role_admin', permissions: ['*', ...retired, ...retiredAList, legacyAList.id] }], users: [], menus: [] };
         const config = { services: [{ id: 'stock-manage', name: '股票管理' }], auth: { guestUsername: 'guest' } };
         syncRbacPermissions(data, config);
         const saved = loadRbacBlob(getDatabase());
         assert.ok(saved.permissions.some(p => p.id === custom));
         assert.deepEqual(saved.roles.find(r => r.id === 'custom').permissions, [custom, 'service:stock-manage:col-name:view']);
-        for (const id of retired) {
+        for (const id of retired.concat(retiredAList, [legacyAList.id])) {
             assert.ok(!saved.permissions.some(p => p.id === id));
             assert.ok(saved.roles.every(r => !r.permissions.includes(id)));
         }
@@ -58,6 +60,40 @@ test('sync persistently retires target and score permissions without removing cu
         if (path.dirname(directory) !== path.resolve(os.tmpdir())) throw new Error('Unexpected test directory');
         fs.rmSync(directory, { recursive: true, force: true });
     }
+});
+
+test('sync removes retired AList permissions and grants without changing other services', () => {
+    const data = {
+        permissions: [
+            { id: 'service:alist:view', name: '查看「AList」', serviceId: 'alist', action: 'view' },
+            { id: 'service:alist:edit', name: '编辑「AList」', serviceId: 'alist', action: 'edit' },
+            { id: 'legacy-alist:view', name: 'AList legacy', serviceId: 'alist', action: 'view' },
+            { id: 'service:piclist:view', name: '查看「PicList」', serviceId: 'piclist', action: 'view' },
+            { id: 'custom:report:view', name: 'Custom report' }
+        ],
+        roles: [
+            { id: 'role_admin', permissions: ['*', 'service:alist:view', 'service:alist:edit'] },
+            { id: 'role_guest', permissions: ['service:alist:view', 'service:piclist:view'] },
+            { id: 'role_custom', permissions: ['custom:report:view', 'service:alist:view'] }
+        ],
+        users: [],
+        menus: [{ id: 'menu_alist', title: 'AList', serviceId: 'alist', permission: 'service:alist:view' }]
+    };
+    const config = { services: [{ id: 'piclist', title: 'PicList', type: 'proxy' }], auth: { guestUsername: 'guest' } };
+
+    syncRbacPermissions(data, config, { persist: false });
+
+    assert.ok(!data.permissions.some(permission => permission.serviceId === 'alist' || /^(?:service:)?alist(?::|$)/i.test(permission.id)));
+    assert.ok(data.permissions.some(permission => permission.id === 'service:piclist:view'));
+    assert.ok(data.permissions.some(permission => permission.id === 'custom:report:view'));
+    assert.ok(data.roles.every(role => role.permissions.every(id => !/^(?:service:)?alist(?::|$)/i.test(id))));
+    assert.ok(data.roles.find(role => role.id === 'role_guest').permissions.includes('service:piclist:view'));
+    assert.ok(data.roles.find(role => role.id === 'role_custom').permissions.includes('custom:report:view'));
+    assert.ok(data.menus.every(menu => menu.serviceId !== 'alist' && menu.id !== 'menu_alist'));
+
+    const before = JSON.stringify(data);
+    syncRbacPermissions(data, config, { persist: false });
+    assert.equal(JSON.stringify(data), before);
 });
 
 test('sync preserves permissions saved for every existing role', function() {

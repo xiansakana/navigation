@@ -345,10 +345,14 @@ export function syncRbacPermissions(data, config, { persist = true } = {}) {
     var stockManagePerms = buildStockManagePermissions();
     var qqqDipPerms = buildQqqDipPermissions();
     var notificationPerms = buildNotificationPermissions();
+    var retiredAListPermissionIds = new Set((data.permissions || [])
+        .filter(isRetiredAListPermission)
+        .map(function(permission) { return permission.id; })
+        .filter(function(id) { return typeof id === 'string'; }));
     var known = {};
     SYSTEM_PERMISSIONS.concat(servicePerms).concat(stockManagePerms).concat(qqqDipPerms).concat(notificationPerms).forEach(function(p) { known[p.id] = p; });
     (data.permissions || []).forEach(function(p) {
-        if (!known[p.id] && !isRetiredStockManagePermission(p.id)) known[p.id] = p;
+        if (!known[p.id] && !isRetiredStockManagePermission(p.id) && !isRetiredAListPermission(p)) known[p.id] = p;
     });
     data.permissions = Object.keys(known).map(function(id) { return known[id]; });
     data.permissions = data.permissions.filter(function(p) {
@@ -360,7 +364,7 @@ export function syncRbacPermissions(data, config, { persist = true } = {}) {
 
     (data.roles || []).forEach(function(role) {
         role.permissions = migrateRolePermissions(role.permissions || []).filter(function(id) {
-            return !isRetiredStockManagePermission(id);
+            return !isRetiredStockManagePermission(id) && !isRetiredAListPermissionId(id) && !retiredAListPermissionIds.has(id);
         });
     });
 
@@ -384,6 +388,15 @@ export function syncRbacPermissions(data, config, { persist = true } = {}) {
 
 function isRetiredStockManagePermission(id) {
     return /^service:stock-manage:(?:col-(?:target|signal)|tab-yolo|yolo-(?:dashboard|control|backtest|backtest-run)):(?:view|edit)$/.test(id);
+}
+
+function isRetiredAListPermissionId(id) {
+    return typeof id === 'string' && /^(?:service:)?alist(?::|$)/i.test(id);
+}
+
+function isRetiredAListPermission(permission) {
+    return typeof permission?.serviceId === 'string' && permission.serviceId.toLowerCase() === 'alist'
+        || isRetiredAListPermissionId(permission?.id);
 }
 
 export function findUserByUsername(data, username) {
