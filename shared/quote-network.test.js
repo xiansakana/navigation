@@ -98,7 +98,8 @@ test('Cboe public data can redirect to the same path on its replacement API host
       if (calls.length === 1) return new Response(null, { status: 307, headers: { Location: 'https://cdn-api.cboe.com' + path } });
       return Response.json({ data: { options: [] } });
     } });
-  assert.deepEqual(calls[1], { url: 'https://cdn-api.cboe.com' + path, headers: { accept: 'application/json' } });
+  assert.deepEqual(calls[1], { url: 'https://cdn-api.cboe.com' + path,
+    headers: { accept: 'application/json', referer: 'https://www.cboe.com/' } });
   await assert.rejects(fetchQuoteResource('https://cdn.cboe.com' + path, { retries: 0, logger: null,
     fetchImpl: async () => new Response(null, { status: 307, headers: { Location: 'https://cdn-api.cboe.com' + path + '?extra=1' } })
   }), /重定向目标不允许/);

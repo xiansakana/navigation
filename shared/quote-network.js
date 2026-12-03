@@ -85,9 +85,10 @@ async function fetchQuoteResponse(url, options, fetchImpl) {
     if (cboeMigration) {
       const headers = new Headers(options.headers);
       // The replacement Cboe host only serves public data. Never forward credentials.
-      options = { ...options, headers: Object.fromEntries(
-        [...headers].filter(([name]) => name === 'accept' || name === 'user-agent')
-      ) };
+      options = { ...options, headers: {
+        ...Object.fromEntries([...headers].filter(([name]) => name === 'accept' || name === 'user-agent')),
+        referer: 'https://www.cboe.com/'
+      } };
     }
     current = next;
   }
