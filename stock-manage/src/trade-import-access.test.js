@@ -31,4 +31,14 @@ test('both import endpoints require import permission before processing the uplo
     assert.equal(authorized.status, 400);
     assert.equal((await authorized.json()).error, '空文件');
   }
+
+  for (const route of ['/api/trades/import/preview', '/api/trades/import']) {
+    const response = await fetch(base + route + '?accountId=owned&accountId=foreign', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream', 'x-fixture-permission': 'import' },
+      body: 'non-empty fixture'
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, '请求参数格式无效');
+  }
 });

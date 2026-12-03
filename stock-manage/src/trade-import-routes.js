@@ -19,13 +19,27 @@ export function registerTradeImportRoutes(app, {
   config, store, portfolio, quotes, requireStockPermission, lookupInstrumentName,
   openingFundsForAccount, completePortfolioFundQuote, describeReinvestment, backfillSavedTrades, portfolioForRequest
 }) {
+  function queryString(req, key) {
+    const value = req.query?.[key];
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new Error('请求参数格式无效');
+    return value;
+  }
+
+  function validateImportQuery(req) {
+    for (const key of ['accountId', 'usdAccountId', 'hkdAccountId', 'repoInterestStart',
+      'repoInterestBaselineExcluded', 'historicalSelection', 'mode', 'page', 'allowUpdates']) {
+      queryString(req, key);
+    }
+  }
+
   async function brokerImportPlan(req, trades, data) {
     if (trades.pdfImportInfo) {
       const { currencies, ...info } = trades.pdfImportInfo;
       const owned = await portfolio.investmentRows();
       const accounts = [], missingCurrencies = [];
       for (const cur of currencies) {
-        const id = req.query[cur === 'USD' ? 'usdAccountId' : 'hkdAccountId'] || req.query.accountId;
+        const id = queryString(req, cur === 'USD' ? 'usdAccountId' : 'hkdAccountId') || queryString(req, 'accountId');
         const account = owned.find(row => row.id === id && row.currency === cur);
         if (account) accounts.push(account);
         else missingCurrencies.push(cur);
@@ -47,15 +61,17 @@ export function registerTradeImportRoutes(app, {
       return { accounts, summary, preview, trades: merged };
     }
     if (trades.fundImportInfo) {
-      const account = (await portfolio.investmentRows()).find(a => a.id === req.query.accountId && a.currency === 'CNY');
+      const accountId = queryString(req, 'accountId');
+      const account = (await portfolio.investmentRows()).find(a => a.id === accountId && a.currency === 'CNY');
       if (!account) throw new Error('基金交割单请选择本人名下的人民币证券账户');
       const plan = mergeBbaeTrades(data.trades, trades, account.id);
       return { ...plan, summary: { ...plan.summary, ...trades.fundImportInfo } };
     }
     const eastmoney = !!trades.importInfo;
-    const account = (await portfolio.investmentRows()).find(a => a.id === req.query.accountId && a.currency === (eastmoney ? 'CNY' : 'USD'));
+    const accountId = queryString(req, 'accountId');
+    const account = (await portfolio.investmentRows()).find(a => a.id === accountId && a.currency === (eastmoney ? 'CNY' : 'USD'));
     if (!account) throw new Error(eastmoney ? '东方财富导入请选择本人名下的人民币证券账户' : 'BBAE 导入请选择本人名下的美元证券账户');
-    return eastmoney ? mergeEastmoneyTrades(data.trades, trades, account.id, { repoInterestStart: req.query.repoInterestStart || new Date(Date.parse(account.baseline_at) + 8 * 3600000).toISOString().slice(0,10), baselineAt: account.baseline_at, baselineExcluded: req.query.repoInterestBaselineExcluded === '1' }) : mergeBbaeTrades(data.trades, trades, account.id);
+    return eastmoney ? mergeEastmoneyTrades(data.trades, trades, account.id, { repoInterestStart: queryString(req, 'repoInterestStart') || new Date(Date.parse(account.baseline_at) + 8 * 3600000).toISOString().slice(0,10), baselineAt: account.baseline_at, baselineExcluded: queryString(req, 'repoInterestBaselineExcluded') === '1' }) : mergeBbaeTrades(data.trades, trades, account.id);
   }
 
   async function fillImportedNames(trades, data) {
@@ -74,7 +90,10 @@ export function registerTradeImportRoutes(app, {
     for (let i = 0; i < trades.length; i++) trades[i] = backfillTradeName(trades[i], names);
   }
 
-  const importAccount = async req => (await portfolio.investmentRows()).find(a => a.id === req.query.accountId);
+  const importAccount = async req => {
+    const accountId = queryString(req, 'accountId');
+    return (await portfolio.investmentRows()).find(a => a.id === accountId);
+  };
   const importFileLimit = 20 * 1024 * 1024;
   const isBrokerImport = trades => !!(trades.pdfImportInfo || trades.importInfo || trades.fundImportInfo || trades[0]?.broker === 'bbae');
   const importContentTypes = ['application/octet-stream', 'application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
@@ -168,6 +187,7 @@ export function registerTradeImportRoutes(app, {
     if (!buf.length) return res.status(400).json({ error: '空文件' });
     const reply = progressResponse(req, res, true);
     try {
+      validateImportQuery(req);
       const trades = await importRequestTrades(buf, req, reply.progress);
       if (!trades.length && !isBrokerImport(trades)) return reply.finish({ error: '未解析到有效记录' }, 400);
       reply.progress('match');
@@ -175,10 +195,10 @@ export function registerTradeImportRoutes(app, {
       await fillImportedNames(trades, data);
       const plan = isBrokerImport(trades) ? await brokerImportPlan(req, trades, data) : null;
       const rows = plan?.preview || trades;
-      const history = importHistoryPlan(buf, rows, plan?.accounts ?? await importAccount(req), plan ? 'merge' : String(req.query.mode || 'merge'));
+      const history = importHistoryPlan(buf, rows, plan?.accounts ?? await importAccount(req), plan ? 'merge' : (queryString(req, 'mode') || 'merge'));
       const pageSize = 50;
       const pages = Math.max(1, Math.ceil(rows.length / pageSize));
-      const page = Math.min(pages, Math.max(1, Math.trunc(Number(req.query.page) || 1)));
+      const page = Math.min(pages, Math.max(1, Math.trunc(Number(queryString(req, 'page')) || 1)));
       const start = (page - 1) * pageSize;
       const preview = rows.slice(start, start + pageSize).map((row, i) => ({
         ...describeReinvestment(row), ...(history.eligible.has(start + i) ? { historicalIndex: start + i } : {})
@@ -199,14 +219,16 @@ export function registerTradeImportRoutes(app, {
     if (!buf.length) return res.status(400).json({ error: '空文件' });
     const reply = progressResponse(req, res);
     try {
-      const { file, selection } = decodeImportHistory(buf, req.query.historicalSelection === '1');
+      validateImportQuery(req);
+      const { file, selection } = decodeImportHistory(buf, queryString(req, 'historicalSelection') === '1');
       if (!Buffer.isBuffer(file)) throw new Error('导入文件格式无效，请重新上传');
       if (file.length > importFileLimit) throw new Error('文件不能超过 20 MB');
       const imported = await importRequestTrades(file, req, reply.progress);
       if (!imported.length) return reply.finish({ error: isBrokerImport(imported) ? '单据没有本次支持的可导入交易，请查看预览中的未导入原因' : '未解析到有效记录' }, 400);
       reply.progress('match');
       await fillImportedNames(imported, await store.read());
-      const mode = String(req.query.mode || 'merge');
+      const mode = queryString(req, 'mode') || 'merge';
+      const accountId = queryString(req, 'accountId');
       const build = async () => {
         const data = await store.read();
         const account = await importAccount(req);
@@ -217,14 +239,14 @@ export function registerTradeImportRoutes(app, {
           throw new Error(`请选择本人名下 ${plan.summary.missingCurrencies.join('、')} 对应币种的证券账户`);
         }
         if (plan?.summary.unassigned) throw new Error('存在可能重复的未归属历史，请先核对并设置账户归属，未导入');
-        if (plan?.summary.updated && req.query.allowUpdates !== '1') throw new Error('存在待更新记录，请先预览并明确勾选允许更新匹配记录');
+        if (plan?.summary.updated && queryString(req, 'allowUpdates') !== '1') throw new Error('存在待更新记录，请先预览并明确勾选允许更新匹配记录');
         const rows = plan?.preview || imported;
         const historyAccounts = plan?.accounts ?? account;
         const indexes = selection ? selectHistoricalImports(importHistoryPlan(file, rows, historyAccounts, mode), selection) : new Set();
         const selected = [...indexes].map(i => rows[i].account_id ? rows[i] : { ...rows[i], account_id: account?.id });
         const ids = new Set(selected.map(row => row.id));
-        const next = imported.map(t => req.query.accountId ? { ...t, account_id: req.query.accountId } : t);
-        const base = mode === 'replace' ? req.query.accountId ? data.trades.filter(t => t.account_id !== req.query.accountId) : [] : data.trades;
+        const next = imported.map(t => accountId ? { ...t, account_id: accountId } : t);
+        const base = mode === 'replace' ? accountId ? data.trades.filter(t => t.account_id !== accountId) : [] : data.trades;
         const merged = plan?.trades || base.concat(next);
         const trades = ids.size ? merged.map(t => ids.has(t.id) ? { ...t, historicalBackfill: true } : t) : merged;
         const linkedAccounts = new Set((plan?.accounts ?? [account]).filter(row => row?.bookkeeping_id).map(row => row.id));
