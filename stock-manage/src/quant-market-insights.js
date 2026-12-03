@@ -1,4 +1,4 @@
-import { isSessionDay, latestCompletedSession, nyParts, usEquityCloseMinutes } from '../../qqq-dip/src/market-hours.js';
+import { isSessionDay, latestCompletedSession, nyParts, usEquityCloseMinutes } from '../../shared/us-market-hours.js';
 
 const MINUTE = 60_000;
 const RISK_SESSIONS = 30;

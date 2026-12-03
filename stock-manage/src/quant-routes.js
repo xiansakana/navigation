@@ -5,7 +5,7 @@ import { createPostgresQuantBacktestStore, createQuantBacktestStore } from './qu
 import { inferMarket, normalizeSymbol } from './markets.js';
 import { deriveHoldings } from './trades.js';
 import { candleSession, completedDailyCandles, historicalAnalogs, quantPrice, quoteNeedsRefresh, watchlistRisk } from './quant-market-insights.js';
-import { latestCompletedSession, usEquityCloseMinutes } from '../../qqq-dip/src/market-hours.js';
+import { latestCompletedSession, usEquityCloseMinutes } from '../../shared/us-market-hours.js';
 
 function quantSymbols(raw, fallback = []) {
   const source = typeof raw === 'string' && raw.trim() ? raw.split(',') : fallback;
