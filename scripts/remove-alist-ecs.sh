@@ -28,7 +28,7 @@ import subprocess
 import sys
 
 container_id, root = sys.argv[1:]
-container = json.loads(subprocess.check_output(["docker", "inspect", container_id], text=True))[0]
+container = json.loads(subprocess.check_output(["docker", "inspect", container_id], universal_newlines=True))[0]
 labels = container.get("Config", {}).get("Labels") or {}
 if container.get("Name") != "/alist" or labels.get("com.docker.compose.project") != "alist" or labels.get("com.docker.compose.service") != "alist":
     raise SystemExit("Refusing to stop a container that does not match the retired AList service")
