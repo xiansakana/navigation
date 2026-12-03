@@ -39,7 +39,9 @@ function isMobileUserAgent(userAgent) {
     if (ua.includes('Electron')) return false;
     if (ua.includes('Pad')) return false;
     if (ua.includes('Android') && !ua.includes('Mobile')) return false;
-    return /Mobile|iPhone|iPod|Android.*Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+    var normalized = ua.toLowerCase();
+    return ['mobile', 'iphone', 'ipod', 'webos', 'blackberry', 'iemobile', 'opera mini']
+        .some(token => normalized.includes(token));
 }
 
 export function siyuanEntryPath(userAgent) {

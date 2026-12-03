@@ -6,6 +6,18 @@ const SOURCES = {
     undercut: { origin: 'http://127.0.0.1:8790', path: '/api/state' },
     company: { origin: 'http://127.0.0.1:8791', path: '/api/state' }
 };
+function isKnownSource(source) {
+    return typeof source === 'string' && Object.hasOwn(SOURCES, source);
+}
+
+function safeRecord(value) {
+    var record = Object.create(null);
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        for (const key of Object.keys(value)) record[key] = value[key];
+    }
+    return record;
+}
+
 const STOCK_EVENTS = [
     'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'R1', 'R2',
     'T4_intraday', 'takeProfit', 'fakeRight', 'reset', 'openSummary', 'sleeveTqqq', 'sleeveSoxl'
@@ -39,6 +51,7 @@ function normalizeNotify(source, raw = {}, previous = {}) {
 }
 
 async function sourceState(source, fetcher, token) {
+    if (!isKnownSource(source)) throw new Error('未知通知来源');
     const meta = SOURCES[source];
     if (source === 'stock' && !token) throw new Error('未配置抄底通知服务认证 Token');
     const response = await fetcher(meta.origin + meta.path, {
@@ -59,24 +72,25 @@ export function createBusinessService(config, { fetcher = fetch, persist = () =>
     const pending = new Map();
 
     async function integration(source) {
-        if (!SOURCES[source]) throw new Error('未知通知来源');
+        if (!isKnownSource(source)) throw new Error('未知通知来源');
         const data = await sourceState(source, fetcher, config.server?.notifyToken);
         const legacy = source === 'stock' ? data.notify : data.config?.notify;
         if (!legacy || typeof legacy !== 'object') throw new Error('监控服务未返回旧提醒配置，已停止自动导入');
         const roster = source === 'stock' ? [] : (data.config?.[source]?.watchers || []);
         if (!Array.isArray(roster)) throw new Error('监控服务未返回监听账号列表');
         let changed = false;
-        if (!config.business[source]) {
+        if (!Object.hasOwn(config.business, source) || !config.business[source]) {
             config.business[source] = { notify: normalizeNotify(source, legacy) };
             if (source !== 'stock') config.business[source].watchers = {};
             changed = true;
         }
         const saved = config.business[source];
         if (source !== 'stock') {
-            saved.watchers = saved.watchers || {};
+            saved.watchers = safeRecord(saved.watchers);
             for (const watcher of roster) {
-                if (!saved.watchers[watcher.id]) {
-                    saved.watchers[watcher.id] = normalizeNotify(source, watcher.notify);
+                const watcherId = String(watcher.id);
+                if (!Object.hasOwn(saved.watchers, watcherId) || !saved.watchers[watcherId]) {
+                    saved.watchers[watcherId] = normalizeNotify(source, watcher.notify);
                     changed = true;
                 }
             }
@@ -93,7 +107,11 @@ export function createBusinessService(config, { fetcher = fetch, persist = () =>
     }
 
     async function ensure(source) {
-        if (config.business[source]) return config.business[source];
+        if (!isKnownSource(source)) throw new Error('未知通知来源');
+        if (Object.hasOwn(config.business, source) && config.business[source]) {
+            if (source !== 'stock') config.business[source].watchers = safeRecord(config.business[source].watchers);
+            return config.business[source];
+        }
         if (!pending.has(source)) pending.set(source, integration(source).finally(() => pending.delete(source)));
         await pending.get(source);
         return config.business[source];
@@ -125,7 +143,7 @@ export function createBusinessService(config, { fetcher = fetch, persist = () =>
     }
 
     async function dispatch(source, watcherId, eventKey, message) {
-        if (!SOURCES[source]) throw new Error('未知通知来源');
+        if (!isKnownSource(source)) throw new Error('未知通知来源');
         if (!message || typeof message !== 'string' || message.length > 100000) throw new Error('无效的通知内容');
         const saved = await ensure(source);
         if (source === 'stock' && eventKey !== 'test' && !STOCK_EVENTS.includes(eventKey)) throw new Error('未知股票事件');

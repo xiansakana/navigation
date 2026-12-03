@@ -2,7 +2,7 @@ import { legsToTradeInputs, appendTradesApplyCash } from '../../shared/db/portfo
 import { marketStatus } from './market-hours.js';
 import { resetRound, buildBuyPreview, applyRoundFromEval } from './playbook.js';
 import { syncCnyPlan } from './cny-routing.js';
-import { prepareExecution, canExecutePlan, canSpendDipFunds, commitExecution, captureExecutionPlan } from './execution-plan.js';
+import { prepareExecution, canExecutePlan, canSpendDipFunds, commitExecution, captureExecutionPlan, isExecutionTier } from './execution-plan.js';
 import { createExecutionDefaultsHandler } from './execution-defaults.js';
 
 export function registerExecutionRoutes(app, {
@@ -47,6 +47,7 @@ export function registerExecutionRoutes(app, {
       return res.status(403).json({ error: '无权添加操作记录' });
     }
     if (body.type === 'execute' && body.operation === 'cancel') {
+      if (!isExecutionTier(body.tier)) return res.status(400).json({ error: '档位无效' });
       const round = await store.getRound();
       const plan = round.executionPlans?.[body.tier];
       if (!plan || plan.id !== body.planId || plan.inFlight) return res.status(409).json({ error: '计划不存在或写入待核对' });
@@ -72,6 +73,7 @@ export function registerExecutionRoutes(app, {
     }
 
     if (body.type === 'execute' && ['refresh-cny', 'sync-cny'].includes(body.operation)) {
+      if (!isExecutionTier(body.tier)) return res.status(400).json({ error: '档位无效' });
       if (!canViewFunds(req) || !canViewLots(req) || !canSpendDipFunds(req.headers['x-portal-permissions'])
         || (body.operation === 'refresh-cny' && !hasDipPermission(req, 'cny-routing', 'edit'))) {
         return res.status(403).json({ error: '无权调整人民币抄底标的' });
@@ -98,6 +100,7 @@ export function registerExecutionRoutes(app, {
     }
 
     if (body.type === 'execute' && body.tier) {
+      if (!isExecutionTier(body.tier)) return res.status(400).json({ error: '档位无效' });
       if (!canSpendDipFunds(req.headers['x-portal-permissions'])) return res.status(403).json({ error: '无抄底专用资金成交权限' });
       let prepared;
       const executionRound = await store.getRound();

@@ -119,13 +119,19 @@ function sendError(req, res, url, status, message, pageOptions) {
 }
 
 function redirect(res, location, setCookie) {
-    var headers = { Location: location };
+    var target;
+    try { target = new URL(String(location), 'http://portal.local'); }
+    catch { target = new URL('/', 'http://portal.local'); }
+    if (target.origin !== 'http://portal.local') target = new URL('/', 'http://portal.local');
+    var headers = { Location: target.pathname + target.search + target.hash };
     if (setCookie) headers['Set-Cookie'] = setCookie;
     res.writeHead(302, headers);
     res.end();
 }
 
 function serveStatic(filePath, res) {
+    var relative = path.relative(path.resolve(PUBLIC_DIR), path.resolve(filePath));
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return false;
     if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
         return false;
     }
@@ -849,7 +855,7 @@ async function handleRequest(req, res) {
     }
 
     var staticPath = path.normalize(path.join(PUBLIC_DIR, url.pathname));
-    if (staticPath.startsWith(PUBLIC_DIR) && serveStatic(staticPath, res)) return;
+    if (serveStatic(staticPath, res)) return;
 
     json(res, 404, { ok: false, error: 'Not Found' });
 }

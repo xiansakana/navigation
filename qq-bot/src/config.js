@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSlackWebhookUrl } from './slack.js';
 import { normalizeQqMentions } from '../../shared/integrations/qq-mentions.js';
+import { normalizeNapcatBaseUrl } from '../../shared/integrations/napcat.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LEGACY_CONFIG = path.resolve(__dirname, '../config.json');
@@ -123,7 +124,7 @@ export function applyPublicConfig(current, input) {
     var smtp = email.smtp || {};
 
     if (typeof qq.enabled === 'boolean') next.channels.qq.enabled = qq.enabled;
-    if (typeof body.napcat?.baseUrl === 'string') next.napcat.baseUrl = body.napcat.baseUrl.trim();
+    if (typeof body.napcat?.baseUrl === 'string') next.napcat.baseUrl = normalizeNapcatBaseUrl(body.napcat.baseUrl.trim());
     if (typeof body.napcat?.accessToken === 'string' && body.napcat.accessToken) {
         next.napcat.accessToken = body.napcat.accessToken;
     }

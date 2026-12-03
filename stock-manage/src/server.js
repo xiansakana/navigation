@@ -47,6 +47,7 @@ import {
 import { holdingTypeForSymbol, inferCurrency, inferMarket, normalizeSymbol } from './markets.js';
 import { DEFAULT_USD_CNY_RATE, ensureUserPortfolioSchema } from '../../shared/db/portfolio-store.js';
 import { redactPortfolioCash } from './portfolio-visibility.js';
+import { createApiRateLimiter } from './api-rate-limit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -93,6 +94,7 @@ app.use((req, res, next) => { if (!serveUiAsset(req, res)) next(); });
 
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 
+app.use('/api', createApiRateLimiter());
 app.use(createPortfolioIdentityMiddleware());
 app.use(express.json({ limit: '2mb' }));
 
@@ -586,7 +588,7 @@ app.put('/api/holdings-note/:symbol', async (req, res) => {
     return res.status(404).json({ error: '找不到对应持仓' });
   }
   const meta = data.holdingsMeta[symbol] || {};
-  const notes = { ...meta.notes };
+  const notes = Object.assign(Object.create(null), meta.notes || {});
   const key = accountId || 'unassigned';
   if (note.trim()) notes[key] = note.trim();
   else delete notes[key];

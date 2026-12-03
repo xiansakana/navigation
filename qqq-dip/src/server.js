@@ -22,6 +22,7 @@ import { marketStatus, latestCompletedSession } from './market-hours.js';
 import { evaluate } from './playbook.js';
 import { createDocService } from './docs.js';
 import { watchCash } from './cash-sync.js';
+import { createApiRateLimiter } from './api-rate-limit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -159,6 +160,7 @@ const monitor = createMonitor({
 const app = express();
 app.use((req, res, next) => { if (!serveUiAsset(req, res)) next(); });
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+app.use('/api', createApiRateLimiter());
 app.get('/readyz', async (_req, res) => {
   try {
     if (checkPostgres) await checkPostgres();

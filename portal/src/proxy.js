@@ -99,9 +99,9 @@ function stripTokenQuery(search) {
     return q ? '?' + q : '';
 }
 
-function rewriteSiyuanPublishBody(text, prefix) {
+export function rewriteSiyuanPublishBody(text, prefix) {
     var pub = prefix.replace(/\/$/, '');
-    var pubEsc = pub.replace(/\//g, '\\/');
+    var pubEsc = pub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\//g, '\\/');
     var rootAlt = 'api|stage|appearance|plugins|widgets|templates|emojis|snippets|assets|export|public|history|repo|manifest|favicon|protyle|ws|upload|check-auth';
     var out = String(text)
         .replace(/https?:\/\/127\.0\.0\.1:6808/g, pub)

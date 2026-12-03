@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
 import { proxyHttpRequest } from './proxy.js';
-import { ensureSiyuanAuth } from './siyuan-auth.js';
+import { ensureSiyuanAuth, parseCookieHeader, resolveSiyuanRedirectTarget } from './siyuan-auth.js';
 
 test('a redirect to check-auth replaces an expired SiYuan cookie', async (t) => {
     let loginRequests = 0;
@@ -30,6 +30,25 @@ test('a redirect to check-auth replaces an expired SiYuan cookie', async (t) => 
     assert.equal(loginRequests, 1);
     assert.equal(req.headers.cookie, 'portal_session=existing; siyuan=fresh');
     assert.deepEqual(headers.get('Set-Cookie'), ['siyuan=fresh; Path=/; HttpOnly']);
+});
+
+test('SiYuan redirect targets stay on the Portal origin', () => {
+    const service = { id: 'notes', path: '/notes/' };
+    const entry = () => '/stage/build/desktop/';
+    assert.equal(resolveSiyuanRedirectTarget(service, new URL('http://portal.local/check-auth?to=%2Fstage%2Fbuild%2Fmobile%2F%3Ftab%3D1'), '', entry),
+        '/notes/stage/build/mobile/?tab=1');
+    assert.equal(resolveSiyuanRedirectTarget(service, new URL('http://portal.local/check-auth?to=%2F%2Fevil.example%2Fphish'), 'Desktop', entry),
+        '/notes/stage/build/desktop/');
+    assert.equal(resolveSiyuanRedirectTarget(service, new URL('http://portal.local/check-auth?to=https%3A%2F%2Fevil.example'), 'Desktop', entry),
+        '/notes/stage/build/desktop/');
+});
+
+test('SiYuan cookie special names cannot mutate the object prototype', () => {
+    const cookies = parseCookieHeader('__proto__=polluted; constructor=ignored; siyuan=ok');
+    assert.equal(Object.getPrototypeOf(cookies), Object.prototype);
+    assert.equal(cookies.__proto__, 'polluted');
+    assert.equal(cookies.siyuan, 'ok');
+    assert.equal({}.polluted, undefined);
 });
 
 test('the Notes proxy preserves the host used for the kernel origin check', async (t) => {

@@ -14,6 +14,31 @@ test('business QQ targets preserve more than 32 characters and deliver one messa
     assert.equal(sent[0].atUserId, mentions.join(','));
 });
 
+test('business source and watcher keys cannot select prototype properties', async () => {
+    let sourceCalls = 0;
+    const sent = [];
+    const config = {};
+    const service = createBusinessService(config, {
+        fetcher: async url => {
+            sourceCalls++;
+            const source = url.includes(':8790') ? 'undercut' : 'company';
+            return { ok: true, json: async () => ({ ok: true, config: {
+                notify: { qq: { enabled: true }, slack: { enabled: false } },
+                [source]: { watchers: [{ id: '__proto__', notify: { qq: { enabled: true, targets: [{ type: 'private', userId: '123' }] } } }] }
+            } }) };
+        },
+        send: async (_channel, body) => sent.push(body)
+    });
+    await assert.rejects(service.integration('__proto__'), /未知通知来源/);
+    assert.equal(sourceCalls, 0);
+    await service.integration('undercut');
+    assert.equal(Object.getPrototypeOf(config.business.undercut.watchers), null);
+    assert.ok(Object.hasOwn(config.business.undercut.watchers, '__proto__'));
+    await service.dispatch('undercut', '__proto__', 'watch', '安全提醒');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].userId, '123');
+});
+
 function sourceFetch(url) {
     const data = url.includes(':5001')
         ? { ok: true, notify: { qq: { enabled: true }, slack: { enabled: false }, targets: [{ type: 'private', userId: '123' }], events: { T1: true, openSummary: false } }, monitor: { running: true } }

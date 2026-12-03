@@ -104,12 +104,17 @@ def set_admin_password(password):
     )
     if r.returncode != 0:
         raise SystemExit("set admin password failed: %s%s" % (r.stdout, r.stderr))
-    PASSWORD_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PASSWORD_FILE.write_text(password + "\n", encoding="utf-8")
+    PASSWORD_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    password_fd = os.open(str(PASSWORD_FILE), flags, 0o600)
     try:
-        PASSWORD_FILE.chmod(0o600)
-    except OSError:
-        pass
+        os.fchmod(password_fd, 0o600)
+        with os.fdopen(password_fd, "w", encoding="utf-8") as password_file:
+            password_fd = -1
+            password_file.write(password + "\n")
+    finally:
+        if password_fd >= 0:
+            os.close(password_fd)
     print("admin password written to", PASSWORD_FILE)
     time.sleep(1)
 

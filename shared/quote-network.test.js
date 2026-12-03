@@ -22,7 +22,7 @@ test('aggregate connection errors retain IP and codes without API credentials', 
 
 test('hung request and hung response body both release even if abort is ignored', async () => {
   for (const phase of ['headers', 'body']) {
-    await assert.rejects(fetchQuoteResource('https://example.test/', {
+    await assert.rejects(fetchQuoteResource('https://query1.finance.yahoo.com/', {
       retries: 0, timeoutMs: 15, logger: null,
       fetchImpl: async () => phase === 'headers' ? new Promise(() => {}) : ({ ok: true, json: () => new Promise(() => {}) })
     }), /请求硬超时/);
@@ -32,21 +32,57 @@ test('hung request and hung response body both release even if abort is ignored'
 test('retries are bounded, HTTP 401 does not retry and 429 keeps configured backoff', async () => {
   let calls = 0;
   const waits = [];
-  await assert.rejects(fetchQuoteResource('https://example.test/', { logger: null, rateLimitDelayMs: 2000,
+  await assert.rejects(fetchQuoteResource('https://query1.finance.yahoo.com/', { logger: null, rateLimitDelayMs: 2000,
     sleep: async (ms) => waits.push(ms), fetchImpl: async () => { calls += 1; return { ok: false, status: 429 }; } }), /尝试3次/);
   assert.equal(calls, 3);
   assert.deepEqual(waits, [2000, 4000]);
   calls = 0;
-  await assert.rejects(fetchQuoteResource('https://example.test/', { logger: null,
+  await assert.rejects(fetchQuoteResource('https://query1.finance.yahoo.com/', { logger: null,
     fetchImpl: async () => { calls += 1; return { ok: false, status: 401 }; } }), /HTTP 401/);
   assert.equal(calls, 1);
 });
 
 test('JSON and encoded text preserve successful response behavior', async () => {
-  assert.deepEqual(await fetchQuoteResource('https://example.test/', {
+  assert.deepEqual(await fetchQuoteResource('https://query1.finance.yahoo.com/', {
     fetchImpl: async () => ({ ok: true, json: async () => ({ price: 1 }) })
   }), { price: 1 });
-  assert.equal(await fetchQuoteResource('https://example.test/', { json: false,
+  assert.equal(await fetchQuoteResource('https://query1.finance.yahoo.com/', { json: false,
     fetchImpl: async () => ({ ok: true, arrayBuffer: async () => Buffer.from('hello') })
   }), 'hello');
+});
+
+test('quote fetcher refuses non-HTTPS and unapproved hosts before issuing requests', async () => {
+  let called = false;
+  const fetchImpl = async () => { called = true; throw new Error('unexpected fetch'); };
+  await assert.rejects(fetchQuoteResource('http://127.0.0.1:8080/admin', { fetchImpl, logger: null }), /行情请求地址/);
+  await assert.rejects(fetchQuoteResource('https://169.254.169.254/latest/meta-data', { fetchImpl, logger: null }), /行情请求地址/);
+  await assert.rejects(fetchQuoteResource('https://attacker.example/collect', { fetchImpl, logger: null }), /行情请求地址/);
+  assert.equal(called, false);
+});
+
+test('quote fetcher follows same-origin redirects and rejects cross-origin redirects', async () => {
+  const calls = [];
+  const result = await fetchQuoteResource('https://query1.finance.yahoo.com/start', {
+    retries: 0,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, redirect: options.redirect });
+      if (calls.length === 1) return { status: 302, headers: new Headers({ location: '/quote' }), body: null };
+      return { ok: true, json: async () => ({ price: 1 }) };
+    }
+  });
+  assert.deepEqual(result, { price: 1 });
+  assert.deepEqual(calls, [
+    { url: 'https://query1.finance.yahoo.com/start', redirect: 'manual' },
+    { url: 'https://query1.finance.yahoo.com/quote', redirect: 'manual' }
+  ]);
+
+  let requests = 0;
+  await assert.rejects(fetchQuoteResource('https://query1.finance.yahoo.com/start', {
+    retries: 0, logger: null,
+    fetchImpl: async () => {
+      requests += 1;
+      return { status: 302, headers: new Headers({ location: 'https://attacker.example/collect' }), body: null };
+    }
+  }), /重定向目标不允许/);
+  assert.equal(requests, 1);
 });

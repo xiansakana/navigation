@@ -32,12 +32,17 @@ export function loginAlertChannels(config) {
   });
 }
 
+export function watchdogIntervalMs(value) {
+  const interval = Number(value);
+  return Number.isFinite(interval) && interval > 0 ? Math.min(3600000, Math.max(1000, interval)) : 60000;
+}
+
 export function startLoginWatchdog(configOrGetter, hooks = {}) {
   const getConfig = typeof configOrGetter === 'function' ? configOrGetter : () => configOrGetter;
   const initial = getConfig().napcat?.watchdog || {};
   if (initial.enabled !== true) return null;
   const opts = {
-    intervalMs: Number(initial.intervalMs) > 0 ? Number(initial.intervalMs) : 60000,
+    intervalMs: watchdogIntervalMs(initial.intervalMs),
     failBeforeRestart: Number(initial.failBeforeRestart) > 0 ? Number(initial.failBeforeRestart) : 2,
     cooldownMs: Number(initial.cooldownMs) > 0 ? Number(initial.cooldownMs) : 600000,
     settleMs: Number(initial.settleMs) > 0 ? Number(initial.settleMs) : 45000

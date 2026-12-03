@@ -1,5 +1,5 @@
 import { withDeadline } from './deadline.js';
-import { canExecutePlan } from './execution-plan.js';
+import { canExecutePlan, isExecutionTier } from './execution-plan.js';
 import { CNY_FUNDS, premiumStatus } from './cny-routing.js';
 import { cnMarketStatus } from './cn-market-hours.js';
 
@@ -69,6 +69,7 @@ export async function executionDefaults(plan, quotes, now = new Date()) {
 export function createExecutionDefaultsHandler({ store, quotes }) {
   return async (req, res) => {
     if (!canExecutePlan(req.headers['x-portal-permissions'])) return res.status(403).json({ error: '无档位成交登记权限' });
+    if (!isExecutionTier(req.params.tier)) return res.status(400).json({ error: '档位无效' });
     const current = (await store.getRound()).executionPlans?.[req.params.tier];
     if (!current) return res.status(404).json({ error: '计划不存在' });
     const plan = structuredClone(current);

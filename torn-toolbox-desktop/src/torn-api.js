@@ -15,12 +15,15 @@ function apiErrorMessage(data) {
 }
 
 export async function fetchJsonWithRetry(url, onWait, options = {}) {
+    const parsedUrl = new URL(url);
+    if (parsedUrl.origin !== 'https://api.torn.com' || parsedUrl.username || parsedUrl.password) throw new Error('Torn API 地址无效');
+    const { fetchImpl = fetch, ...requestOptions } = options;
     const signal = workerSignal && options.signal ? AbortSignal.any([workerSignal, options.signal]) : options.signal || workerSignal;
     if (workerRequest) {
-        const parsed = new URL(url), key = parsed.searchParams.get('key');
+        const parsed = parsedUrl, key = parsed.searchParams.get('key');
         parsed.searchParams.delete('key');
         for (let attempt = 0; ; attempt++) {
-            try { return await workerRequest(parsed.href, key, signal, { scope: 'legacy-toolbox', spacingMs: 2000, onQueueWait: options.onQueueWait }); }
+            try { return await workerRequest(parsed.href, key, signal, { scope: 'legacy-toolbox', spacingMs: 2000, onQueueWait: requestOptions.onQueueWait }); }
             catch (error) {
                 if (signal?.aborted) throw error;
                 const limited = error.apiCode === 5 || error.rateLimited;
@@ -36,7 +39,7 @@ export async function fetchJsonWithRetry(url, onWait, options = {}) {
     var attempt = 0;
     while (true) {
         signal?.throwIfAborted();
-        var resp = await fetch(url, { signal: AbortSignal.any([signal || new AbortController().signal, AbortSignal.timeout(15000)]) });
+        var resp = await fetchImpl(url, { redirect: 'error', signal: AbortSignal.any([signal || new AbortController().signal, AbortSignal.timeout(15000)]) });
         var data = await resp.json();
         if (isRateLimitError(data)) {
             attempt++;

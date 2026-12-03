@@ -88,6 +88,15 @@ test('Slack webhook changes are validated before saving', function() {
     assert.deepEqual(updated.monitors.tiboReset.channels, ['qq', 'slack']);
 });
 
+test('NapCat settings accept local integrations and reject external request targets', function() {
+    var current = normalizeConfig({ napcat: { baseUrl: 'http://127.0.0.1:3000' } });
+    assert.equal(applyPublicConfig(current, { napcat: { baseUrl: 'http://localhost:3001/onebot' } }).napcat.baseUrl,
+        'http://localhost:3001/onebot');
+    for (const baseUrl of ['https://attacker.example/collect', 'http://169.254.169.254/latest/meta-data']) {
+        assert.throws(() => applyPublicConfig(current, { napcat: { baseUrl } }), /必须指向本机/);
+    }
+});
+
 test('channel and Tibo configuration can be saved independently', function() {
     var current = normalizeConfig({
         napcat: { baseUrl: 'http://127.0.0.1:3000' },

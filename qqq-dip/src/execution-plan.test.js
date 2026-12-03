@@ -87,6 +87,16 @@ test('replay, crash journal, cancelled plan and stale signal fail safely', () =>
   assert.throws(() => prepareExecution(plan, body, evaluation, { ...cash, cashCny: 1 }, fillTime), /现金不足/);
 });
 
+test('execution tiers and receipt keys reject prototype properties', () => {
+  const { plan, body } = fixture();
+  for (const tier of ['__proto__', 'constructor', 'prototype']) {
+    assert.deepEqual(captureExecutionPlan({}, { ...preview, tier }, signalTime), {});
+    assert.throws(() => prepareExecution({ ...plan, tier }, body, evaluation, cash, fillTime), /计划/);
+    assert.throws(() => prepareExecution(plan, { ...body, requestId: tier }, evaluation, cash, fillTime), /请求标识/);
+  }
+  assert.equal(captureExecutionPlan({}, preview, signalTime).executionPlans.T2.tier, 'T2');
+});
+
 test('execution permissions fail closed, preserving the existing tier-exec permission', () => {
   assert.equal(canSpendDipFunds(Buffer.from('["service:qqq-dip:tier-exec:edit"]').toString('base64url')), false);
   assert.equal(canSpendDipFunds(Buffer.from('["service:stock-manage:dip-spend:edit"]').toString('base64url')), true);

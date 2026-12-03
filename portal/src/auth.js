@@ -19,7 +19,10 @@ export function parseCookies(req) {
         if (i < 0) return;
         var key = part.slice(0, i).trim();
         var val = part.slice(i + 1).trim();
-        if (key) { try { out[key] = decodeURIComponent(val); } catch { /* Ignore malformed cookies. */ } }
+        if (key) {
+            try { Object.defineProperty(out, key, { value: decodeURIComponent(val), enumerable: true, writable: true, configurable: true }); }
+            catch { /* Ignore malformed cookies. */ }
+        }
     });
     return out;
 }

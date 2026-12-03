@@ -16,6 +16,7 @@
     "echarts": "^6.1.0",
     "esbuild": "0.28.2",
     "express": "^4.21.2",
+    "express-rate-limit": "8.7.1",
     "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "vue": "3.5.46",

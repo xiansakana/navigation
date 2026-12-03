@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PORTAL_MODULES, moduleInventory } from './modules.js';
-import { PORTAL_API_NAMESPACES, resolveRoute } from './router.js';
+import { PORTAL_API_NAMESPACES, resolveRoute, siyuanEntryPath } from './router.js';
 import { moduleApiHandler } from './module-api.js';
 import { tornModuleApiHandler } from './torn-module-api.js';
 import { buildMenusFromServices, SYSTEM_PERMISSIONS } from './rbac.js';
@@ -29,6 +29,13 @@ test('future permission catalog additions are not automatically granted to membe
   try {
     assert.ok(!resolveLoggedInPermissions({ roles: [] }, { username: 'member' }).includes(permission.id));
   } finally { SYSTEM_PERMISSIONS.splice(SYSTEM_PERMISSIONS.indexOf(permission), 1); }
+});
+
+test('SiYuan mobile detection preserves common browser routing without a complex regex', () => {
+  assert.equal(siyuanEntryPath('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile'), '/stage/build/mobile/');
+  assert.equal(siyuanEntryPath('Mozilla/5.0 (Linux; Android 14; Mobile)'), '/stage/build/mobile/');
+  assert.equal(siyuanEntryPath('Mozilla/5.0 (Linux; Android 14; Tablet)'), '/stage/build/desktop/');
+  assert.equal(siyuanEntryPath('Electron Mobile'), '/stage/build/desktop/');
 });
 
 

@@ -71,3 +71,12 @@ test('defaults endpoint rejects missing permissions before fetching or reading a
   await handler({ headers: {}, params: { tier: 'T1' } }, res);
   assert.equal(res.code, 403);
 });
+
+test('defaults endpoint rejects prototype-property tiers before reading a plan', async () => {
+  const handler = createExecutionDefaultsHandler({ store: { getRound: () => { throw new Error('must not read'); } } });
+  const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; } };
+  const permissions = Buffer.from('["service:qqq-dip:tier-exec:edit"]').toString('base64url');
+  await handler({ headers: { 'x-portal-permissions': permissions }, params: { tier: '__proto__' } }, res);
+  assert.equal(res.code, 400);
+  assert.equal(res.body.error, '档位无效');
+});

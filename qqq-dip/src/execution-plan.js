@@ -5,6 +5,18 @@ import { CNY_FUNDS, validateCnyLeg } from './cny-routing.js';
 import { cnyNightGate } from './overnight.js';
 import { optionEntryBlock } from './option-entry-gate.js';
 
+const EXECUTION_TIER_ID = /^(?:T[1-7]|R[12])$/;
+const REQUEST_ID = /^[\w-]{8,80}$/;
+
+export function isExecutionTier(value) {
+  return typeof value === 'string' && EXECUTION_TIER_ID.test(value);
+}
+
+function isRequestId(value) {
+  return typeof value === 'string' && REQUEST_ID.test(value)
+    && !['__proto__', 'prototype', 'constructor'].includes(value);
+}
+
 export function canExecutePlan(encodedPermissions) {
   try {
     const permissions = JSON.parse(Buffer.from(encodedPermissions || '', 'base64url').toString());
@@ -22,7 +34,7 @@ export function canSpendDipFunds(encodedPermissions) {
 }
 
 export function captureExecutionPlan(round, preview, now = new Date(), { manual = false } = {}) {
-  if (!preview?.available || round.executionPlans?.[preview.tier]) return round;
+  if (!preview?.available || !isExecutionTier(preview.tier) || round.executionPlans?.[preview.tier]) return round;
   const touch = manual && preview.pendingClose && /^[T][1-7]$/.test(preview.tier) && preview.equityMarket;
   if (!touch && (preview.pendingClose || preview.status !== 'confirmed')) return round;
   if (touch && !preview.legs.some((leg) => leg.kind === 'equity'
@@ -45,6 +57,7 @@ export function executionPlanState(plan, now = new Date()) {
 }
 
 export async function commitExecution(store, body, prepared, writePortfolio) {
+  if (!isExecutionTier(body?.tier) || !isRequestId(body?.requestId)) throw new Error('成交计划或请求标识无效');
   const round = await store.getRound();
   const current = round.executionPlans?.[body.tier];
   if (!current || current.id !== body.planId || current.inFlight) throw new Error('计划已变化或写入待核对');
@@ -54,17 +67,17 @@ export async function commitExecution(store, body, prepared, writePortfolio) {
   await store.markExecuted(body.tier, { usd: prepared.usd, cashUsd: prepared.cashUsd,
     cashCny: prepared.cashCny, complete: prepared.plan.legs.every((leg) => leg.complete), note: body.note });
   const updated = await store.getRound();
-  prepared.plan.receipts[body.requestId] = new Date().toISOString();
-  updated.executionPlans[body.tier] = prepared.plan;
+  prepared.plan.receipts = { ...(prepared.plan.receipts || {}), [body.requestId]: new Date().toISOString() };
+  updated.executionPlans = { ...(updated.executionPlans || {}), [body.tier]: prepared.plan };
   await store.setRound(updated);
   return result;
 }
 
 // Validate the whole batch before any cash/portfolio write. No estimated fills.
 export function prepareExecution(plan, body, evaluation, cash, now = new Date()) {
-  if (!plan || body.planId !== plan.id) throw new Error('计划已变化，请刷新后重试');
-  if (!/^[\w-]{8,80}$/.test(body.requestId || '')) throw new Error('缺少有效成交请求标识');
-  if (plan.receipts?.[body.requestId]) return { duplicate: true };
+  if (!plan || !isExecutionTier(plan.tier) || body.planId !== plan.id) throw new Error('计划已变化，请刷新后重试');
+  if (!isRequestId(body.requestId)) throw new Error('缺少有效成交请求标识');
+  if (plan.receipts && Object.hasOwn(plan.receipts, body.requestId) && plan.receipts[body.requestId]) return { duplicate: true };
   if (plan.inFlight) throw new Error('上次成交写入待核对，禁止重复扣款，请人工核对持仓与计划');
   if (plan.cancelled || plan.legs.every((leg) => leg.complete)) throw new Error('计划已结束');
   if (!body.reviewed) throw new Error('请确认已复核最新信号、报价、溢价与实际成交');

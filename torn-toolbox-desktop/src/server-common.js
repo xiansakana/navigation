@@ -38,8 +38,12 @@ export function createStaticHandler(publicDir, sharedDir) {
         } else if (urlPath === '/') {
             urlPath = '/index.html';
         }
-        var filePath = path.normalize(path.join(root, urlPath));
-        if (!filePath.startsWith(root)) return json(res, 403, { ok: false, error: 'Forbidden' });
+        var resolvedRoot = path.resolve(root);
+        var filePath = path.resolve(resolvedRoot, '.' + urlPath);
+        var relative = path.relative(resolvedRoot, filePath);
+        if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+            return json(res, 403, { ok: false, error: 'Forbidden' });
+        }
         if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
             return json(res, 404, { ok: false, error: 'Not Found' });
         }
@@ -61,14 +65,16 @@ export function openBrowser(url) {
     exec(cmd);
 }
 
-function parseCookies(req) {
+export function parseCookies(req) {
     var out = {};
     (req.headers.cookie || '').split(';').forEach(function(part) {
         var i = part.indexOf('=');
         if (i < 0) return;
         var key = part.slice(0, i).trim();
-        var val = part.slice(i + 1).trim();
-        if (key) out[key] = decodeURIComponent(val);
+        var rawValue = part.slice(i + 1).trim();
+        var val;
+        try { val = decodeURIComponent(rawValue); } catch { val = rawValue; }
+        if (key) Object.defineProperty(out, key, { value: val, enumerable: true, writable: true, configurable: true });
     });
     return out;
 }

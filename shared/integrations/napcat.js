@@ -1,4 +1,5 @@
 import { parseQqMentions } from './qq-mentions.js';
+import { isIP } from 'node:net';
 
 /**
  * NapCat OneBot 11 HTTP 客户端
@@ -12,12 +13,34 @@ function buildHeaders(accessToken) {
     return headers;
 }
 
-export async function callNapCat(baseUrl, accessToken, action, params, { signal, timeout = 15000, maxResponseBytes } = {}) {
-    const url = baseUrl.replace(/\/$/, '') + '/' + action;
-    const resp = await fetch(url, {
+export function normalizeNapcatBaseUrl(baseUrl) {
+    if (typeof baseUrl !== 'string') throw new Error('NapCat 地址无效');
+    let base;
+    try { base = new URL(baseUrl); } catch { throw new Error('NapCat 地址无效'); }
+    if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
+        throw new Error('NapCat 地址无效');
+    }
+    const hostname = base.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const loopback = hostname === 'localhost' || hostname === '::1'
+        || isIP(hostname) === 4 && Number(hostname.split('.')[0]) === 127;
+    if (!loopback) throw new Error('NapCat 地址必须指向本机');
+    return base.href;
+}
+
+export function napcatActionUrl(baseUrl, action) {
+    if (typeof action !== 'string' || !/^[a-z0-9_]+$/i.test(action)) throw new Error('NapCat 操作无效');
+    const base = new URL(normalizeNapcatBaseUrl(baseUrl));
+    base.pathname = base.pathname.replace(/\/+$/, '') + '/' + action;
+    return base.href;
+}
+
+export async function callNapCat(baseUrl, accessToken, action, params, { signal, timeout = 15000, maxResponseBytes, fetchImpl = fetch } = {}) {
+    const url = napcatActionUrl(baseUrl, action);
+    const resp = await fetchImpl(url, {
         method: 'POST',
         headers: buildHeaders(accessToken),
         body: JSON.stringify(params),
+        redirect: 'error',
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout)
     });
 

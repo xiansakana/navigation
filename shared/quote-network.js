@@ -1,6 +1,15 @@
 import dns from 'node:dns';
 import net from 'node:net';
 
+const QUOTE_HOSTS = new Set([
+  'api.alpaca.markets', 'api.fund.eastmoney.com', 'api.gaotengasset.com', 'api.github.com',
+  'api.nasdaq.com', 'api.polygon.io', 'cdn.cboe.com', 'data.alpaca.markets', 'finnhub.io',
+  'fred.stlouisfed.org', 'hq.sinajs.cn', 'paper-api.alpaca.markets', 'push2.eastmoney.com',
+  'push2his.eastmoney.com', 'qt.gtimg.cn', 'query1.finance.yahoo.com', 'quote.eastmoney.com',
+  'stock.finance.sina.com.cn', 'web.ifzq.gtimg.cn', 'www.chinaamc.com.hk',
+  'www.gaotengasset.com', 'fundsuggest.eastmoney.com'
+]);
+
 // Opt in only in the two market-data services. Keep address fallback, but allow
 // cross-border IPv4 TCP handshakes to finish before trying an unreachable IPv6.
 export function configureQuoteNetwork({ dnsApi = dns, netApi = net } = {}) {
@@ -57,12 +66,34 @@ async function deadline(operation, remainingMs, abort) {
   finally { clearTimeout(timer); }
 }
 
+async function fetchQuoteResponse(url, options, fetchImpl) {
+  let current = new URL(url);
+  for (let redirects = 0; ; redirects += 1) {
+    const response = await fetchImpl(current.href, { ...options, redirect: 'manual' });
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+    const location = response.headers?.get?.('location');
+    try { await response.body?.cancel?.(); } catch { /* The redirect response is discarded. */ }
+    if (!location || redirects >= 5) throw new Error('行情请求重定向无效');
+    let next;
+    try { next = new URL(location, current); } catch { throw new Error('行情请求重定向无效'); }
+    if (next.protocol !== 'https:' || next.username || next.password || next.origin !== current.origin) {
+      throw new Error('行情请求重定向目标不允许');
+    }
+    current = next;
+  }
+}
+
 export async function fetchQuoteResource(url, {
-  headers = {}, redirect = 'follow', retries = 2, timeoutMs = 12000, json = true, encoding = 'utf-8',
+  headers = {}, retries = 2, timeoutMs = 12000, json = true, encoding = 'utf-8',
   rateLimitDelayMs = 500, fetchImpl = globalThis.fetch,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console
 } = {}) {
-  const host = new URL(url).hostname;
+  let target;
+  try { target = new URL(url); } catch { throw new Error('行情请求地址无效'); }
+  const host = target.hostname.toLowerCase();
+  if (target.protocol !== 'https:' || target.username || target.password || !QUOTE_HOSTS.has(host)) {
+    throw new Error('行情请求地址不在允许的行情来源内');
+  }
   const maxRetries = Number.isInteger(retries) ? Math.max(0, Math.min(2, retries)) : 2;
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     const controller = new AbortController();
@@ -71,7 +102,7 @@ export async function fetchQuoteResource(url, {
     const abort = () => controller.abort();
     let phase = '连接/响应头';
     try {
-      const response = await deadline(() => fetchImpl(url, { headers, redirect, signal: controller.signal }), remaining(), abort);
+      const response = await deadline(() => fetchQuoteResponse(url, { headers, signal: controller.signal }, fetchImpl), remaining(), abort);
       if (!response.ok) {
         const error = new Error(`HTTP ${response.status}`);
         error.status = response.status;

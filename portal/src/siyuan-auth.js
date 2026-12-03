@@ -5,7 +5,8 @@ export function parseCookieHeader(cookieHeader) {
     (cookieHeader || '').split(';').forEach(function(part) {
         var i = part.indexOf('=');
         if (i < 0) return;
-        out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+        var key = part.slice(0, i).trim();
+        Object.defineProperty(out, key, { value: part.slice(i + 1).trim(), enumerable: true, writable: true, configurable: true });
     });
     return out;
 }
@@ -105,8 +106,15 @@ export function resolveSiyuanRedirectTarget(service, browserUrl, userAgent, siyu
     if (!to || to === '/') {
         to = siyuanEntryPath(userAgent);
     }
-    if (!to.startsWith('/')) to = '/' + to;
     var prefix = service.path.replace(/\/$/, '');
-    if (to.startsWith(prefix + '/') || to === prefix) return to;
-    return prefix + to;
+    if (to.startsWith('//') || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(to)) {
+        return prefix + siyuanEntryPath(userAgent);
+    }
+    var target;
+    try { target = new URL(to.startsWith('/') ? to : '/' + to, 'http://portal.local'); }
+    catch { return prefix + siyuanEntryPath(userAgent); }
+    if (target.origin !== 'http://portal.local') return prefix + siyuanEntryPath(userAgent);
+    var pathname = target.pathname.startsWith(prefix + '/') || target.pathname === prefix
+        ? target.pathname : prefix + target.pathname;
+    return pathname + target.search + target.hash;
 }

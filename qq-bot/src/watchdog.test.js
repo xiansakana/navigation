@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { createWatchdogStore, startLoginWatchdog, loginAlertChannels } from './watchdog.js';
+import { createWatchdogStore, startLoginWatchdog, loginAlertChannels, watchdogIntervalMs } from './watchdog.js';
 const require = createRequire(import.meta.url);
 const Database = require('../../portal/node_modules/better-sqlite3');
 
@@ -20,6 +20,15 @@ function fixture(t) {
   });
   return { create, config, store, sent, online: value => { online = value; }, reachable: value => { reachable = value; }, failSlack: value => { failSlack = value; }, advance: ms => { clock += ms; }, restarts: () => restarts };
 }
+
+test('watchdog interval is bounded for malformed or extreme configuration', () => {
+  assert.equal(watchdogIntervalMs(undefined), 60000);
+  assert.equal(watchdogIntervalMs(30000), 30000);
+  assert.equal(watchdogIntervalMs(1), 1000);
+  assert.equal(watchdogIntervalMs(7200000), 3600000);
+  assert.equal(watchdogIntervalMs(Infinity), 60000);
+  assert.equal(watchdogIntervalMs(-1), 60000);
+});
 
 test('online false good true alerts independently, deduplicates across restart, and reports recovery once', async t => {
   const f = fixture(t), w = f.create();
