@@ -76,8 +76,18 @@ async function fetchQuoteResponse(url, options, fetchImpl) {
     if (!location || redirects >= 5) throw new Error('行情请求重定向无效');
     let next;
     try { next = new URL(location, current); } catch { throw new Error('行情请求重定向无效'); }
-    if (next.protocol !== 'https:' || next.username || next.password || next.origin !== current.origin) {
+    const cboeMigration = current.origin === 'https://cdn.cboe.com' && next.origin === 'https://cdn-api.cboe.com'
+      && /^\/api\/global\/(?:delayed_quotes\/(?:options|quotes)\/[A-Z0-9_.-]+\.json|us_indices\/daily_prices\/[A-Z0-9_.-]+\.csv)$/i.test(current.pathname)
+      && next.pathname === current.pathname && !current.search && !next.search && !next.hash;
+    if (next.protocol !== 'https:' || next.username || next.password || (next.origin !== current.origin && !cboeMigration)) {
       throw new Error('行情请求重定向目标不允许');
+    }
+    if (cboeMigration) {
+      const headers = new Headers(options.headers);
+      // The replacement Cboe host only serves public data. Never forward credentials.
+      options = { ...options, headers: Object.fromEntries(
+        [...headers].filter(([name]) => name === 'accept' || name === 'user-agent')
+      ) };
     }
     current = next;
   }

@@ -86,3 +86,20 @@ test('quote fetcher follows same-origin redirects and rejects cross-origin redir
   }), /重定向目标不允许/);
   assert.equal(requests, 1);
 });
+
+test('Cboe public data can redirect to the same path on its replacement API host without credentials', async () => {
+  const path = '/api/global/delayed_quotes/options/QQQ.json';
+  const calls = [];
+  const headers = { Accept: 'application/json', Authorization: 'Bearer fixture', Cookie: 'fixture=1',
+    'APCA-API-SECRET-KEY': 'fixture' };
+  await fetchQuoteResource('https://cdn.cboe.com' + path, { headers, retries: 0,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, headers: options.headers });
+      if (calls.length === 1) return new Response(null, { status: 307, headers: { Location: 'https://cdn-api.cboe.com' + path } });
+      return Response.json({ data: { options: [] } });
+    } });
+  assert.deepEqual(calls[1], { url: 'https://cdn-api.cboe.com' + path, headers: { accept: 'application/json' } });
+  await assert.rejects(fetchQuoteResource('https://cdn.cboe.com' + path, { retries: 0, logger: null,
+    fetchImpl: async () => new Response(null, { status: 307, headers: { Location: 'https://cdn-api.cboe.com' + path + '?extra=1' } })
+  }), /重定向目标不允许/);
+});
