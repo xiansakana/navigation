@@ -19,15 +19,15 @@ if(!ws && nap.network.websocketServers.some(s=>s.enable && Number(s.port)===3001
 if(!ws){ws={name:'bookkeeping-receiver'};nap.network.websocketServers.push(ws);}
 Object.assign(ws,{enable:true,host:'0.0.0.0',port:3001,messagePostFormat:'array',reportSelfMessage:false,token:bot.napcat.accessToken,enableForcePushEvent:true,heartbeatInterval:30000,debug:false});
 bot.bookkeeping={...bot.bookkeeping,enabled:true,wsUrl:'ws://127.0.0.1:3001',portalUrl:'http://127.0.0.1:'+(portal.server?.port || 8080)};
+function chmodPrivate(filePath) {
+  const fd=fs.openSync(filePath,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0));
+  try { if(!fs.fstatSync(fd).isFile())throw new Error('配置备份必须是普通文件');fs.fchmodSync(fd,0o600); }
+  finally { fs.closeSync(fd); }
+}
 function save(file,data,backup=file+'.before-qq-bookkeeping') {
   fs.mkdirSync(path.dirname(backup),{recursive:true});
   try { fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL); }
   catch(error) { if(error.code!=='EEXIST')throw error; }
-  const chmodPrivate=filePath=>{
-    const fd=fs.openSync(filePath,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0));
-    try { if(!fs.fstatSync(fd).isFile())throw new Error('配置备份必须是普通文件');fs.fchmodSync(fd,0o600); }
-    finally { fs.closeSync(fd); }
-  };
   chmodPrivate(backup);
   const temp=file+'.qq-tmp-'+randomUUID();
   let fd;
@@ -45,7 +45,8 @@ function save(file,data,backup=file+'.before-qq-bookkeeping') {
 save(napPath,nap);
 const botBackup=path.join(root,'qq-bot/data/bookkeeping/config.before-qq-bookkeeping.json');
 fs.mkdirSync(path.dirname(botBackup),{recursive:true});
-if(!fs.existsSync(botBackup))fs.writeFileSync(botBackup,originalBot,{mode:0o600,flag:'wx'});
-fs.chmodSync(botBackup,0o600);
+try { fs.writeFileSync(botBackup,originalBot,{mode:0o600,flag:'wx'}); }
+catch(error) { if(error.code!=='EEXIST')throw error; }
+chmodPrivate(botBackup);
 saveConfig(bot,botPath);
 console.log('QQ记账接收配置已启用（本机3001，array事件）；已保留原配置备份。请重启NapCat和qq-bot。');
