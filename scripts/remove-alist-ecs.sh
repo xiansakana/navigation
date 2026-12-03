@@ -72,6 +72,24 @@ if ss -ltnH 'sport = :5244' | grep -q .; then
     echo "Port 5244 is still listening after AList retirement." >&2
     exit 1
 fi
+if docker network inspect alist_default >/dev/null 2>&1; then
+    network_endpoints="$(docker network inspect --format '{{json .Containers}}' alist_default)"
+    if [[ "$network_endpoints" != "{}" && "$network_endpoints" != "null" ]]; then
+        echo "AList Docker network still has attached containers: $network_endpoints" >&2
+        exit 1
+    fi
+    docker network rm alist_default
+fi
+for stale_secret in "$ROOT/alist/.env" "$ROOT/alist/tokens.env"; do
+    if [[ -L "$stale_secret" ]]; then
+        rm -- "$stale_secret"
+    elif [[ -f "$stale_secret" ]]; then
+        rm -- "$stale_secret"
+    elif [[ -e "$stale_secret" ]]; then
+        echo "Refusing to remove unexpected AList credential path: $stale_secret" >&2
+        exit 1
+    fi
+done
 remaining_images="$(docker image ls --format '{{.Repository}}:{{.Tag}}' | awk 'tolower($0) ~ /alist/')"
 if [[ -n "$remaining_images" ]]; then
     echo "AList-tagged images remain, possibly because another container uses them:" >&2
@@ -84,5 +102,15 @@ for retained_dir in "$ROOT/alist/data" "$ROOT/alist/files"; do
         exit 1
     fi
     du -sh "$retained_dir"
+done
+if docker network inspect alist_default >/dev/null 2>&1; then
+    echo "AList Docker network still exists after retirement." >&2
+    exit 1
+fi
+for stale_secret in "$ROOT/alist/.env" "$ROOT/alist/tokens.env"; do
+    if [[ -e "$stale_secret" || -L "$stale_secret" ]]; then
+        echo "AList credential file remains after retirement: $stale_secret" >&2
+        exit 1
+    fi
 done
 echo "AList is stopped and unreachable; legacy data directories remain on disk."
