@@ -7,6 +7,20 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 const agent = 'NavigationKnowledge/1.0';
+const trustedDownloadDomains = ['115.com', '115cdn.com', '115cdn.net'];
+
+function downloadUrl(rawUrl, baseUrl) {
+  if (typeof rawUrl !== 'string') throw new Error('115下载地址无效');
+  let url, base;
+  try { url = new URL(rawUrl); base = new URL(baseUrl); }
+  catch { throw new Error('115下载地址无效'); }
+  const sameOrigin = url.origin === base.origin;
+  const trusted115 = url.protocol === 'https:' && !url.port && trustedDownloadDomains.some(domain =>
+    url.hostname === domain || url.hostname.endsWith('.' + domain));
+  if (url.username || url.password || url.hash || (!sameOrigin && !trusted115)) throw new Error('115下载地址无效');
+  return url;
+}
+
 export function storageConfig(uid) {
   const file = process.env.KNOWLEDGE_STORAGE_CONFIG || fileURLToPath(new URL('../data/knowledge-storage.json', import.meta.url));
   let config;
@@ -25,10 +39,14 @@ export function sourcePath(config, uid, doc) {
   return `${config.rootPath}/${owner}/${doc.id}/source${extension}`;
 }
 export class OpenListStorage {
-  constructor(config) { if (!config) throw new Error('115存储尚未配置'); this.config = config; }
+  constructor(config, fetchImpl = globalThis.fetch) {
+    if (!config) throw new Error('115存储尚未配置');
+    this.config = config;
+    this.fetch = fetchImpl;
+  }
   async api(route, data, options = {}) {
     try {
-      const response = await fetch(new URL('/api' + route, this.config.baseUrl), {
+      const response = await this.fetch(new URL('/api' + route, this.config.baseUrl), {
         method: options.method || 'POST', redirect: 'error',
         headers: { Authorization: this.config.token, 'User-Agent': agent, 'Content-Type': 'application/json', ...options.headers },
         body: options.body || JSON.stringify(data), duplex: options.body ? 'half' : undefined,
@@ -67,10 +85,9 @@ export class OpenListStorage {
   async download(objectPath, range, signal) {
     this.validatePath(objectPath);
     const meta = await this.api('/fs/get', { path: objectPath, password: '' });
-    const url = new URL(meta.raw_url);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('115下载地址无效');
+    const url = downloadUrl(meta.raw_url, this.config.baseUrl);
     try {
-      return await fetch(url, { headers: { 'User-Agent': agent, ...(range ? { Range: range } : {}) },
+      return await this.fetch(url, { redirect: 'error', headers: { 'User-Agent': agent, ...(range ? { Range: range } : {}) },
         signal: AbortSignal.any([AbortSignal.timeout(3600000), ...(signal ? [signal] : [])]) });
     } catch { throw new Error('115视频读取失败'); }
   }

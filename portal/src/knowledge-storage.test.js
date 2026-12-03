@@ -128,6 +128,31 @@ test('source object names cannot escape owner or document directories', () => {
   assert.throws(() => storage.validatePath('/115/Library/../../other'), /路径无效/);
 });
 
+test('115 raw downloads stay on the configured origin or trusted HTTPS CDN and reject redirects', async () => {
+  const config = { baseUrl: 'https://openlist.example', token: 'private-admin-token', rootPath: '/115/Library' };
+  const objectPath = '/115/Library/' + 'a'.repeat(24) + '/' + 'b'.repeat(32) + '/source.mp4';
+  const calls = [];
+  const storage = new OpenListStorage(config, async (input, options) => {
+    const url = new URL(input); calls.push({ url, options });
+    if (url.pathname === '/api/fs/get') return new Response(JSON.stringify({ code: 200, data: { raw_url: 'https://cdnfhnfile.115cdn.net/source?ticket=test' } }), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(Buffer.from([1]), { status: 206 });
+  });
+  const response = await storage.download(objectPath);
+  assert.equal(response.status, 206);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url.hostname, 'cdnfhnfile.115cdn.net');
+  assert.equal(calls[1].options.redirect, 'error');
+
+  let rawRequestCount = 0;
+  const untrusted = new OpenListStorage(config, async input => {
+    rawRequestCount++;
+    if (new URL(input).pathname === '/api/fs/get') return new Response(JSON.stringify({ code: 200, data: { raw_url: 'http://169.254.169.254/latest/meta-data' } }), { headers: { 'Content-Type': 'application/json' } });
+    throw new Error('unsafe raw URL was requested');
+  });
+  await assert.rejects(untrusted.download(objectPath), /115下载地址无效/);
+  assert.equal(rawRequestCount, 1);
+});
+
 test('failed cloud deletion keeps object and can retry without broad directory removal', async () => fixture(async ({ store, item, storage, remote, data, failDelete }) => {
   const source = store.sources.get('owner', item.id); remote.set(source.object_path, data);
   failDelete(true); await assert.rejects(storage.remove(source.object_path), /115暂时不可用/); assert.equal(remote.size, 1);
