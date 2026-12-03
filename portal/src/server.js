@@ -49,7 +49,6 @@ import {
     resolveRoute,
     canonicalPortalPagePath,
     resolveProxyContext,
-    isAlistPublicSharePath,
     getServiceEntryHref,
     napcatCanonicalWebuiPath,
     siyuanEntryPath
@@ -462,12 +461,9 @@ async function handleProxyRouteAsync(req, res, presetCtx) {
 
     var proxySession = null;
     var dataAccess = null;
-    var alistSharePublic = ctx.service.id === 'alist'
-        && isAlistPublicSharePath(browserUrl.pathname, req.method);
-    if (isPublicProxyService(ctx.service) || alistSharePublic) {
+    if (isPublicProxyService(ctx.service)) {
         // 无需 Portal 登录；读写限制由上游发布内核（:6808 只读模式）负责。
         // 思源 API 即使用 POST 拉取文档，不可在 Portal 层拦截 POST。
-        // AList /s/ /sd/ /sp/ 短链分享对访客开放。
         try {
             const rbac = await readIdentity();
             const publicSession = resolveRequestUser(req, config, rbac);

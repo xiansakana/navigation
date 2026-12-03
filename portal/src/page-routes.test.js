@@ -1,25 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalPortalPagePath, isAlistPublicSharePath, resolveRoute } from './router.js';
+import { canonicalPortalPagePath, resolveRoute } from './router.js';
 import { buildMenusFromServices } from './rbac.js';
 import { handleOAuthCallback } from './oauth.js';
-
-test('AList shares expose only the registered anonymous routes and methods', () => {
-  assert.equal(isAlistPublicSharePath('/alist/s/example', 'GET'), true);
-  assert.equal(isAlistPublicSharePath('/alist/sd/example/file.txt', 'HEAD'), true);
-  assert.equal(isAlistPublicSharePath('/alist/sp/example/file.txt', 'PUT'), false);
-  assert.equal(isAlistPublicSharePath('/alist/assets/app.js', 'GET'), true);
-  assert.equal(isAlistPublicSharePath('/alist/assets/app.js', 'POST'), false);
-  assert.equal(isAlistPublicSharePath('/alist/api/public/share/info', 'GET'), true);
-  for (const path of ['auth', 'list', 'get']) {
-    assert.equal(isAlistPublicSharePath('/alist/api/public/share/' + path, 'POST'), true);
-    assert.equal(isAlistPublicSharePath('/alist/api/public/share/' + path, 'OPTIONS'), true);
-    assert.equal(isAlistPublicSharePath('/alist/api/public/share/' + path, 'DELETE'), false);
-  }
-  assert.equal(isAlistPublicSharePath('/alist/api/public/share-preview', 'GET'), false);
-  assert.equal(isAlistPublicSharePath('/alist/api/public/share/list/history', 'POST'), false);
-  assert.equal(isAlistPublicSharePath('/alist/api/share/create', 'POST'), false);
-});
 
 test('login and admin aliases stay in Portal even with a proxied referer', () => {
     const services = [{ id: 'notes', type: 'proxy', path: '/notes', internalUrl: 'http://localhost:6806' }];

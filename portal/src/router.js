@@ -1,26 +1,5 @@
 import { PORTAL_MODULES, findModuleApi } from './modules.js';
 
-const ALIST_SHARE_POST_PATHS = new Set([
-  '/alist/api/public/share/auth',
-  '/alist/api/public/share/list',
-  '/alist/api/public/share/get'
-]);
-const ALIST_SHARE_INFO_PATH = '/alist/api/public/share/info';
-
-export function isAlistPublicSharePath(pathname, method = 'GET') {
-  const isRead = method === 'GET' || method === 'HEAD';
-  if (pathname === ALIST_SHARE_INFO_PATH) return isRead || method === 'OPTIONS';
-  if (ALIST_SHARE_POST_PATHS.has(pathname)) return method === 'POST' || method === 'OPTIONS';
-  if (/^\/alist\/(s|sd|sp)\//.test(pathname)) return isRead || method === 'OPTIONS';
-
-  return isRead && (
-    pathname.startsWith('/alist/assets/')
-    || pathname.startsWith('/alist/static/')
-    || pathname === '/alist/favicon.ico'
-    || pathname === '/alist/manifest.json'
-  );
-}
-
 /**
  * Portal 统一路由：请求分流优先级
  *

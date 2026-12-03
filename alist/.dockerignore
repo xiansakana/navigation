@@ -1,7 +1,0 @@
-*
-!Dockerfile
-!Dockerfile.security
-!security/
-!security/go.mod
-!security/go.sum
-!security/oidc-v3.patch

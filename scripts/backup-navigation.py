@@ -171,7 +171,7 @@ def backup(root, destination, keep=7, database=None, logical=False, postgres_ser
                         candidates[name] = snapshot_file
                     else:
                         candidates[name] = file
-            for service in ['portal', 'stock-manage', 'qqq-dip', 'qq-bot', 'torn-toolbox-desktop', 'piclist', 'alist', 'siyuan-share']:
+            for service in ['portal', 'stock-manage', 'qqq-dip', 'qq-bot', 'torn-toolbox-desktop', 'piclist', 'siyuan-share']:
                 for pattern in ['config*.json', '*.env', '.env', 'config.php']:
                     for file in (root / service).glob(pattern):
                         if file.is_file() and not file.is_symlink():

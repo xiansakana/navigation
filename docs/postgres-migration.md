@@ -93,7 +93,7 @@ NAVIGATION_POSTGRES_URL=postgresql://…/navigation
 NAVIGATION_POSTGRES_DATABASE=navigation
 ```
 
-同时保留全部模块级 `NAVIGATION_*_POSTGRES_URL`（值与统一连接一致）。SQLite 文件和 `config.json` 原样保留用于回滚；未迁移的独立外部服务（SiYuan、AList、PicList、NapCat 等）不受此变量影响。
+同时保留全部模块级 `NAVIGATION_*_POSTGRES_URL`（值与统一连接一致）。SQLite 文件和 `config.json` 原样保留用于回滚；未迁移的独立外部服务（SiYuan、PicList、NapCat 等）不受此变量影响。
 
 四个模块使用以下模块级变量：
 

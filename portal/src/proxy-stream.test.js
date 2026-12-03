@@ -28,12 +28,12 @@ test('uploads reach upstream before completion and preserve chunked bytes', { ti
     req.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Security-Policy': "default-src 'none'" }); res.end(String(total)); });
   });
   upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
-  const portal = http.createServer((req, res) => void proxyHttpRequest({ id: 'alist', path: '/alist', internalUrl: `http://127.0.0.1:${upstream.address().port}` }, req, res));
+  const portal = http.createServer((req, res) => void proxyHttpRequest({ id: 'proxy-test', path: '/test', internalUrl: `http://127.0.0.1:${upstream.address().port}` }, req, res));
   portal.listen(0, '127.0.0.1'); await once(portal, 'listening');
   let client;
   try {
     const response = new Promise((resolve, reject) => {
-      client = http.request({ hostname: '127.0.0.1', port: portal.address().port, path: '/alist/upload', method: 'PUT' }, res => {
+      client = http.request({ hostname: '127.0.0.1', port: portal.address().port, path: '/test/upload', method: 'PUT' }, res => {
         const chunks = []; res.on('data', chunk => chunks.push(chunk));
         res.on('end', () => resolve({ body: Buffer.concat(chunks).toString(), csp: res.headers['content-security-policy'] }));
       });
@@ -91,18 +91,18 @@ test('proxy ignores a client-supplied X-Forwarded-Host', { timeout: 10000 }, asy
     res.end(JSON.stringify(received));
   });
   upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
-  const portal = http.createServer((req, res) => void proxyHttpRequest({ id: 'alist', path: '/alist', internalUrl: `http://127.0.0.1:${upstream.address().port}` }, req, res));
+  const portal = http.createServer((req, res) => void proxyHttpRequest({ id: 'proxy-test', path: '/test', internalUrl: `http://127.0.0.1:${upstream.address().port}` }, req, res));
   portal.listen(0, '127.0.0.1'); await once(portal, 'listening');
   try {
     const response = await new Promise((resolve, reject) => {
-      const client = http.get({ hostname: '127.0.0.1', port: portal.address().port, path: '/alist/s/example',
+      const client = http.get({ hostname: '127.0.0.1', port: portal.address().port, path: '/test/path',
         headers: { Host: 'saoyu.fun', 'X-Forwarded-Host': 'attacker.example' } }, res => {
         const chunks = []; res.on('data', chunk => chunks.push(chunk));
         res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
       });
       client.on('error', reject);
     });
-    assert.deepEqual(response, { host: 'saoyu.fun', forwardedHost: 'saoyu.fun' });
+    assert.deepEqual(response, { host: `127.0.0.1:${upstream.address().port}`, forwardedHost: 'saoyu.fun' });
     assert.deepEqual(received, response);
   } finally {
     portal.closeAllConnections(); upstream.closeAllConnections();

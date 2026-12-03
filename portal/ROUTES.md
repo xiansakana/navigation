@@ -19,7 +19,6 @@
 | 博客动态 | `/#blog-section`（首页内模块） |
 | 笔记 | `/notes/`（自动进入电脑或手机界面） |
 | 笔记发布站 | `/publish/` |
-| AList 网盘 | `/alist/` |
 | NapCat 管理 | `/napcat/webui`（上游应用入口） |
 | PicList 图床 | `/piclist/manage`（Portal 管理页） |
 | 通知管理 | `/notifications/` |

@@ -30,6 +30,7 @@ piclist/.env
 piclist/data/node_modules/
 piclist/data/package.json
 piclist/data/package-lock.json
+# Legacy AList data is retained on ECS while the module is retired; never commit or remove it automatically.
 alist/data/
 alist/files/
 alist/.env

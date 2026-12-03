@@ -26,9 +26,7 @@ PicList 从 `piclist/pnpm-lock.yaml` 构建。升级前可运行 `bash piclist/d
 
 Portal 通过 `navigation-piclist-config.socket` 保存当前上传配置，并通过现有的 `navigation-piclist-control.socket` 重启 PicList。保存服务只写 PicList 配置所在的数据目录，保存请求串行处理。浏览器的保存和重启仍要求原编辑权限及同源请求。
 
-AList 用固定的 Alpine 3.24 镜像运行上游发布的二进制和入口脚本。部署通过容器健康检查验收，并保留可回滚的前一个镜像。`alist/data` 仅服务所属的本机账号可读写。重新运行配置脚本时，同一个 B2 存储桶和端点会沿用现有 AList 凭据。新建或轮换独立密钥时，通过受保护的环境同时提供 `ALIST_B2_ACCESS_KEY_ID` 和 `ALIST_B2_SECRET_ACCESS_KEY`。
-
-在独立构建环境先执行 `docker compose -f alist/docker-compose.yml build alist` 构建运行层，再用 `docker build -f alist/Dockerfile.security -t <候选镜像> alist` 编译指定上游提交与固定 Go 依赖。复扫并验证候选后，可用 `alist/.env` 的 `ALIST_IMAGE` 指定已导入的候选镜像，再通过 `--only alist` 部署。
+AList 网盘模块已移除。部署 Portal 时会从 `portal/config.json` 清除旧服务入口，重启并验收 Portal 后停止并移除 `alist` 容器及所有未被其他容器使用的 AList 标记镜像。为避免误删用户文件，旧目录 `/opt/navigation/alist/data` 和 `/opt/navigation/alist/files` 会保留在 ECS，但不再被容器挂载或服务访问；确认不需要恢复后再单独清理。知识库的 115 归档由独立的回环 OpenList 服务提供，仍使用本机 `127.0.0.1:15244`。
 
 PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。
 

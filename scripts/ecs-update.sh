@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在 ECS 上更新 navigation 仓库并重启服务
-# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only checkout-permissions,postgres-app-role,postgres-admin-rotate,postgres-backup-role,origin-https,origin-peer-log,origin-peer-access,origin-client-observe,origin-client-enforce,origin-log-redaction,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist,alist]
+# 用法: ./scripts/ecs-update.sh --expected-sha <已推送的提交> [--only checkout-permissions,postgres-app-role,postgres-admin-rotate,postgres-backup-role,origin-https,origin-peer-log,origin-peer-access,origin-client-observe,origin-client-enforce,origin-log-redaction,knowledge-storage-worker,node-systemd-helpers,pm2-node,codex-update,codex-worker,torn-monitor-worker,undercut,company,qq-bot,portal,napcat,stock-manage,qqq-dip,siyuan,siyuan-gateway,siyuan-share,piclist]
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -261,11 +261,11 @@ if should_run portal; then
     if [ -f "$ROOT/scripts/sync-portal-siyuan-publish.py" ]; then
         python3 "$ROOT/scripts/sync-portal-siyuan-publish.py" "$ROOT/portal/config.json" || true
     fi
-    if [ -f "$ROOT/scripts/sync-portal-alist.py" ]; then
-        python3 "$ROOT/scripts/sync-portal-alist.py" "$ROOT/portal/config.json" || true
-    fi
     if [ -f "$ROOT/scripts/sync-share-site-url.py" ]; then
         python3 "$ROOT/scripts/sync-share-site-url.py" || true
+    fi
+    if [[ "$ROOT" == /opt/navigation ]]; then
+        python3 "$ROOT/scripts/remove-portal-service.py" "$ROOT/portal/config.json" alist
     fi
     cd "$ROOT/portal"
     npm ci --omit=dev
@@ -302,6 +302,9 @@ if should_run portal; then
         )
     else
         echo "portal 未运行，请先配置 config.json 并执行 ./deploy-ecs.sh"
+    fi
+    if [[ "$ROOT" == /opt/navigation ]]; then
+        bash "$ROOT/scripts/remove-alist-ecs.sh"
     fi
 fi
 
@@ -405,12 +408,6 @@ if should_run piclist; then
     if [ -f "$ROOT/scripts/patch-siyuan-picgo-paste.py" ]; then
         python3 "$ROOT/scripts/patch-siyuan-picgo-paste.py" || true
     fi
-fi
-
-if should_run alist; then
-    echo "==> alist"
-    cd "$ROOT/alist"
-    bash deploy-ecs.sh
 fi
 
 if should_run napcat; then

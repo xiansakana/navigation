@@ -68,7 +68,7 @@ test('PM2 and Docker projection never exposes environment, commands, paths or la
   assert.equal(process.memoryBytes, 1024);
   assert.doesNotMatch(JSON.stringify(process), /SECRET|env|args|exec_path/);
   assert.deepEqual(parsePm2Output('PM2 upgrade notice\n' + JSON.stringify([item]) + '\n'), [item]);
-  const containers = publicContainers([{ ID: 'abc', Names: 'alist', State: 'exited', Labels: 'SECRET', Command: 'SECRET' }], []);
+  const containers = publicContainers([{ ID: 'abc', Names: 'test-container', State: 'exited', Labels: 'SECRET', Command: 'SECRET' }], []);
   assert.equal(containers[0].cpuPercent, null);
   assert.doesNotMatch(JSON.stringify(containers), /SECRET/);
 });
@@ -76,7 +76,7 @@ test('PM2 and Docker projection never exposes environment, commands, paths or la
 test('collector socket accepts metrics and fails closed on malformed or oversized responses', async (t) => {
   const name = 'navigation-resource-test-' + randomUUID();
   const endpoint = process.platform === 'win32' ? '\\\\.\\pipe\\' + name : '\0' + name;
-  const snapshot = { processes: [{ name: 'portal' }], containers: [{ name: 'alist' }],
+  const snapshot = { processes: [{ name: 'portal' }], containers: [{ name: 'test-container' }],
     sources: { pm2: true, docker: true, dockerStats: true }, warnings: [] };
   let payload = JSON.stringify(snapshot);
   const server = createServer((socket) => {

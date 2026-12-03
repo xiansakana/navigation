@@ -24,8 +24,6 @@ function pickHeaders(reqHeaders, extra, opts) {
         'cookie', 'user-agent', 'referer', 'origin',
         'x-portal-user-id', 'x-portal-username', 'x-portal-permissions', portfolioProxyHeader,
         'range', 'if-range',
-        // AList 上传/操作依赖这些自定义头；丢掉 File-Path 会报 storage not found
-        'file-path', 'as-task', 'password', 'overwrite',
         'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions'
     ];
     if (options.allowEncoding) keys.push('accept-encoding');
@@ -156,7 +154,6 @@ function rewriteLocation(location, service, userAgent, upstreamUrl) {
         var loc = new URL(location, upstreamUrl || service.internalUrl);
         var base = new URL(service.internalUrl);
         if (loc.origin === base.origin) {
-            // AList 等 site_url=/alist 时 Location 已带公开前缀，勿再叠一层
             if (alreadyUnderPrefix(loc.pathname, prefix)) {
                 var keepSearch = service.id === 'napcat'
                     ? stripTokenQuery(loc.search)
@@ -259,8 +256,7 @@ function injectProxiedBackLink(html, variant) {
     var positionByVariant = {
         notes: '.portal-proxied-back--notes{top:8px!important;left:172px!important;right:auto!important;padding:5px 10px;font-size:13px;line-height:1.2}',
         napcat: '.portal-proxied-back--napcat{top:8px!important;left:132px!important;right:auto!important;padding:5px 10px;font-size:13px;line-height:1.2}',
-        publish: '.portal-proxied-back--publish{top:8px!important;left:172px!important;right:auto!important;padding:5px 10px;font-size:13px;line-height:1.2}',
-        alist: '.portal-proxied-back--alist{top:10px!important;left:12px!important;right:auto!important;padding:5px 10px;font-size:13px;line-height:1.2}'
+        publish: '.portal-proxied-back--publish{top:8px!important;left:172px!important;right:auto!important;padding:5px 10px;font-size:13px;line-height:1.2}'
     };
     var positionRule = positionByVariant[variant] || positionByVariant.publish;
     var css = '<style>'
@@ -268,9 +264,9 @@ function injectProxiedBackLink(html, variant) {
         + '.portal-proxied-back:hover{background:rgba(23,27,34,.95)}'
         + '@media (prefers-color-scheme:light){.portal-proxied-back{color:#152033;background:rgba(255,255,255,.92);border-color:rgba(15,23,42,.12);box-shadow:0 4px 16px rgba(15,23,42,.12)}.portal-proxied-back:hover{background:#fff}}'
         + positionRule
-        + '@media (max-width:768px){.portal-proxied-back--notes,.portal-proxied-back--napcat,.portal-proxied-back--publish,.portal-proxied-back--alist{top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;left:12px!important;right:auto!important;padding:8px 12px!important;font-size:14px!important;line-height:1.3!important}}'
+        + '@media (max-width:768px){.portal-proxied-back--notes,.portal-proxied-back--napcat,.portal-proxied-back--publish{top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;left:12px!important;right:auto!important;padding:8px 12px!important;font-size:14px!important;line-height:1.3!important}}'
         + '</style>';
-    // AList 等 SPA 会拦截 <a href="/"> 做前端路由 → 黑屏；必须强制整页跳转
+    // 上游 SPA 可能会拦截服务导航链接，必须强制整页跳转。
     var keeper = '<script>(function(){var c="portal-proxied-back portal-proxied-back--' + variant + '";'
         + 'function go(ev){if(ev){ev.preventDefault();ev.stopPropagation();if(ev.stopImmediatePropagation)ev.stopImmediatePropagation();}'
         + 'window.location.assign("/");}'
@@ -337,11 +333,10 @@ function injectPortalShell(html, service) {
     var portalCss = '<link rel="stylesheet" href="/portal.css?v=layout-20261018">';
     if (service.injectBar === false) {
         var isSiyuanAuthPage = service.id === 'notes' && html.includes('id="authCode"');
-        var skipShell = service.id === 'napcat' || service.id === 'siyuan-publish'
-            || service.id === 'alist' || isSiyuanAuthPage;
+        var skipShell = service.id === 'napcat' || service.id === 'siyuan-publish' || isSiyuanAuthPage;
         var headInject = skipShell ? '' : themeBoot + themeJs + toastJs + dialogJs + baseTag;
         if (!headInject && service.id !== 'napcat' && service.id !== 'notes'
-            && service.id !== 'siyuan-publish' && service.id !== 'alist') return html;
+            && service.id !== 'siyuan-publish') return html;
         if (headInject) html = html.replace('<head>', '<head>' + headInject);
         if (service.id === 'napcat') {
             html = injectNapcatTokenShim(html, service.adminToken, service.path);
@@ -349,7 +344,6 @@ function injectPortalShell(html, service) {
         }
         if (service.id === 'notes' && !isSiyuanAuthPage) html = injectProxiedBackLink(html, 'notes');
         if (service.id === 'siyuan-publish') html = injectProxiedBackLink(html, 'publish');
-        if (service.id === 'alist') html = injectProxiedBackLink(html, 'alist');
         return html;
     }
     var title = service.title || '服务';
@@ -497,10 +491,6 @@ export async function proxyHttpRequest(service, req, res) {
         }, { allowEncoding: pipeJson });
         if (service.id === 'notes' && req.headers['x-siyuan-app-id']) {
             headersOut['x-siyuan-app-id'] = req.headers['x-siyuan-app-id'];
-        }
-        // AList 用 Host/site_url 拼分享链接；有公网 Host 时优先传给上游
-        if (service.id === 'alist' && fwdHost && !String(fwdHost).includes('127.0.0.1')) {
-            headersOut.host = fwdHost;
         }
         if (body && body.length) {
             headersOut['content-length'] = String(body.length);
