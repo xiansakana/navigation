@@ -166,6 +166,7 @@ export function isPortalApi(pathname, method) {
     if (pathname === '/api/admin/data-policy' && ['GET', 'PUT'].includes(method)) return true;
     if (pathname === '/api/me/prefs' && method === 'PUT') return true;
     if (pathname === '/api/services' && method === 'GET') return true;
+    if (pathname === '/api/services/attention' && method === 'GET') return true;
     if (pathname === '/api/menus' && method === 'GET') return true;
     if (pathname === '/api/logout' && method === 'POST') return true;
     if (pathname === '/api/piclist/status' && method === 'GET') return true;

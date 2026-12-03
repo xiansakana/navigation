@@ -1,4 +1,4 @@
-import('./generated/login-view.js?v=1').then(({ mountLoginView }) => {
+import('./generated/login-view.js?v=2').then(({ mountLoginView }) => {
     mountLoginView(document.getElementById('login-view'));
 }).catch(() => {
     const error = document.createElement('p');

@@ -11,6 +11,14 @@ const US_MARKET_HOLIDAYS = new Set([
   '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'
 ]);
 
+const US_EQUITY_EARLY_CLOSES = new Set([
+  '2025-07-03', '2025-11-28', '2025-12-24', '2026-11-27', '2026-12-24', '2027-11-26'
+]);
+
+export function usEquityCloseMinutes(ymd) {
+  return (US_EQUITY_EARLY_CLOSES.has(ymd) ? 13 : 16) * 60;
+}
+
 export function nyParts(date = new Date()) {
   const fmt = new Intl.DateTimeFormat('en-US', {
     timeZone: NY_TZ,

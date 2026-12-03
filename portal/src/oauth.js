@@ -5,7 +5,8 @@ import {
     saveRbac,
     upsertOAuthUser
 } from './rbac.js';
-import { createSessionCookie } from './auth.js';
+import { clearSessionCookie, createSessionCookie } from './auth.js';
+import { mfaChallengeCookie } from './portal-mfa.js';
 import { fetchGoogleOAuth } from './google-oauth-network.js';
 
 const PROVIDERS = {
@@ -228,7 +229,7 @@ export function handleOAuthStart(providerId, req, res, config, secret) {
     res.end();
 }
 
-export async function handleOAuthCallback(providerId, req, res, config, secret, repository = { load: loadRbac, save: saveRbac }) {
+export async function handleOAuthCallback(providerId, req, res, config, secret, repository = { load: loadRbac, save: saveRbac }, audit = () => {}) {
     var setup = getProviderConfig(config, providerId);
     if (!setup) {
         res.writeHead(302, { Location: '/login/?error=' + encodeURIComponent('OAuth 未启用') });
@@ -252,11 +253,20 @@ export async function handleOAuthCallback(providerId, req, res, config, secret, 
     try {
         var profile = await resolveOAuthProfile(providerId, setup.cfg, setup.provider, code);
         var user = await saveOAuthLogin(repository, config, profile);
+        const options = cookieOptions(config);
+        if (user.mfa) {
+            res.writeHead(302, { Location: '/login/?factor=1', 'Set-Cookie': [
+                clearSessionCookie(options), clearStateCookie(options), mfaChallengeCookie(user, secret, options)
+            ] });
+            res.end();
+            return;
+        }
+        await audit('login-oauth', user.id);
         res.writeHead(302, {
             Location: '/',
             'Set-Cookie': [
-                createSessionCookie(user.id, secret, cookieOptions(config)),
-                clearStateCookie(cookieOptions(config))
+                createSessionCookie(user.id, secret, options),
+                clearStateCookie(options)
             ]
         });
         res.end();

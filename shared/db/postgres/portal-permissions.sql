@@ -21,6 +21,10 @@ GRANT SELECT ON navigation.navigation_schema_migrations, navigation.portfolio_us
 GRANT SELECT (key,value) ON navigation.meta TO navigation_portal;
 GRANT SELECT, INSERT, UPDATE ON navigation.rbac_snapshot TO navigation_portal;
 GRANT INSERT (actor_id,owner_id,module_id,scope,method,path,status,created_at) ON navigation.data_access_audit TO navigation_portal;
+CREATE OR REPLACE VIEW navigation.portal_security_audit WITH (security_barrier = true) AS
+  SELECT id, actor_id, owner_id, scope AS action, status, created_at
+  FROM navigation.data_access_audit WHERE module_id = 'portal-security';
+GRANT SELECT ON navigation.portal_security_audit TO navigation_portal;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.blog_comments, navigation.blog_images, navigation.blog_media,
   navigation.blog_media_cleanup, navigation.blog_post_tags, navigation.blog_posts, navigation.blog_video_parts,

@@ -9,7 +9,7 @@ export { siyuanEntryPath } from './router.js';
 
 function isPortalCookie(value) {
     const name = value.split('=', 1)[0].trim();
-    return name === 'portal_session' || name === 'portal_oauth_state' || name.startsWith('portal_scope_');
+    return name === 'portal_session' || name === 'portal_oauth_state' || name === 'portal_mfa' || name.startsWith('portal_scope_');
 }
 
 function serviceCookies(value) {
@@ -315,7 +315,7 @@ function injectNapcatTokenShim(html, token, mountPath) {
     return html.replace(/<head[^>]*>/i, function(m) { return m + shim; });
 }
 
-function injectPortalShell(html, service) {
+function injectPortalShell(html, service, upstreamPath) {
     if (!html.includes('<body')) return html;
     html = ensureViewportMeta(html);
     html = injectPageScripts(html);
@@ -328,7 +328,8 @@ function injectPortalShell(html, service) {
     var layoutBtn = '<button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false" aria-label="全宽布局"><span class="label">全宽</span></button>';
     var baseTag = '';
     if (service.injectBase !== false) {
-        baseTag = '<base href="' + service.path.replace(/\/$/, '') + '/">';
+        const quant = service.id === 'stock-manage' && /^\/quant(?:\/index\.html|\/)?$/.test(upstreamPath);
+        baseTag = '<base href="' + service.path.replace(/\/$/, '') + (quant ? '/quant/' : '/') + '">';
     }
     var portalCss = '<link rel="stylesheet" href="/portal.css?v=layout-20261018">';
     if (service.injectBar === false) {
@@ -559,7 +560,7 @@ export async function proxyHttpRequest(service, req, res) {
                 var buf = Buffer.concat(chunks);
                 var text = rewriteProxiedBody(buf.toString('utf8'), service, rewriteKind);
                 if (isHtml) {
-                    text = injectPortalShell(text, service);
+                    text = injectPortalShell(text, service, target.pathname);
                     if (service.id === 'siyuan-publish') {
                         text = injectSiyuanPublishShim(text, service.path.replace(/\/$/, ''));
                     }

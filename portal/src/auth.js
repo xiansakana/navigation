@@ -34,7 +34,8 @@ function sign(payload, secret) {
 export function createSessionCookie(userId, secret, options = {}) {
     const issuedAt = Date.now();
     const exp = issuedAt + SESSION_MAX_AGE_MS;
-    const payload = ['v2', Buffer.from(userId).toString('base64url'), issuedAt, crypto.randomBytes(16).toString('hex'), exp].join(':');
+    const parts = [Buffer.from(userId).toString('base64url'), issuedAt, crypto.randomBytes(16).toString('hex')];
+    const payload = options.mfaVersion ? ['v3', ...parts, options.mfaVersion, exp].join(':') : ['v2', ...parts, exp].join(':');
     var token = sign(payload, secret);
     return 'portal_session=' + encodeURIComponent(payload + '.' + token)
         + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + Math.floor(SESSION_MAX_AGE_MS / 1000) + (options.secure ? '; Secure' : '');
@@ -56,11 +57,13 @@ export function getSession(req, secret) {
     if (parts.length < 2) return null;
     const exp = Number(parts.at(-1));
     if (!Number.isSafeInteger(exp) || Date.now() >= exp) return null;
-    const modern = parts.length === 5 && parts[0] === 'v2' && /^[a-f0-9]{32}$/.test(parts[3]);
+    const mfaVersion = parts.length === 6 && parts[0] === 'v3' && /^[a-f0-9]{32}$/.test(parts[4]) ? parts[4] : null;
+    const modern = (mfaVersion || parts.length === 5 && parts[0] === 'v2') && /^[a-f0-9]{32}$/.test(parts[3]);
     const issuedAt = modern ? Number(parts[2]) : exp - SESSION_MAX_AGE_MS;
     if (!Number.isSafeInteger(issuedAt) || issuedAt + SESSION_MAX_AGE_MS !== exp) return null;
     const userId = modern ? Buffer.from(parts[1], 'base64url').toString('utf8') : parts.slice(0, -1).join(':');
-    return { userId, exp, issuedAt, legacyUsername: !modern, fingerprint: crypto.createHash('sha256').update(raw).digest('hex') };
+    return { userId, exp, issuedAt, legacyUsername: !modern, fingerprint: crypto.createHash('sha256').update(raw).digest('hex'),
+        ...(mfaVersion ? { mfaVersion } : {}) };
 }
 
 export async function revokePortalSession(session, repository, config) {
@@ -95,7 +98,8 @@ export function resolveSessionUser(session, config, rbac) {
     const legacyUsername = session.legacyUsername ?? !session.fingerprint;
     const user = findUserById(rbac, session.userId) || (legacyUsername ? findUserByUsername(rbac, session.userId) : null);
     if (!user || user.enabled === false) return null;
-    if (session.fingerprint && (rbac.revokedPortalSessions?.[session.fingerprint] > Date.now()
+    if (session.fingerprint && ((user.mfa && session.mfaVersion !== user.mfa.version)
+        || rbac.revokedPortalSessions?.[session.fingerprint] > Date.now()
         || session.issuedAt <= (user.sessionsRevokedAt || 0))) return null;
     return { user, permissions: resolveLoggedInPermissions(rbac, user, config), rbac };
 }

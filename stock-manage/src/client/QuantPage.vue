@@ -6,6 +6,7 @@ import {
   renderBacktestHistory, renderPaper as renderPaperTables, renderReturnChart, renderSignalBody
 } from './quant-views';
 import KlineModal from './KlineModal.vue';
+import QuantRisk from './QuantRisk.vue';
 
 const DEFAULT_CONFIG = Object.freeze({
   rsiPeriod: 14, rsiOverbought: 58, rsiOversold: 42, macdFast: 12, macdSlow: 26, macdSignal: 9,
@@ -318,6 +319,9 @@ async function syncPaper() {
     paperNote.value = paper.value.updatedAt
       ? `最后同步 ${formatDate(paper.value.updatedAt, true)} · 当前 ${paper.value.holdings.length} 个持仓`
       : '尚未同步策略信号。';
+    if (paper.value.skipped?.length) {
+      paperNote.value += ` · 已跳过 ${paper.value.skipped.map((item: any) => `${item.symbol}（${item.reason}）`).join('、')}`;
+    }
     renderPaper();
   } catch (error: any) {
     paperNote.value = error.message;
@@ -431,7 +435,7 @@ watch(backtestHistory, () => renderHistory());
           <article class="quant-stat"><span>◷</span><div><small>更新时间</small><strong class="quant-time">{{ signalStats.updated }}</strong></div></article>
         </section>
         <section class="quant-card">
-          <div class="quant-card-head"><div><h2>策略信号</h2><p>{{ signalStats.note }}</p></div><span class="quant-live-dot"><i></i>真实行情</span></div>
+          <div class="quant-card-head"><div><h2>策略信号</h2><p>{{ signalStats.note }}</p></div></div>
           <div class="quant-table-wrap" @click="onSignalClick">
             <table class="quant-table">
               <thead><tr><th>标的</th><th class="align-right">价格 / 日涨跌</th><th class="align-center">综合信号</th><th class="align-center">强度</th><th class="align-center">RSI</th><th class="align-center">MACD</th><th class="align-center">布林位置</th><th class="align-center">趋势</th><th class="align-right">评分 / 数据</th></tr></thead>
@@ -439,6 +443,8 @@ watch(backtestHistory, () => renderHistory());
             </table>
           </div>
         </section>
+        <QuantRisk v-if="settings && canP('quant-risk')" :symbols="settings.symbols"
+          :portfolio-allowed="canP('dashboard') && canP('quant-portfolio-risk')" />
       </section>
 
       <section class="quant-view" :class="{ active: view === 'strategy' }">
@@ -533,7 +539,7 @@ watch(backtestHistory, () => renderHistory());
           </div>
         </section>
         <section class="quant-card">
-          <div class="quant-card-head"><div><h2>模拟交易记录</h2><p>最多保留最近 500 笔。</p></div></div>
+          <div class="quant-card-head"><div><h2>模拟交易记录</h2><p>最多保留最近 500 笔。盘中使用符合时效的报价，休市使用最近已发布收盘价。</p></div></div>
           <div class="quant-table-wrap">
             <table class="quant-table"><thead><tr><th>时间</th><th>标的</th><th>方向</th><th class="align-right">数量</th><th class="align-right">价格</th><th class="align-right">金额 / 盈亏</th></tr></thead><tbody ref="paperTradesEl"></tbody></table>
           </div>
@@ -542,5 +548,5 @@ watch(backtestHistory, () => renderHistory());
     </div>
   </div>
 
-  <KlineModal v-if="kline" :symbol="kline.symbol" :period="kline.period" @close="kline = null" />
+  <KlineModal v-if="kline" :symbol="kline.symbol" :period="kline.period" :can-analogs="canP('quant-analogs')" @close="kline = null" />
 </template>

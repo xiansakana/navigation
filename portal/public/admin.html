@@ -42,9 +42,23 @@
             <button type="button" class="admin-tab" data-tab="menus">菜单</button>
             <button type="button" class="admin-tab" data-tab="permissions">权限</button>
             <button type="button" class="admin-tab" data-tab="data-policy">模块与数据范围</button>
+            <button type="button" class="admin-tab" data-tab="security" hidden>登录安全</button>
         </aside>
 
         <main class="admin-main" data-layout-container data-skeleton="dashboard" data-skeleton-key="page">
+            <section class="admin-panel" id="panel-security">
+                <div class="admin-panel-head"><div><h1>登录安全</h1><p id="security-status" role="status"></p></div></div>
+                <form id="security-form" hidden>
+                    <label id="security-password-row">当前密码<input name="password" type="password" autocomplete="current-password" maxlength="1024"></label>
+                    <p id="security-seed-row" hidden>在验证器中手动添加基于时间的账号，输入密钥 <code id="security-seed"></code></p>
+                    <label id="security-code-row" hidden><span id="security-code-label">验证码</span><input name="code" autocomplete="one-time-code" maxlength="32"></label>
+                    <button class="btn primary" id="security-submit" type="submit">设置两步验证</button>
+                </form>
+                <div id="security-recovery" hidden><h2>一次性恢复码</h2><p>请保存以下恢复码。每个恢复码只能使用一次，离开此页后无法再次查看。</p><ul id="security-codes"></ul><a class="btn primary" href="/login/">重新登录</a></div>
+                <div id="security-audit" hidden><h2>最近的安全事件</h2><div class="admin-table-wrap">
+                    <table class="admin-table"><thead><tr><th>时间</th><th>事件</th><th>操作者</th><th>目标</th><th>结果</th></tr></thead><tbody id="security-events"></tbody></table>
+                </div></div>
+            </section>
             <section class="admin-panel" id="panel-data-policy">
                 <div class="admin-panel-head"><div><h1>模块授权与数据范围</h1><p>功能权限在角色中配置；数据范围在此配置。两项授权必须同时满足。</p></div><button class="btn primary" type="button" id="policy-save">保存访问策略</button></div>
                 <p id="policy-status" role="status">打开此页后加载配置。</p>
@@ -162,7 +176,8 @@
     <script src="/layout.js?v=layout-20261018"></script>
     <script src="/toast.js"></script>
     <script src="/dialog.js"></script>
-    <script src="/admin.js?v=vue-tree-1"></script>
+    <script src="/admin.js?v=vue-tree-2"></script>
     <script src="/admin-data-policy.js?v=1"></script>
+    <script src="/admin-security.js?v=1"></script>
 </body>
 </html>

@@ -195,6 +195,7 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
       ...(regular ? { regularSessionDate: clock.date,
         asOf: `${clock.date} ${String(Math.floor(clock.minute / 60)).padStart(2, '0')}:${String(clock.minute % 60).padStart(2, '0')} ET` } : {}),
       currency: 'USD',
+      quoteAt: clock ? new Date(Number(q.t) * 1000).toISOString() : null,
       source: 'finnhub'
     };
   }
@@ -355,8 +356,10 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
         const coversRange = value.candles.length < 30
           || firstTimestamp <= requestedStart + coverageTolerance;
         if (coversRange) {
-          stockHistoryCache.set(cacheKey, { value, at: Date.now() });
-          return value;
+          const at = Date.now();
+          const history = { ...value, fetchedAt: at };
+          stockHistoryCache.set(cacheKey, { value: history, at });
+          return history;
         }
         errors.push(`${provider}: 仅返回 ${value.candles.length} 根，未覆盖请求区间`);
         if (!bestPartial || firstTimestamp < Number(bestPartial.candles[0]?.timestamp)) {
@@ -367,8 +370,10 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
       }
     }
     if (bestPartial) {
-      stockHistoryCache.set(cacheKey, { value: bestPartial, at: Date.now() });
-      return bestPartial;
+      const at = Date.now();
+      const history = { ...bestPartial, fetchedAt: at };
+      stockHistoryCache.set(cacheKey, { value: history, at });
+      return history;
     }
     throw new Error(`历史行情不可用（${errors.join('; ')}）`);
   }
@@ -392,6 +397,7 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
       prevClose: prev,
       currency: expectedCurrency || 'USD',
       source: 'yahoo',
+      quoteAt: Number(meta?.regularMarketTime) > 0 ? new Date(Number(meta.regularMarketTime) * 1000).toISOString() : null,
       delayed: true
     };
   }

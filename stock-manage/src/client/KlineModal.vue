@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { escapeHtml, formatDate, klineOption, sourceLabel } from './quant-views';
+import QuantAnalogs from './QuantAnalogs.vue';
 
-const props = defineProps<{ symbol: string; period?: string }>();
+const props = defineProps<{ symbol: string; period?: string; canAnalogs?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const status = ref('准备加载行情…');
 const period = ref(props.period || '1y');
 const chartEl = ref<HTMLElement | null>(null);
+const showAnalogs = ref(false);
 let chart: any = null;
 let candles: any[] = [];
 let loadingOlder = false;
@@ -166,9 +168,14 @@ onUnmounted(() => {
         <label>初始范围 <select v-model="period" @change="load(symbol, period)">
           <option value="3m">近 3 个月</option><option value="6m">近 6 个月</option><option value="1y">近 1 年</option><option value="2y">近 2 年</option><option value="5y">近 5 年</option>
         </select></label>
-        <span>滚轮缩放或拖动到左边界时，会自动加载更早行情</span>
+        <span v-if="!showAnalogs">滚轮缩放或拖动到左边界时，会自动加载更早行情</span>
+        <button v-if="canAnalogs" class="btn ghost" type="button" :aria-pressed="showAnalogs"
+          @click="showAnalogs = !showAnalogs; nextTick(onResize)">{{ showAnalogs ? '返回日 K 线' : '历史相似走势' }}</button>
       </div>
-      <div class="sm-modal-body quant-kline-body"><div id="kline-chart" ref="chartEl"></div></div>
+      <div class="sm-modal-body quant-kline-body">
+        <div v-show="!showAnalogs" id="kline-chart" ref="chartEl"></div>
+        <QuantAnalogs v-if="showAnalogs" :symbol="symbol" />
+      </div>
     </div>
   </div>
 </template>

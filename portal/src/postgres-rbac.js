@@ -1,7 +1,7 @@
 import { copyRbac, revisionKey } from '../../shared/db/rbac-store.js';
 import { createPostgresRbacStore } from '../../shared/db/postgres/rbac-store.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
-import { postgresUrlFor, usesScopedPortalBackgroundPostgres, usesScopedTornPostgres } from '../../shared/db/postgres/config.js';
+import { postgresUrlFor, usesScopedPortalBackgroundPostgres, usesScopedPortalPostgres, usesScopedTornPostgres } from '../../shared/db/postgres/config.js';
 import { configServicesKey, loadRbac, saveRbac, syncRbacPermissions } from './rbac.js';
 import { portalPostgresDatabase } from './postgres.js';
 
@@ -59,6 +59,12 @@ export function createPortalIdentityRepository(connectionString) {
     writeAudit(values) {
       return db.query(`INSERT INTO navigation.data_access_audit
         (actor_id,owner_id,module_id,scope,method,path,status,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, values);
+    },
+    async readSecurityAudit() {
+      const result = await db.query(usesScopedPortalPostgres() ? `SELECT actor_id, owner_id, action, status, created_at
+        FROM navigation.portal_security_audit ORDER BY id DESC LIMIT 100` : `SELECT actor_id, owner_id, scope AS action, status, created_at
+        FROM navigation.data_access_audit WHERE module_id='portal-security' ORDER BY id DESC LIMIT 100`);
+      return result.rows;
     },
     async load(config) {
       initial ||= ready().catch(error => { initial = undefined; throw error; });

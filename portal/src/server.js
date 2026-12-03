@@ -1,5 +1,8 @@
 import { injectPageScripts } from './page-shell.js';
 import { portalIdentity as identity } from './postgres-rbac.js';
+import { dashboardAttention } from './dashboard-attention.js';
+import { editIdentity, handlePortalSecurity } from './portal-security-api.js';
+import { acceptMfaChallenge, clearMfaChallenge, consumeFactor, readMfaChallenge } from './portal-mfa.js';
 import { instrumentRequest } from '../../shared/request-log.js';
 import { moduleApiHandler } from './module-api.js';
 import { tornToolboxAccess } from './torn-toolbox-access.js';
@@ -7,7 +10,7 @@ import { moduleInventory, moduleInventoryPostgres, findModuleApi, TORN_MONITOR_A
 import { portalPostgresDatabase } from './postgres.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
-import { requestDataAccess, scopedSession, availableDataAccess, scopeCookie, auditDataAccess, stripPortalIdentity } from './data-access.js';
+import { requestDataAccess, scopedSession, availableDataAccess, scopeCookie, auditDataAccess, auditSecurity, stripPortalIdentity } from './data-access.js';
 import { accessModules, modulePolicy, moduleForPath } from './access-policy.js';
 import { readJson, sameOriginRequest, sameOriginWrite } from '../../shared/http.js';
 import { portfolioProxyHeader, readPortfolioProxyKey } from '../../shared/portfolio-user.js';
@@ -24,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
 import {
     clearSessionCookie,
+    parseCookies,
     revokePortalSession,
     createSessionCookie,
     getSession,
@@ -83,6 +87,8 @@ const portfolioProxyKey = readPortfolioProxyKey();
 sessionSecret(config);
 if (config.runtime?.externalWorkers) process.env.NAVIGATION_EXTERNAL_WORKERS = '1';
 const loginLimiter = createLoginLimiter();
+const enrollmentLimiter = createLoginLimiter();
+const mfaSecret = () => config.auth?.mfaSecret || getSessionSecret();
 const resourcesUrl = postgresUrlFor('resources');
 const resourcesDb = resourcesUrl
     ? portalPostgresDatabase(resourcesUrl) : null;
@@ -203,6 +209,7 @@ function menuToService(menu, userAgent) {
     var service = (config.services || []).find(function(s) { return s.id === menu.serviceId; });
     var item = {
         id: menu.id,
+        serviceId: menu.serviceId || null,
         title: menu.title,
         description: menu.description || (service && service.description) || '',
         type: menu.type || (service && service.type) || 'external',
@@ -324,6 +331,16 @@ async function handleApi(req, res, url, session) {
         return json(res, 200, { ok: true, services: publicServices(session, req.headers['user-agent']) });
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/services/attention') {
+        res.setHeader('Cache-Control', 'private, no-store');
+        const services = publicServices(session, req.headers['user-agent']);
+        const attention = session.isGuest ? {} : await dashboardAttention({ services,
+            accessFor: module => requestDataAccess(req, session, module, config, 'read', session.rbac),
+            databaseFor: module => module === 'knowledge' ? getKnowledgeDatabase() : resourcesDb || getDatabase()
+        });
+        return json(res, 200, { ok: true, attention });
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/menus') {
         var rbacMenus = session.rbac;
         var menus = getVisibleMenus(rbacMenus, session.permissions).map(function(menu) {
@@ -334,6 +351,7 @@ async function handleApi(req, res, url, session) {
 
     if (req.method === 'POST' && url.pathname === '/api/logout') {
         await revokePortalSession(getSession(req, getSessionSecret()), identity, config);
+        if (!session.isGuest) await auditSecurity('session-revoke', session.userId);
         res.setHeader('Set-Cookie', clearSessionCookie(cookieOptions(config)));
         return json(res, 200, { ok: true });
     }
@@ -397,7 +415,9 @@ async function handleApi(req, res, url, session) {
         if (session.isGuest) {
             return json(res, 401, { ok: false, error: '请先登录' });
         }
-        return handleAdminApi(req, res, url, session, config, json, readJson, identity);
+        if (url.pathname === '/api/admin/security') return handlePortalSecurity({ req, res, session, config, json, readJson,
+            repository: identity, secret: getSessionSecret(), factorSecret: mfaSecret(), limiter: enrollmentLimiter });
+        return handleAdminApi(req, res, url, session, config, json, readJson, identity, auditSecurity);
     }
 
     return json(res, 404, { ok: false, error: 'Not Found' });
@@ -410,16 +430,38 @@ async function handleLoginApi(req, res) {
     try {
         if (!sameOriginWrite(req)) return json(res, 403, { ok: false, error: '不允许跨站写入' });
         var body = await readJson(req, 8192);
-        if (typeof body.username !== 'string' || typeof body.password !== 'string' || body.username.length > 128 || body.password.length > 1024) return json(res, 400, { ok: false, error: '登录信息无效' });
-        const retry = loginLimiter.check(req, body.username, config);
+        const oauth = body.oauthFactor === true;
+        const challenge = oauth ? readMfaChallenge(parseCookies(req).portal_mfa, getSessionSecret()) : null;
+        if (oauth && !challenge) return json(res, 401, { ok: false, error: 'OAuth 登录验证已过期，请重新登录' });
+        if (!oauth && (typeof body.username !== 'string' || typeof body.password !== 'string' || body.username.length > 128 || body.password.length > 1024)) return json(res, 400, { ok: false, error: '登录信息无效' });
+        const current = await readIdentity();
+        const loginName = oauth ? current.users.find(user => user.id === challenge.uid)?.username || '' : body.username;
+        const retry = loginLimiter.check(req, loginName, config);
         if (retry) { res.setHeader('Retry-After', String(retry)); return json(res, 429, { ok: false, error: '登录尝试过于频繁，请稍后重试' }); }
-        var user = verifyLogin(body.username, body.password, config, await readIdentity());
-        if (!user) {
-            loginLimiter.failure(req, body.username, config);
+        const firstFactor = rbac => oauth ? rbac.users.find(user => user.id === challenge.uid && user.enabled !== false) :
+            verifyLogin(body.username, body.password, config, rbac);
+        const initialUser = firstFactor(current);
+        if (!initialUser) {
+            loginLimiter.failure(req, loginName, config);
             return json(res, 401, { ok: false, error: '用户名或密码错误' });
         }
-        loginLimiter.success(req, body.username, config);
-        res.setHeader('Set-Cookie', createSessionCookie(user.id, getSessionSecret(), cookieOptions(config)));
+        const needsFactor = oauth || !!initialUser.mfa;
+        if (needsFactor && !body.code) return json(res, 401, { ok: false, factorRequired: true, error: '请输入验证器验证码或恢复码' });
+        const login = needsFactor ? await editIdentity(identity, config, rbac => {
+            const user = firstFactor(rbac);
+            if (!user) return null;
+            const method = oauth ? acceptMfaChallenge(user, challenge, body.code, mfaSecret()) : consumeFactor(user, body.code, mfaSecret());
+            return method ? { save: true, user, method } : null;
+        }) : { user: initialUser };
+        if (!login) {
+            loginLimiter.failure(req, loginName, config);
+            await auditSecurity('login-factor-failed', initialUser.id, '', 401);
+            return json(res, 401, { ok: false, factorRequired: true, error: '验证码或恢复码无效' });
+        }
+        loginLimiter.success(req, loginName, config);
+        const options = cookieOptions(config);
+        res.setHeader('Set-Cookie', [createSessionCookie(login.user.id, getSessionSecret(), { ...options, mfaVersion: login.user.mfa?.version }), clearMfaChallenge(options)]);
+        await auditSecurity(login.method ? `login-${login.method}` : 'login-password', login.user.id);
         return json(res, 200, { ok: true });
     } catch (err) {
         return json(res, err.status || 400, { ok: false, error: err.message });
@@ -688,7 +730,7 @@ async function handleRequest(req, res) {
         if (route.oauthAction === 'start') {
             return handleOAuthStart(route.oauthProvider, req, res, config, getSessionSecret());
         }
-        return handleOAuthCallback(route.oauthProvider, req, res, config, getSessionSecret(), identity);
+        return handleOAuthCallback(route.oauthProvider, req, res, config, getSessionSecret(), identity, auditSecurity);
     }
 
     if (route.kind === 'portal-api') {

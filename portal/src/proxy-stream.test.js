@@ -59,7 +59,7 @@ test('the stock portfolio API forwards gzip while preserving the JSON representa
     const gzip = req.headers['accept-encoding'] === 'gzip';
     const body = JSON.stringify(portfolio);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Vary': 'Accept-Encoding',
-      'Set-Cookie': ['portal_session=ignored; Path=/', 'portal_scope_stock-manage=ignored; Path=/', 'siyuan=fresh; Path=/'],
+      'Set-Cookie': ['portal_session=ignored; Path=/', 'portal_scope_stock-manage=ignored; Path=/', 'portal_mfa=ignored; Path=/', 'siyuan=fresh; Path=/'],
       ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) });
     res.end(gzip ? gzipSync(body) : body);
   });
@@ -70,13 +70,35 @@ test('the stock portfolio API forwards gzip while preserving the JSON representa
   try {
     const url = `http://127.0.0.1:${portal.address().port}/stock-manage/api/portfolio`;
     const [compressed, identity] = await Promise.all(['gzip', 'identity'].map(encoding =>
-      fetch(url, { headers: { 'accept-encoding': encoding, Cookie: 'portal_session=private; siyuan=service-session; portal_oauth_state=private; portal_scope_stock-manage=self' } })));
+      fetch(url, { headers: { 'accept-encoding': encoding, Cookie: 'portal_session=private; siyuan=service-session; portal_oauth_state=private; portal_scope_stock-manage=self; portal_mfa=private' } })));
     assert.equal(compressed.headers.get('content-encoding'), 'gzip');
     assert.equal(compressed.headers.get('vary'), 'Accept-Encoding');
     assert.equal(identity.headers.get('content-encoding'), null);
     assert.deepEqual(identity.headers.getSetCookie(), ['siyuan=fresh; Path=/']);
     assert.deepEqual(await compressed.json(), portfolio);
     assert.deepEqual(await identity.json(), portfolio);
+  } finally {
+    portal.closeAllConnections(); upstream.closeAllConnections();
+    await Promise.all([new Promise(resolve => portal.close(resolve)), new Promise(resolve => upstream.close(resolve))]);
+  }
+});
+
+test('stock quant proxy keeps relative assets and APIs rooted at their nested page', { timeout: 10000 }, async () => {
+  const upstream = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<html><head></head><body><main data-layout-container></main><script src="./app-vue.js"></script></body></html>');
+  });
+  upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
+  const service = { id: 'stock-manage', path: '/stock-manage', internalUrl: `http://127.0.0.1:${upstream.address().port}` };
+  const portal = http.createServer((req, res) => void proxyHttpRequest(service, req, res));
+  portal.listen(0, '127.0.0.1'); await once(portal, 'listening');
+  try {
+    const origin = `http://127.0.0.1:${portal.address().port}`;
+    const quant = await (await fetch(origin + '/stock-manage/quant/')).text();
+    const holdings = await (await fetch(origin + '/stock-manage/')).text();
+    assert.match(quant, /<base href="\/stock-manage\/quant\/">/);
+    assert.match(quant, /data-layout-container/);
+    assert.match(holdings, /<base href="\/stock-manage\/">/);
   } finally {
     portal.closeAllConnections(); upstream.closeAllConnections();
     await Promise.all([new Promise(resolve => portal.close(resolve)), new Promise(resolve => upstream.close(resolve))]);

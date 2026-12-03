@@ -47,6 +47,10 @@ function canEdit(resource) {
 }
 
 function applyEditMode() {
+    var security = document.querySelector('[data-tab="security"]');
+    if (security) security.hidden = !(state.me?.permissions || []).some(function(permission) {
+        return ['*', 'admin:security:view', 'admin:security:edit'].includes(permission);
+    });
     document.getElementById('btn-add-user').hidden = !canEdit('users');
     document.getElementById('btn-add-role').hidden = !canEdit('roles');
     document.getElementById('btn-save-menus').hidden = !canEdit('menus');

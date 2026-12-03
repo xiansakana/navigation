@@ -64,7 +64,7 @@ function stringList(value, field) {
     return [...new Set(value)];
 }
 
-export async function handleAdminApi(req, res, url, session, config, json, readJson, repository = { load: loadRbac, save: saveRbac }) {
+export async function handleAdminApi(req, res, url, session, config, json, readJson, repository = { load: loadRbac, save: saveRbac }, audit = () => {}) {
     var rbac = await repository.load(config);
     var user = rbac.users.find(function(u) { return u.id === session.userId; });
     if (!user || user.enabled === false) {
@@ -129,8 +129,11 @@ export async function handleAdminApi(req, res, url, session, config, json, readJ
                     if (!userPerms.includes('*') && role.permissions.some(permission => !hasPermission(userPerms, permission))) denyDelegation();
                 }
                 requireManageUser(rbac, user, userPerms, { id, username, roleIds });
-                upsertUser(rbac, { ...(id ? { id } : {}), username, password, enabled: enabled !== false, roleIds });
+                const roleChange = !!target && [...(target.roleIds || [])].sort().join(',') !== [...roleIds].sort().join(',');
+                const record = upsertUser(rbac, { ...(id ? { id } : {}), username, password, enabled: enabled !== false, roleIds });
                 await repository.save(rbac);
+                if (roleChange || !target) await audit('user-role-change', user.id, record.id);
+                if (target && (password || enabled === false)) await audit('session-revoke', user.id, record.id);
                 return json(res, 200, { ok: true, users: sanitizeRbac(rbac).users });
             } catch (err) {
                 return json(res, err.status || 400, { ok: false, error: err.message });
@@ -165,8 +168,9 @@ export async function handleAdminApi(req, res, url, session, config, json, readJ
                 const nextPermissions = stringList(permissions, '权限');
                 requireManageRole(user, userPerms, rbac.roles.find(role => role.id === id));
                 if (!userPerms.includes('*') && nextPermissions.some(permission => !hasPermission(userPerms, permission))) denyDelegation();
-                upsertRole(rbac, { id, name, description, permissions: nextPermissions });
+                const role = upsertRole(rbac, { id, name, description, permissions: nextPermissions });
                 await repository.save(rbac);
+                await audit('role-save', user.id, role.id);
                 return json(res, 200, { ok: true, roles: sanitizeRbac(rbac).roles });
             } catch (err) {
                 return json(res, err.status || 400, { ok: false, error: err.message });
@@ -181,6 +185,7 @@ export async function handleAdminApi(req, res, url, session, config, json, readJ
             requireManageRole(user, userPerms, rbac.roles.find(role => role.id === id));
             deleteRole(rbac, id);
             await repository.save(rbac);
+            await audit('role-delete', user.id, id);
             return json(res, 200, { ok: true, roles: sanitizeRbac(rbac).roles });
         } catch (err) {
             return json(res, err.status || 400, { ok: false, error: err.message });

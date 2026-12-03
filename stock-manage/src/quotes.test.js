@@ -281,7 +281,7 @@ test('stock history uses Polygon aggregates and normalizes candles', async (cont
     assert.match(String(url), /adjusted=true/);
     assert.equal(new URL(url).searchParams.has('apiKey'), false);
     assert.equal(options.headers.Authorization, 'Bearer p');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     return response({
       results: [
         { t: 2000, o: 11, h: 13, l: 10, c: 12, v: 200 },
@@ -449,7 +449,7 @@ test('instrument name uses the exact Finnhub search result instead of the quote 
   global.fetch = async (url, options) => {
     assert.equal(url, 'https://finnhub.io/api/v1/search?q=AAPL');
     assert.equal(options.headers['X-Finnhub-Token'], 'test-key');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     return response({ result: [
       { symbol: 'AAPL.W', description: 'Wrong security', type: 'Common Stock' },
       { symbol: 'AAPL', description: 'Apple Inc.', type: 'Common Stock' }

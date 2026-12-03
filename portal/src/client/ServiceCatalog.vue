@@ -1,7 +1,8 @@
 <script setup>
 defineProps({
   services: { type: Array, required: true },
-  hasServices: { type: Boolean, required: true }
+  hasServices: { type: Boolean, required: true },
+  attention: { type: Object, default: () => ({}) }
 });
 
 function serviceLink(service) {
@@ -24,6 +25,7 @@ function serviceLink(service) {
     <div class="icon">{{ service.icon || '📦' }}</div>
     <h2>{{ service.title }}</h2>
     <p>{{ service.description || '' }}</p>
+    <p v-if="attention[service.serviceId]" class="service-attention" role="status">{{ attention[service.serviceId] }}</p>
     <span class="tag">{{ ['proxy', 'hub'].includes(service.type) ? '内置' : '外链' }}</span>
   </a>
   <p v-if="!services.length" class="service-empty">

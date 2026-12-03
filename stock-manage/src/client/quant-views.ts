@@ -20,7 +20,17 @@ export function formatDate(value: any, includeTime = false) {
   return includeTime ? date.toLocaleString('sv-SE') : date.toLocaleDateString('sv-SE');
 }
 export function sourceLabel(source: string) {
-  return source === 'polygon' ? 'Polygon' : source === 'yahoo' ? 'Yahoo' : source === 'sina' ? '新浪财经' : source === 'finnhub' ? 'Finnhub' : '行情接口';
+  return ({ polygon: 'Polygon', yahoo: 'Yahoo', sina: '新浪财经', finnhub: 'Finnhub', nasdaq: 'Nasdaq', 'alpaca-iex': 'Alpaca IEX' } as Record<string, string>)[source] || '来源未知';
+}
+export function pricingLabel(quote: any) {
+  if (!quote) return '';
+  const labels: Record<string, string> = { live: '时效正常', delayed: '延迟', cached: '已存报价', stale: '过期或时间未知',
+    close: '已发布收盘价', historical: '历史日线', missing: '暂无报价' };
+  const raw = quote.asOf || '';
+  const parsed = Date.parse(raw);
+  const time = raw.includes('T') && Number.isFinite(parsed)
+    ? formatDate(parsed, true) : raw;
+  return [labels[quote.state], quote.source && sourceLabel(quote.source), time].filter(Boolean).join(' · ');
 }
 export function periodLabel(period: string) {
   return ({ '3m': '近 3 个月', '6m': '近 6 个月', '1y': '近 1 年', '2y': '近 2 年', '5y': '近 5 年' } as any)[period] || period || '—';
@@ -50,12 +60,13 @@ export function signalRow(item: any, canHistory: boolean, period: string) {
   const score = Number(item.combinedScore);
   const status = item.status === 'ok' ? '' : `<span class="quant-row-message">${escapeHtml(item.message || '暂无可用数据')}</span>`;
   const dataInfo = item.status === 'ok'
-    ? `${Number(item.dataPoints) || 0} 根 · ${formatDate(item.asOf)} · ${sourceLabel(item.historySource)}` : '未生成指标';
+    ? `信号日 ${new Date(Number(item.asOf)).toISOString().slice(0, 10)} · ${Number(item.dataPoints) || 0} 根 · ${sourceLabel(item.historySource)}` : '未生成指标';
+  const quoteInfo = pricingLabel(item.pricing);
   const symbol = escapeHtml(item.symbol);
   const symbolCell = canHistory
     ? `<button class="quant-symbol-link" type="button" data-kline-symbol="${symbol}" data-kline-period="${escapeHtml(period)}">${symbol}</button>`
     : `<strong>${symbol}</strong>`;
-  return `<tr><td>${symbolCell}${item.name && item.name !== item.symbol ? `<span class="quant-name">${escapeHtml(item.name)}</span>` : ''}${status}</td><td class="align-right"><strong>${formatPrice(item.price, 'USD')}</strong><span class="quant-sub ${changeClass}">${formatPercent(item.changePercent)}</span></td><td class="align-center">${badge(item.signal)}</td><td class="align-center">${strengthBar(item)}</td><td class="align-center"><strong>${formatNumber(item.rsi, 1)}</strong><span class="quant-sub">${miniSignal(item.rsiSignal)}</span></td><td class="align-center"><strong>${formatNumber(item.macd, 4)}</strong><span class="quant-sub">${miniSignal(item.macdSignal)}</span></td><td class="align-center"><strong>${hasNumber(item.bollingerPosition) ? `${formatNumber(item.bollingerPosition, 1)}%` : '—'}</strong><span class="quant-sub">${miniSignal(item.bollingerSignal)}</span></td><td class="align-center">${trendLabel(item.trend)}</td><td class="align-right"><strong class="${score > 0 ? 'pos' : score < 0 ? 'neg' : ''}">${Number.isFinite(score) ? `${score > 0 ? '+' : ''}${score.toFixed(2)}` : '—'}</strong><span class="quant-sub">${dataInfo}</span></td></tr>`;
+  return `<tr><td>${symbolCell}${item.name && item.name !== item.symbol ? `<span class="quant-name">${escapeHtml(item.name)}</span>` : ''}${status}</td><td class="align-right"><strong>${formatPrice(item.price, 'USD')}</strong><span class="quant-sub ${changeClass}">${formatPercent(item.changePercent)}</span>${quoteInfo ? `<span class="quant-sub">${escapeHtml(quoteInfo)}</span>` : ''}</td><td class="align-center">${badge(item.signal)}</td><td class="align-center">${strengthBar(item)}</td><td class="align-center"><strong>${formatNumber(item.rsi, 1)}</strong><span class="quant-sub">${miniSignal(item.rsiSignal)}</span></td><td class="align-center"><strong>${formatNumber(item.macd, 4)}</strong><span class="quant-sub">${miniSignal(item.macdSignal)}</span></td><td class="align-center"><strong>${hasNumber(item.bollingerPosition) ? `${formatNumber(item.bollingerPosition, 1)}%` : '—'}</strong><span class="quant-sub">${miniSignal(item.bollingerSignal)}</span></td><td class="align-center">${trendLabel(item.trend)}</td><td class="align-right"><strong class="${score > 0 ? 'pos' : score < 0 ? 'neg' : ''}">${Number.isFinite(score) ? `${score > 0 ? '+' : ''}${score.toFixed(2)}` : '—'}</strong><span class="quant-sub">${dataInfo}</span></td></tr>`;
 }
 
 export function renderSignalBody(host: HTMLElement, ctx: any) {
@@ -146,7 +157,10 @@ export function renderBacktestHistory(host: HTMLElement, items: any[], activeId:
 export function renderPaper(holdingsHost: HTMLElement, tradesHost: HTMLElement, paper: any) {
   holdingsHost.innerHTML = paper.holdings.length ? paper.holdings.map((item: any) => `<tr><td><strong class="quant-symbol">${escapeHtml(item.symbol)}</strong></td><td class="align-right">${formatNumber(item.shares, 4)}</td><td class="align-right">${formatPrice(item.avgCost, 'USD')}</td><td class="align-right">${formatPrice(item.price, 'USD')}</td><td class="align-right">${formatMoney(item.marketValue)}</td><td class="align-right ${item.pnl >= 0 ? 'pos' : 'neg'}">${formatMoney(item.pnl)}</td><td class="align-center">${badge(item.signal)}</td></tr>`).join('') : '<tr><td colspan="7" class="quant-empty">当前空仓，等待买入信号。</td></tr>';
   const trades = [...(paper.trades || [])].reverse();
-  tradesHost.innerHTML = trades.length ? trades.map((item: any) => `<tr><td>${formatDate(item.timestamp, true)}</td><td><strong>${escapeHtml(item.symbol)}</strong></td><td class="${item.side === 'BUY' ? 'pos' : 'neg'}">${item.side === 'BUY' ? '买入' : '卖出'}</td><td class="align-right">${formatNumber(item.shares, 4)}</td><td class="align-right">${formatPrice(item.price, 'USD')}</td><td class="align-right">${formatMoney(item.amount)}${hasNumber(item.pnl) ? `<span class="quant-sub ${item.pnl >= 0 ? 'pos' : 'neg'}">盈亏 ${formatMoney(item.pnl)}</span>` : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="quant-empty">暂无模拟交易。</td></tr>';
+  tradesHost.innerHTML = trades.length ? trades.map((item: any) => {
+    const basis = pricingLabel(item.executionQuote);
+    return `<tr><td>${formatDate(item.timestamp, true)}</td><td><strong>${escapeHtml(item.symbol)}</strong></td><td class="${item.side === 'BUY' ? 'pos' : 'neg'}">${item.side === 'BUY' ? '买入' : '卖出'}</td><td class="align-right">${formatNumber(item.shares, 4)}</td><td class="align-right">${formatPrice(item.price, 'USD')}${basis ? `<span class="quant-sub">${escapeHtml(basis)}</span>` : ''}</td><td class="align-right">${formatMoney(item.amount)}${hasNumber(item.pnl) ? `<span class="quant-sub ${item.pnl >= 0 ? 'pos' : 'neg'}">盈亏 ${formatMoney(item.pnl)}</span>` : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="6" class="quant-empty">暂无模拟交易。</td></tr>';
 }
 
 export function klineOption(candles: any[]) {

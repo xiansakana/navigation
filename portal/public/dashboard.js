@@ -23,7 +23,7 @@ document.getElementById('logout').addEventListener('click', function() {
 Promise.all([
     window.portalPage.user(),
     window.portalPage.services(),
-    import('./generated/dashboard-view.js?v=1')
+    import('./generated/dashboard-view.js?v=2')
 ]).then(function([data, catalog, { mountServiceCatalog }]) {
     var logoutBtn = document.getElementById('logout');
     if (data.isGuest) {
@@ -39,8 +39,20 @@ Promise.all([
             if (adminLink) adminLink.classList.remove('hidden');
         }
     }
-    mountServiceCatalog(document.getElementById('service-grid'), document.getElementById('service-search'),
+    var updateAttention = mountServiceCatalog(document.getElementById('service-grid'), document.getElementById('service-search'),
         document.getElementById('service-search-status'), catalog.services || []);
+    if (!data.isGuest) {
+        fetch('/api/services/attention').then(response => response.ok ? response.json() : null).then(payload => {
+            if (payload?.attention) updateAttention(payload.attention);
+        }).catch(() => {});
+        const stocks = catalog.services?.find(service => service.serviceId === 'stock-manage');
+        if (stocks?.path && new URL(stocks.path, location.origin).origin === location.origin) {
+            const endpoint = new URL('api/portfolio/quote-attention', new URL(stocks.path.replace(/\/?$/, '/'), location.origin));
+            fetch(endpoint).then(response => response.ok ? response.json() : null).then(payload => {
+                if (payload?.outdated > 0) updateAttention({ 'stock-manage': `${payload.outdated} 个美股持仓的行情待刷新` });
+            }).catch(() => {});
+        }
+    }
 }).catch(function(err) {
     if (err.status === 401) { location.href = '/login/'; return; }
     document.getElementById('welcome').textContent = '加载失败';

@@ -481,6 +481,11 @@
 .quant-kline-toolbar select { min-width: 120px; }
 .quant-kline-toolbar > span { color: var(--muted); font-size: 10px; }
 .quant-kline-body { padding: 8px 12px 12px !important; }
+.quant-insight-note { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 0 16px; color: var(--muted); }
+.quant-risk-table { max-height: 24rem; }
+.quant-analogs { max-height: 66vh; overflow: auto; }
+.quant-analogs .quant-kline-toolbar { flex-wrap: wrap; }
+.quant-analog-chart { width: 100%; height: 250px; }
 #kline-chart { width: 100%; height: min(600px, 68vh); min-height: 420px; }
 .quant-kline-error { display: grid; place-items: center; height: 100%; color: var(--red); font-size: 13px; }
 

@@ -1,14 +1,7 @@
-import { latestCompletedSession, nyParts } from './market-hours.js';
-
-// Published U.S. early-close sessions for the years covered by market-hours.js.
-const earlyCloseDates = new Set([
-  '2025-07-03', '2025-11-28', '2025-12-24',
-  '2026-11-27', '2026-12-24',
-  '2027-11-26'
-]);
+import { latestCompletedSession, nyParts, usEquityCloseMinutes } from './market-hours.js';
 
 export function vxnCloseMinutes(ymd) {
-  return (earlyCloseDates.has(ymd) ? 13 : 16) * 60 + 15;
+  return usEquityCloseMinutes(ymd) + 15;
 }
 
 export function expectedVxnSession(now = new Date()) {

@@ -120,7 +120,7 @@ test('chain snapshots preserve ask, timestamp, multiplier and later pages for se
     assert.match(parsed.pathname, /snapshot\/options\/QQQ/);
     assert.equal(parsed.searchParams.has('apiKey'), false);
     assert.equal(options.headers.Authorization, 'Bearer test-key');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     const c = option(calls === 1 ? 925 : 950, calls === 1 ? 16.51 : 3.5);
     const payload = { results: [{ details: { ticker: c.ticker, strike_price: c.strike,
       expiration_date: expiry, shares_per_contract: 100 },
