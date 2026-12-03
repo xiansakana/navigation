@@ -2,6 +2,7 @@
 // Updates private runtime configuration only; never prints tokens or QQ destinations.
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { qqBotConfigPath, readQqBotConfig, saveConfig } from '../qq-bot/src/config.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -20,9 +21,26 @@ Object.assign(ws,{enable:true,host:'0.0.0.0',port:3001,messagePostFormat:'array'
 bot.bookkeeping={...bot.bookkeeping,enabled:true,wsUrl:'ws://127.0.0.1:3001',portalUrl:'http://127.0.0.1:'+(portal.server?.port || 8080)};
 function save(file,data,backup=file+'.before-qq-bookkeeping') {
   fs.mkdirSync(path.dirname(backup),{recursive:true});
-  if(!fs.existsSync(backup))fs.copyFileSync(file,backup);
-  const temp=file+'.qq-tmp';fs.writeFileSync(temp,JSON.stringify(data,null,2)+'\n',{mode:0o600});fs.renameSync(temp,file);
-  fs.chmodSync(file,0o600);fs.chmodSync(backup,0o600);
+  try { fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL); }
+  catch(error) { if(error.code!=='EEXIST')throw error; }
+  const chmodPrivate=filePath=>{
+    const fd=fs.openSync(filePath,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0));
+    try { if(!fs.fstatSync(fd).isFile())throw new Error('配置备份必须是普通文件');fs.fchmodSync(fd,0o600); }
+    finally { fs.closeSync(fd); }
+  };
+  chmodPrivate(backup);
+  const temp=file+'.qq-tmp-'+randomUUID();
+  let fd;
+  try {
+    fd=fs.openSync(temp,'wx',0o600);
+    fs.writeFileSync(fd,JSON.stringify(data,null,2)+'\n');
+    fs.closeSync(fd);fd=undefined;
+    fs.renameSync(temp,file);
+  } finally {
+    if(fd!==undefined)fs.closeSync(fd);
+    try { fs.unlinkSync(temp); } catch(error) { if(error.code!=='ENOENT')throw error; }
+  }
+  chmodPrivate(file);
 }
 save(napPath,nap);
 const botBackup=path.join(root,'qq-bot/data/bookkeeping/config.before-qq-bookkeeping.json');

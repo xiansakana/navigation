@@ -55,6 +55,12 @@ const allowed = new Set(['package.json', 'README.txt', 'worker-version.json',
   'scripts/setup-knowledge-worker.ps1', 'scripts/knowledge-worker-launcher.mjs', 'scripts/knowledge-worker-pair.mjs', 'scripts/knowledge-worker-setup.cmd',
   'portal/src/knowledge-model.js', 'portal/src/knowledge-visual-evidence.js', 'portal/src/knowledge-download.js', 'portal/src/knowledge-local-input.js', 'portal/workers/video_evidence.py', 'portal/workers/video_runtime.py', 'portal/workers/requirements.txt']);
 export async function extractWorkerPackage(data, destination) {
+  const root = path.resolve(destination);
+  await fs.mkdir(root, { recursive: true, mode: 0o700 });
+  const samePath = (left, right) => process.platform === 'win32'
+    ? path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase()
+    : path.resolve(left) === path.resolve(right);
+  if (!samePath(await fs.realpath(root), root)) throw new Error('Invalid worker destination');
   let offset = 0; const names = new Set();
   while (offset + 30 <= data.length && data.readUInt32LE(offset) === 0x04034b50) {
     const method = data.readUInt16LE(offset + 8), size = data.readUInt32LE(offset + 18), length = data.readUInt16LE(offset + 26), extra = data.readUInt16LE(offset + 28);
@@ -62,9 +68,13 @@ export async function extractWorkerPackage(data, destination) {
     const start = offset + 30 + length + extra;
     if (method !== 0 || !allowed.has(name) || names.has(name) || start + size > data.length) throw new Error('Invalid worker package');
     names.add(name);
-    const target = path.resolve(destination, name);
-    if (!target.startsWith(path.resolve(destination) + path.sep)) throw new Error('Invalid worker path');
-    await fs.mkdir(path.dirname(target), { recursive: true }); await fs.writeFile(target, data.subarray(start, start + size)); offset = start + size;
+    const target = path.resolve(root, name), relative = path.relative(root, target);
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('Invalid worker path');
+    const parent = path.dirname(target);
+    await fs.mkdir(parent, { recursive: true, mode: 0o700 });
+    if (!samePath(await fs.realpath(parent), parent)) throw new Error('Invalid worker path');
+    await fs.writeFile(target, data.subarray(start, start + size), { flag: 'wx', mode: 0o600 });
+    offset = start + size;
   }
   if (!names.has('scripts/knowledge-worker.mjs') || !names.has('worker-version.json')) throw new Error('Incomplete worker package');
 }
