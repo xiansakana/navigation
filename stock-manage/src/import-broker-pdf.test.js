@@ -53,6 +53,7 @@ test('batch extracts real PDF text, validates settlement fees, and deduplicates 
   assert.equal(rows.pdfImportInfo.sourceCount, 2);
   assert.equal(rows.pdfImportInfo.excluded[0].count, 1);
   await assert.rejects(parseBrokerPdf(batch.subarray(0, -1)), /不完整/);
+  await assert.rejects(parseBrokerPdf('not a buffer'), /PDF 文件格式无效/);
 });
 
 test('recognizes USD and HKD in one batch while keeping one source account per currency', async () => {

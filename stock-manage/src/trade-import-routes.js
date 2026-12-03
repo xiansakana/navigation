@@ -200,6 +200,7 @@ export function registerTradeImportRoutes(app, {
     const reply = progressResponse(req, res);
     try {
       const { file, selection } = decodeImportHistory(buf, req.query.historicalSelection === '1');
+      if (!Buffer.isBuffer(file)) throw new Error('导入文件格式无效，请重新上传');
       if (file.length > importFileLimit) throw new Error('文件不能超过 20 MB');
       const imported = await importRequestTrades(file, req, reply.progress);
       if (!imported.length) return reply.finish({ error: isBrokerImport(imported) ? '单据没有本次支持的可导入交易，请查看预览中的未导入原因' : '未解析到有效记录' }, 400);

@@ -27,6 +27,7 @@ test('only new cash-bearing rows can be selected, across preview pages, and stal
   header.writeUInt32BE(meta.length);
   assert.deepEqual(decodeImportHistory(Buffer.concat([header, meta, file]), true), { file, selection: only });
   assert.throws(() => decodeImportHistory(Buffer.concat([header, meta]), true), /补录选择数据无效/);
+  assert.throws(() => decodeImportHistory('not a buffer', true), /导入文件格式无效/);
 });
 
 test('mixed account previews bind historical selections to both accounts and cash baselines', () => {

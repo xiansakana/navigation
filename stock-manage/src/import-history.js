@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 export const importHistoryMetaLimit = 1024 * 1024;
 
 export function decodeImportHistory(body, encoded) {
+  if (!Buffer.isBuffer(body)) throw new Error('导入文件格式无效，请重新上传');
   if (!encoded) return { file: body, selection: null };
   if (body.length < 5) throw new Error('补录选择数据不完整，请重新预览');
   const length = body.readUInt32BE(0);

@@ -54,6 +54,9 @@ function readBody(req, maxBytes = 1024 * 1024) {
 
 export function buildTargetUrl(service, reqUrl) {
     var base = new URL(service.internalUrl);
+    if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password) {
+        throw new Error('反代上游地址无效');
+    }
     var prefix = service.path.replace(/\/$/, '');
     var url = new URL(reqUrl, 'http://127.0.0.1');
     var subPath;
@@ -67,7 +70,12 @@ export function buildTargetUrl(service, reqUrl) {
         var upPrefix = String(service.upstreamPathPrefix).replace(/\/$/, '');
         subPath = subPath === '/' ? upPrefix + '/' : upPrefix + subPath;
     }
-    var target = new URL(subPath + url.search, base.origin);
+    // Assign only path/query on a URL whose authority is already fixed. Passing
+    // a path beginning with // to new URL(path, base) would replace the host.
+    var target = new URL(base.origin);
+    target.pathname = subPath || '/';
+    target.search = url.search;
+    if (target.origin !== base.origin) throw new Error('反代上游地址无效');
     if (service.adminToken && !subPath.startsWith('/api/')) {
         target.searchParams.set('token', service.adminToken);
     }

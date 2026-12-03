@@ -251,6 +251,7 @@ export function parseBrokerPdfLines(lines) {
 }
 
 function splitBatch(buffer) {
+  if (!Buffer.isBuffer(buffer)) throw new Error('PDF 文件格式无效');
   if (pdfHeader(buffer)) return [buffer];
   const files = [];
   let offset = batchMagic.length;

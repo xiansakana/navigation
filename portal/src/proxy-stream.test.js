@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { once } from 'node:events';
 import { gzipSync } from 'node:zlib';
-import { proxyHttpRequest } from './proxy.js';
+import { buildTargetUrl, proxyHttpRequest } from './proxy.js';
+
+test('proxy request paths cannot replace the configured upstream authority', () => {
+  const service = { id: 'notes', path: '/notes', internalUrl: 'http://127.0.0.1:1234' };
+  const target = buildTargetUrl(service, '/notes//169.254.169.254/latest/meta-data?x=1');
+  assert.equal(target.origin, 'http://127.0.0.1:1234');
+  assert.equal(target.pathname, '//169.254.169.254/latest/meta-data');
+  assert.equal(target.search, '?x=1');
+});
 
 test('uploads reach upstream before completion and preserve chunked bytes', { timeout: 10000 }, async () => {
   let signal;
