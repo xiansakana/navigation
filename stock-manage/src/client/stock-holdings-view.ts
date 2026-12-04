@@ -1,4 +1,4 @@
-import { renderBudgetCell } from '../../public/js/holding-budget-editor.js';
+import { renderBudgetCell, renderBudgetTotals } from '../../public/js/holding-budget-editor.js';
 import { individualHoldingWeight, isHoldingsSortable } from '../../public/js/holdings-table.js';
 import {
   MASK, cls, escapeHtml, fmtCommission, fmtCny, fmtMoney, fmtMoneyPair, fmtMoneySigned, fmtPct, fmtUsd, fmtUsdSigned,
@@ -166,7 +166,8 @@ export function createHoldingsRenderer(deps: HoldingsRenderDeps) {
     const key = col.key;
     const metric = group.summary?.[key];
     const label = escapeHtml(col.label);
-    const meta = key === 'weight' ? fmtPct(first.weight) : '';
+    const meta = key === 'weight' ? fmtPct(first.weight)
+      : key === 'note' ? renderBudgetTotals(group.items, fmtMoney, '组合计') : '';
     if (!metric && !meta && key !== control) {
       return { attrs: { class: 'sm-group-empty', 'aria-hidden': 'true' }, html: '' };
     }

@@ -9,17 +9,28 @@ export function budgetCurrencyTotals(rows = []) {
   return [...totals.values()];
 }
 
+export function renderBudgetTotals(holdings, fmtMoney, label = '合计') {
+  const totals = new Map();
+  for (const holding of holdings) {
+    const levels = holding.budgetLevels || [];
+    if (!levels.length) continue;
+    const currency = holding.currency || 'USD';
+    const cents = levels.reduce((sum, level) => sum + Math.round(level.total * 100), 0);
+    totals.set(currency, (totals.get(currency) || 0) + cents);
+  }
+  return [...totals].map(([currency, cents]) =>
+    `<div class="sm-budget-total">${label} ${fmtMoney(cents / 100, currency)}</div>`).join('');
+}
+
 export function renderBudgetCell(holding, currency, { editable, escapeHtml, fmtMoney, formatPrice, formatQuantity, digits }) {
   const levels = holding.budgetLevels || [];
   const display = levels.map(row => `<div class="sm-budget-tier${row.reached ? ' sm-budget-reached' : ''}">
     <span>${formatPrice(row.price, currency, digits)} × ${formatQuantity(row.shares)}</span>
     <span>${fmtMoney(row.total, currency)}${row.reached ? ' · 已达价' : ''}</span>
   </div>`).join('');
-  const original = holding.budgetOriginalNote && !levels.length
-    ? `<span title="${escapeHtml(holding.budgetOriginalNote)}" class="sm-muted">有旧备注</span>` : '';
   const edit = editable ? `<button type="button" class="btn link" data-edit-note="${escapeHtml(holding.tradeSymbol || holding.symbol)}"
     data-account="${escapeHtml(holding.accountId || '')}" aria-label="编辑加仓预算">${levels.length ? '编辑' : '添加'}</button>` : '';
-  return display + original + edit || '—';
+  return display + renderBudgetTotals([holding], fmtMoney) + edit || '—';
 }
 
 export function openBudgetModal(symbol, account, holding, { openModal, api, escapeHtml, fmtMoney }) {
@@ -31,7 +42,6 @@ export function openBudgetModal(symbol, account, holding, { openModal, api, esca
       <div data-budget-levels></div>
       <button type="button" class="btn ghost sm-btn-sm" data-budget-add>＋ 添加价位</button>
       <p class="hint">仅记录计划。最近报价低于或等于计划价格时，列表会标注已达价。</p>
-      ${holding.budgetOriginalNote ? `<details><summary>原备注</summary><p class="sm-budget-original">${escapeHtml(holding.budgetOriginalNote)}</p></details>` : ''}
     </form>`, null, async modal => {
     const form = modal._formData;
     const prices = form.getAll('price');

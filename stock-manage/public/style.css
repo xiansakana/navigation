@@ -223,6 +223,7 @@ body.has-navbar {
 }
 .sm-holding-symbol { min-width: 0; cursor: text; user-select: text; }
 .sm-budget-tier { display: grid; overflow-wrap: anywhere; margin-block: 3px; font-size: 12px; }
+.sm-budget-total { font-weight: 600; overflow-wrap: anywhere; font-size: 12px; margin-block: 4px; }
 .sm-budget-reached { color: var(--accent); font-weight: 600; }
 .sm-budget-overview { margin: 0 20px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .sm-budget-overview summary { cursor: pointer; }
@@ -232,7 +233,6 @@ body.has-navbar {
   align-items: end; gap: 8px; margin-bottom: 12px; }
 .sm-budget-input-row input { width: 100%; }
 .sm-budget-input-row output { display: block; overflow-wrap: anywhere; }
-.sm-budget-original { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .sm-budget-input-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

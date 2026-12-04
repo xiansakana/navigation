@@ -51,7 +51,6 @@ export function applyHoldingBudgets(holdings, metadata, stored, funds, cashState
     const levels = plans.get(key) ?? importBudgetNote(originalNote, symbol);
     const price = Number(holding.price);
     holding.budgetLevels = levels.map(level => ({ ...level, reached: price > 0 && price <= level.price }));
-    if (originalNote) holding.budgetOriginalNote = originalNote;
     if (!funds || !levels.length) continue;
     const currency = holding.currency;
     const poolKey = budgetKey(currency, account);

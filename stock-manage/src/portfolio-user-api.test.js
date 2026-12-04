@@ -157,7 +157,7 @@ test('real API rejects anonymous access and scopes portfolio, updates, import, e
     assert.equal((await call(budgetRoute, 'a', 'PUT', { accountId: investment.id, levels: [] })).status, 200);
     const clearedBudget = await (await call('/portfolio', 'a')).json();
     assert.deepEqual(clearedBudget.holdings[0].budgetLevels, []);
-    assert.equal(clearedBudget.holdings[0].budgetOriginalNote, budgetNote);
+    assert.equal(clearedBudget.holdings[0].budgetOriginalNote, undefined);
     assert.equal(clearedBudget.cashUsd, 100);
     assert.deepEqual(clearedBudget.trades, refreshed.trades);
     assert.equal((await (await call('/accounts', 'a')).json()).accounts[0].reserved, 30);

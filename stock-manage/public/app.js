@@ -1,4 +1,4 @@
-import { budgetCurrencyTotals, renderBudgetCell, openBudgetModal } from './js/holding-budget-editor.js?v=add-budget';
+import { budgetCurrencyTotals, renderBudgetCell, renderBudgetTotals, openBudgetModal } from './js/holding-budget-editor.js?v=add-budget-total';
 import { TRADE_ASSET_TYPES, tradeAssetType } from './js/trade-asset-type.js?v=hk-fund-1';
 import { openInvestmentAccounts } from './js/investment-accounts.js?v=account-order-1';
 import { isDividendTax, normalizeOtherAmount } from './js/dividend-tax.js';
@@ -499,7 +499,8 @@ function renderHoldingsGroupSummary(group, expanded, cols) {
     const metric = group.summary[c.key];
     const label = escapeHtml(c.label);
     const key = c.key;
-    const meta = key === 'weight' ? fmtPct(first.weight) : '';
+    const meta = key === 'weight' ? fmtPct(first.weight)
+      : key === 'note' ? renderBudgetTotals(group.items, fmtMoney, '组合计') : '';
     if (!metric && !meta && key !== control) return '<td class="sm-group-empty" aria-hidden="true"></td>';
     let value = meta;
     if (metric) {
