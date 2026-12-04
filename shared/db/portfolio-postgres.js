@@ -381,6 +381,12 @@ export function createPostgresPortfolioStore(db, userId, options = {}) {
       ON CONFLICT (user_id,key) DO UPDATE SET value=excluded.value`, [user, key, value == null ? '' : String(value)]);
   }
 
+  async function metaEntries(uid, prefix) {
+    const user = requirePortfolioUserId(uid);
+    const { rows } = await db.query('SELECT key,value FROM navigation.portfolio_user_meta WHERE user_id=$1 AND starts_with(key,$2)', [user, prefix]);
+    return rows;
+  }
+
   return {
     userId: owner, db, mode: 'postgres',
     read, readRaw, write, project: (uid = owner, raw) => project(db, uid, raw),
@@ -388,7 +394,7 @@ export function createPostgresPortfolioStore(db, userId, options = {}) {
     fundHoldings: (uid = owner) => fundRows(db, uid),
     saveFundHolding, updateFundHolding, removeFundHolding,
     saveInvestmentAccount, unlinkInvestmentAccount,
-    dipFunds, setDipReserve, orderedAccountIds, saveAccountOrder, meta, setMeta
+    dipFunds, setDipReserve, orderedAccountIds, saveAccountOrder, meta, setMeta, metaEntries
   };
 }
 

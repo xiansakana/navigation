@@ -1,3 +1,4 @@
+import { renderBudgetCell } from '../../public/js/holding-budget-editor.js';
 import { individualHoldingWeight, isHoldingsSortable } from '../../public/js/holdings-table.js';
 import {
   MASK, cls, escapeHtml, fmtCommission, fmtCny, fmtMoney, fmtMoneyPair, fmtMoneySigned, fmtPct, fmtUsd, fmtUsdSigned,
@@ -87,15 +88,11 @@ export function createHoldingsRenderer(deps: HoldingsRenderDeps) {
         return maskCol('weight', fmtPct(h.weight));
       case 'optinfo':
         return maskCol('optinfo', optStr);
-      case 'note': {
-        const text = escapeHtml(h.note || '');
-        const display = text ? `<span class="sm-holding-note-text" title="${text}">${text}</span>` : '';
-        const edit = deps.can('holding-note', 'edit')
-          ? `<button type="button" class="btn link" data-edit-note="${escapeHtml(h.tradeSymbol || h.symbol)}"
-              data-account="${escapeHtml(h.accountId || '')}">${text ? '编辑' : '添加'}</button>`
-          : '';
-        return maskCol('note', display + edit || '—');
-      }
+      case 'note':
+        return maskCol('note', renderBudgetCell(h, cur, {
+          editable: deps.can('holding-note', 'edit'), escapeHtml, fmtMoney, formatPrice, formatQuantity,
+          digits: h.type === 'fund' ? fundPriceDigits(h.tradeSymbol || h.symbol) : 3
+        }));
       case 'actions': {
         const symbol = escapeHtml(h.tradeSymbol || h.symbol);
         const account = escapeHtml(h.accountId);

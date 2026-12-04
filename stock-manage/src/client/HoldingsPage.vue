@@ -18,6 +18,7 @@ import { api, openModal, readProgressResponse } from './stock-modal';
 import { openTradeModal, type StockTradeDeps } from './stock-trade';
 import { openImportModal, type StockImportDeps } from './stock-import';
 import { openTradeHistoryForRange, openTradeHistoryModal, type StockHistoryDeps } from './stock-history';
+import { budgetCurrencyTotals, openBudgetModal } from '../../public/js/holding-budget-editor.js';
 import { createHoldingsRenderer } from './stock-holdings-view';
 import { installMergeDrag } from '../../public/merge-drag.js';
 
@@ -27,6 +28,7 @@ const canDipP = (feature: string, action = 'view') => { ctxTick.value; return ca
 
 const data = ref<any>(null);
 const state = computed(() => data.value || {});
+const budgetByCurrency = computed(() => budgetCurrencyTotals(state.value.holdingBudgetSummary));
 const loading = ref(true);
 const error = ref('');
 const accountId = ref(new URLSearchParams(location.search).get('accountId') || '');
@@ -400,21 +402,6 @@ function openFundModal(fund: any) {
   return layer;
 }
 
-function openNoteModal(symbol: string, account: string, holding: any) {
-  const layer = openModal('编辑持仓备注', `
-    <form data-validate class="sm-holding-note-form">
-      <label>${escapeHtml(holding.symbol)}${holding.accountName ? ` · ${escapeHtml(holding.accountName)}` : ''}
-        <textarea name="note" rows="4" maxlength="500" aria-label="持仓备注" placeholder="最多 500 字">${escapeHtml(holding.note || '')}</textarea>
-      </label>
-    </form>`, null, async (modal) => {
-    await api('/holdings-note/' + encodeURIComponent(symbol), {
-      method: 'PUT', body: { accountId: account, note: (modal as any)._formData.get('note') }
-    });
-    return '备注已保存';
-  });
-  setTimeout(() => layer.querySelector('textarea')?.focus(), 0);
-}
-
 async function saveMeta(symbol: string, patch: any) {
   if (!canP('meta', 'edit')) throw new Error('无权修改');
   applyPortfolio(await api('/holdings-meta/' + encodeURIComponent(symbol) + pnlQuery(), { method: 'PUT', body: patch }));
@@ -463,7 +450,7 @@ async function onBodyClick(event: any) {
     const holding = [...(state.value.holdings || []), ...(state.value.fundHoldings || [])].find((row: any) =>
       (row.tradeSymbol || row.symbol) === symbol && (row.accountId || '') === account);
     if (!holding) return;
-    openNoteModal(symbol, account, holding);
+    openBudgetModal(symbol, account, holding, { openModal, api, escapeHtml, fmtMoney });
     return;
   }
   const sym = event.target.closest('[data-refresh]')?.dataset.refresh;
@@ -808,6 +795,20 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
       <progress aria-label="报价刷新进度" :max="quoteMax" :value="quoteValue"></progress>
       <span role="status" aria-live="polite">{{ quoteMessage }}</span>
     </div>
+    <details v-if="budgetByCurrency.length && colVis.note !== false && dashboardVisible" class="sm-budget-overview">
+      <summary>加仓预算
+        <span v-for="item in budgetByCurrency" :key="item.currency">
+          {{ item.currency }} {{ fmtMoney(item.total, item.currency) }} · {{ item.gap > 0 ? '缺口 ' + fmtMoney(item.gap, item.currency) : '无缺口' }}
+        </span>
+      </summary>
+      <p class="hint">按账户和币种核算。普通可用现金已扣除抄底预留。</p>
+      <div v-for="(row, index) in state.holdingBudgetSummary" :key="index" class="sm-budget-account">
+        <strong>{{ row.accountId ? sortedAccounts.find(a => a.id === row.accountId)?.name : row.accountId === '' ? '待归属 / 未绑定账户' : '' }} {{ row.currency }}</strong>
+        <span>预算 {{ fmtMoney(row.total, row.currency) }}</span>
+        <span>普通可用 {{ fmtMoney(row.available, row.currency) }}</span>
+        <span>缺口 {{ fmtMoney(row.gap, row.currency) }}</span>
+      </div>
+    </details>
     <p class="sm-holdings-hint hint">同标的自动分组（期权归入正股）。拖动代码旁的 ⠿ 到另一行代码可合并，点击 ↺ 恢复。点击「代码」或「仓位 / 占比」表头可排序。</p>
     <div class="sm-table-wrap">
       <table class="sm-table" id="holdings-table">

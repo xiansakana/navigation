@@ -142,6 +142,26 @@ test('real API rejects anonymous access and scopes portfolio, updates, import, e
     assert.deepEqual(refreshed.missingQuotes, []);
     assert.equal(refreshed.summary.totalAssets, 125);
     assert.equal(refreshed.cashUsd, 100);
+    const budgetNote = '25, 20\n4, 2股\n100+40=140';
+    assert.equal((await call(noteRoute, 'a', 'PUT', { accountId: investment.id, note: budgetNote })).status, 200);
+    assert.equal((await call('/accounts/' + investment.id + '/dip-reserve', 'a', 'PUT', { amount: 30 })).status, 200);
+    const migratedBudget = await (await call('/portfolio', 'a')).json();
+    assert.deepEqual(migratedBudget.holdings[0].budgetLevels, [
+      { price: 25, shares: 4, total: 100, reached: true }, { price: 20, shares: 2, total: 40, reached: false }
+    ]);
+    assert.deepEqual(migratedBudget.holdingBudgetSummary, [
+      { currency: 'USD', available: 70, total: 140, accountId: investment.id, gap: 70 }
+    ]);
+    const budgetRoute = '/holdings-budget/AAPL';
+    assert.equal((await call(budgetRoute, 'b', 'PUT', { accountId: investment.id, levels: [] })).status, 404);
+    assert.equal((await call(budgetRoute, 'a', 'PUT', { accountId: investment.id, levels: [] })).status, 200);
+    const clearedBudget = await (await call('/portfolio', 'a')).json();
+    assert.deepEqual(clearedBudget.holdings[0].budgetLevels, []);
+    assert.equal(clearedBudget.holdings[0].budgetOriginalNote, budgetNote);
+    assert.equal(clearedBudget.cashUsd, 100);
+    assert.deepEqual(clearedBudget.trades, refreshed.trades);
+    assert.equal((await (await call('/accounts', 'a')).json()).accounts[0].reserved, 30);
+    assert.equal((await call('/accounts/' + investment.id + '/dip-reserve', 'a', 'PUT', { amount: 0 })).status, 200);
     const refreshStream = await fetch(base + '/quotes/refresh?progress=1', {
       method: 'POST',
       headers: { 'x-portal-user-id': 'a', 'x-portal-permissions': Buffer.from(JSON.stringify(['service:stock-manage:refresh:edit'])).toString('base64url'),

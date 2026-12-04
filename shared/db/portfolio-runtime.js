@@ -98,6 +98,11 @@ function createSqliteBackend(db, options = {}) {
       db.prepare(`INSERT INTO portfolio_user_meta(user_id,key,value) VALUES(?,?,?)
         ON CONFLICT (user_id,key) DO UPDATE SET value = excluded.value`)
         .run(resolve(userId), key, value == null ? '' : String(value));
+    },
+    metaEntries(userId, prefix) {
+      ensureUserPortfolioSchema(db);
+      return db.prepare('SELECT key,value FROM portfolio_user_meta WHERE user_id=? AND substr(key,1,length(?))=?')
+        .all(resolve(userId), prefix, prefix);
     }
   };
 }
@@ -148,7 +153,8 @@ function createPostgresBackend(db, options = {}) {
     orderedAccountIds: async (userId) => storeFor(await resolve(userId)).orderedAccountIds(await resolve(userId)),
     saveAccountOrder: async (userId, ids) => storeFor(await resolve(userId)).saveAccountOrder(await resolve(userId), ids),
     meta: async (userId, key) => storeFor(await resolve(userId)).meta(await resolve(userId), key),
-    setMeta: async (userId, key, value) => storeFor(await resolve(userId)).setMeta(await resolve(userId), key, value)
+    setMeta: async (userId, key, value) => storeFor(await resolve(userId)).setMeta(await resolve(userId), key, value),
+    metaEntries: async (userId, prefix) => storeFor(await resolve(userId)).metaEntries(await resolve(userId), prefix)
   };
 }
 

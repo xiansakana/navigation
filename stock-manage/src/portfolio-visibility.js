@@ -17,6 +17,7 @@ export function redactPortfolioCash(portfolio) {
   delete redacted.cashUsd;
   delete redacted.cashCny;
   delete redacted.cashHkd;
+  delete redacted.holdingBudgetSummary;
   CASH_SUMMARY_FIELDS.forEach((field) => { delete redacted.summary[field]; });
   return redacted;
 }

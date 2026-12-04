@@ -1,10 +1,11 @@
+import { budgetCurrencyTotals, renderBudgetCell, openBudgetModal } from './js/holding-budget-editor.js?v=add-budget';
 import { TRADE_ASSET_TYPES, tradeAssetType } from './js/trade-asset-type.js?v=hk-fund-1';
 import { openInvestmentAccounts } from './js/investment-accounts.js?v=account-order-1';
 import { isDividendTax, normalizeOtherAmount } from './js/dividend-tax.js';
 import { renderTradeReview } from './js/trade-review.js?v=hk-fund-1';
 import { formatPrice, formatQuantity, priceInputValue } from './js/price-format.js?v=quantity-1';
 import { bindTradeInstrument } from './js/trade-instrument.js?v=keep-trade-account-1';
-import { HOLDINGS_COLUMNS, colFeatureId, LS_COL_VIS, LS_DASHBOARD, LS_PNL_VISIBLE, LS_FULL_WIDTH, LS_TABLE_SORT, loadJson, saveJson, defaultColVis, defaultTableSort } from './js/constants.js?v=holding-note';
+import { HOLDINGS_COLUMNS, colFeatureId, LS_COL_VIS, LS_DASHBOARD, LS_PNL_VISIBLE, LS_FULL_WIDTH, LS_TABLE_SORT, loadJson, saveJson, defaultColVis, defaultTableSort } from './js/constants.js?v=add-budget';
 import { renderPnlVisualization, disposePnlChart } from './js/pnl-viz.js?v=lazy-chart-1';
 import { buildHoldingsGroups, toggleTableSort, sortMark, effectiveGroupKey, isHoldingsSortable, individualHoldingWeight } from './js/holdings-table.js?v=group-weight-sort';
 import { loadPortalContext, can, canDip, saveStockManagePrefs, isPortalMode, getStockManagePrefs } from './js/portal-auth.js?v=shared-startup-1';
@@ -450,16 +451,12 @@ function holdingsCellContent(h, key, ctx) {
       return maskCol('weight', fmtPct(h.weight));
     case 'optinfo':
       return maskCol('optinfo', optStr);
-    case 'note': {
-      const text = escapeHtml(h.note || '');
-      const display = text ? `<span class="sm-holding-note-text" title="${text}">${text}</span>` : '';
-      const edit = can('holding-note', 'edit')
-        ? `<button type="button" class="btn link" data-edit-note="${escapeHtml(h.tradeSymbol || h.symbol)}"
-            data-account="${escapeHtml(h.accountId || '')}">${text ? '编辑' : '添加'}</button>`
-        : '';
-      return maskCol('note', display + edit || '—');
-    }
-    case 'actions':
+    case 'note':
+        return maskCol('note', renderBudgetCell(h, cur, {
+          editable: can('holding-note', 'edit'), escapeHtml, fmtMoney, formatPrice, formatQuantity,
+          digits: h.type === 'fund' ? fundPriceDigits(h.tradeSymbol || h.symbol) : 3
+        }));
+      case 'actions':
       {
         const symbol = escapeHtml(h.tradeSymbol || h.symbol);
         const account = escapeHtml(h.accountId);
@@ -565,6 +562,16 @@ function renderCashRowCells(cashPct) {
 }
 
 function renderHoldings() {
+  const budget = $('#legacy-holding-budget');
+  const rows = state.holdingBudgetSummary || [];
+  budget.hidden = !rows.length || !canCol('note') || colVis.note === false || !dashboardVisible;
+  if (!budget.hidden) {
+    budget.innerHTML = `<summary>加仓预算 ${budgetCurrencyTotals(rows).map(({ currency, total, gap }) =>
+      `<span>${escapeHtml(currency)} ${fmtMoney(total, currency)} · ${gap > 0 ? '缺口 ' + fmtMoney(gap, currency) : '无缺口'}</span>`).join('')}</summary>
+      <p class="hint">按账户和币种核算。普通可用现金已扣除抄底预留。</p>
+      ${rows.map(row => `<div class="sm-budget-account"><strong>${escapeHtml(state.investmentAccounts?.find(account => account.id === row.accountId)?.name || (row.accountId === '' ? '待归属 / 未绑定账户' : ''))} ${escapeHtml(row.currency)}</strong>
+        <span>预算 ${fmtMoney(row.total, row.currency)}</span><span>普通可用 ${fmtMoney(row.available, row.currency)}</span><span>缺口 ${fmtMoney(row.gap, row.currency)}</span></div>`).join('')}`;
+  }
   const sort = activeHoldingsSort();
   renderHoldingsHead(sort);
   const cols = visibleHoldingsColumns();
@@ -2066,18 +2073,7 @@ $('#holdings-body').addEventListener('click', async (e) => {
     const holding = [...state.holdings, ...state.fundHoldings].find(row =>
       (row.tradeSymbol || row.symbol) === symbol && (row.accountId || '') === accountId);
     if (!holding) return;
-    const layer = openModal('编辑持仓备注', `
-      <form data-validate class="sm-holding-note-form">
-        <label>${escapeHtml(holding.symbol)}${holding.accountName ? ` · ${escapeHtml(holding.accountName)}` : ''}
-          <textarea name="note" rows="4" maxlength="500" aria-label="持仓备注" placeholder="最多 500 字">${escapeHtml(holding.note || '')}</textarea>
-        </label>
-      </form>`, null, async modal => {
-      await api('/holdings-note/' + encodeURIComponent(symbol), {
-        method: 'PUT', body: { accountId, note: modal._formData.get('note') }
-      });
-      return '备注已保存';
-    });
-    $('textarea', layer).focus();
+    openBudgetModal(symbol, accountId, holding, { openModal, api, escapeHtml, fmtMoney });
     return;
   }
   const sym = e.target.closest('[data-refresh]')?.dataset.refresh;
