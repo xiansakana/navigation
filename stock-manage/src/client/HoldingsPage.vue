@@ -18,7 +18,7 @@ import { api, openModal, readProgressResponse } from './stock-modal';
 import { openTradeModal, type StockTradeDeps } from './stock-trade';
 import { openImportModal, type StockImportDeps } from './stock-import';
 import { openTradeHistoryForRange, openTradeHistoryModal, type StockHistoryDeps } from './stock-history';
-import { budgetCurrencyTotals, openBudgetModal } from '../../public/js/holding-budget-editor.js';
+import { applySavedBudget, budgetCurrencyTotals, openBudgetModal } from '../../public/js/holding-budget-editor.js';
 import { createHoldingsRenderer } from './stock-holdings-view';
 import { installMergeDrag } from '../../public/merge-drag.js';
 
@@ -450,7 +450,10 @@ async function onBodyClick(event: any) {
     const holding = [...(state.value.holdings || []), ...(state.value.fundHoldings || [])].find((row: any) =>
       (row.tradeSymbol || row.symbol) === symbol && (row.accountId || '') === account);
     if (!holding) return;
-    openBudgetModal(symbol, account, holding, { openModal, api, escapeHtml, fmtMoney });
+    openBudgetModal(symbol, account, holding, { openModal, api, escapeHtml, fmtMoney, onSaved(levels: any[]) {
+      data.value = applySavedBudget(state.value, symbol, account, levels);
+      loadPortfolio().catch(error => toastErr(error.message));
+    } });
     return;
   }
   const sym = event.target.closest('[data-refresh]')?.dataset.refresh;

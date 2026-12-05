@@ -33,7 +33,28 @@ export function renderBudgetCell(holding, currency, { editable, escapeHtml, fmtM
   return display + renderBudgetTotals([holding], fmtMoney) + edit || '—';
 }
 
-export function openBudgetModal(symbol, account, holding, { openModal, api, escapeHtml, fmtMoney }) {
+export function applySavedBudget(state, symbol, accountId, levels) {
+  const field = ['holdings', 'fundHoldings'].find(key => (state[key] || []).some(row =>
+    (row.tradeSymbol || row.symbol) === symbol && (row.accountId || '') === accountId));
+  if (!field) return state;
+  const rows = state[field];
+  const index = rows.findIndex(row => (row.tradeSymbol || row.symbol) === symbol && (row.accountId || '') === accountId);
+  const previous = rows[index];
+  const price = Number(previous.price);
+  const updated = [...rows];
+  updated[index] = { ...previous, budgetLevels: levels.map(level => ({
+    ...level, reached: price > 0 && price <= level.price
+  })) };
+  const valuation = state.holdingBudgetSummary?.map(row => {
+    if (row.accountId !== accountId || row.currency !== previous.currency) return row;
+    const totalCents = items => (items || []).reduce((sum, item) => sum + Math.round(item.total * 100), 0);
+    const cents = Math.round(row.total * 100) + totalCents(levels) - totalCents(previous.budgetLevels);
+    return { ...row, total: cents / 100, gap: Math.max(0, cents - Math.round(row.available * 100)) / 100 };
+  }).filter(row => row.total > 0);
+  return { ...state, [field]: updated, holdingBudgetSummary: valuation };
+}
+
+export function openBudgetModal(symbol, account, holding, { openModal, api, escapeHtml, fmtMoney, onSaved }) {
   const currency = holding.currency || 'USD';
   const unit = holding.type === 'option' ? '张' : holding.type === 'fund' ? '份' : '股';
   const layer = openModal('编辑加仓预算', `
@@ -46,11 +67,12 @@ export function openBudgetModal(symbol, account, holding, { openModal, api, esca
     const form = modal._formData;
     const prices = form.getAll('price');
     const sizes = form.getAll('shares');
-    await api('/holdings-budget/' + encodeURIComponent(symbol), {
+    const { levels } = await api('/holdings-budget/' + encodeURIComponent(symbol), {
       method: 'PUT', body: { accountId: account, levels: prices.map((price, i) => ({ price, shares: sizes[i] })) }
     });
+    onSaved(levels);
     return '加仓预算已保存';
-  });
+  }, { reload: false });
   const rows = layer.querySelector('[data-budget-levels]');
   const add = layer.querySelector('[data-budget-add]');
   const addRow = (item = {}) => {

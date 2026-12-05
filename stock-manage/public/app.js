@@ -1,4 +1,4 @@
-import { budgetCurrencyTotals, renderBudgetCell, renderBudgetTotals, openBudgetModal } from './js/holding-budget-editor.js?v=add-budget-total';
+import { applySavedBudget, budgetCurrencyTotals, renderBudgetCell, renderBudgetTotals, openBudgetModal } from './js/holding-budget-editor.js?v=fast-budget-save';
 import { TRADE_ASSET_TYPES, tradeAssetType } from './js/trade-asset-type.js?v=hk-fund-1';
 import { openInvestmentAccounts } from './js/investment-accounts.js?v=account-order-1';
 import { isDividendTax, normalizeOtherAmount } from './js/dividend-tax.js';
@@ -2074,7 +2074,11 @@ $('#holdings-body').addEventListener('click', async (e) => {
     const holding = [...state.holdings, ...state.fundHoldings].find(row =>
       (row.tradeSymbol || row.symbol) === symbol && (row.accountId || '') === accountId);
     if (!holding) return;
-    openBudgetModal(symbol, accountId, holding, { openModal, api, escapeHtml, fmtMoney });
+    openBudgetModal(symbol, accountId, holding, { openModal, api, escapeHtml, fmtMoney, onSaved(levels) {
+      state = applySavedBudget(state, symbol, accountId, levels);
+      renderHoldings();
+      loadPortfolio().catch(error => toastErr(error.message));
+    } });
     return;
   }
   const sym = e.target.closest('[data-refresh]')?.dataset.refresh;

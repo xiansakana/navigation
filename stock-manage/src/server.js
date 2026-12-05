@@ -583,9 +583,11 @@ app.put('/api/holdings-meta/:symbol', async (req, res) => {
 });
 
 async function hasBudgetHolding(symbol, accountId) {
-  const data = await store.read();
-  const trades = data.trades.filter(trade => trade.symbol === symbol && (trade.account_id || '') === accountId);
-  const openings = openingFundTrades(await openingFundsForAccount(accountId || 'unassigned')).filter(trade => trade.symbol === symbol);
+  const data = await portfolio.readRaw();
+  const trades = (data.trades || []).filter(trade => trade.symbol === symbol && (trade.account_id || '') === accountId);
+  const openings = fundIdentifier(symbol)
+    ? openingFundTrades(await openingFundsForAccount(accountId || 'unassigned')).filter(trade => trade.symbol === symbol)
+    : [];
   return deriveHoldings([...openings, ...trades]).some(row => row.symbol === symbol);
 }
 
@@ -599,7 +601,7 @@ app.put('/api/holdings-budget/:symbol', async (req, res) => {
   catch (error) { return res.status(400).json({ error: error.message }); }
   if (!await hasBudgetHolding(symbol, accountId)) return res.status(404).json({ error: '找不到对应持仓' });
   await portfolio.setMeta(undefined, budgetKey(symbol, accountId), JSON.stringify(budget));
-  res.json({ ok: true });
+  res.json({ ok: true, levels: budget });
 });
 
 app.put('/api/holdings-note/:symbol', async (req, res) => {

@@ -154,6 +154,10 @@ test('real API rejects anonymous access and scopes portfolio, updates, import, e
     ]);
     const budgetRoute = '/holdings-budget/AAPL';
     assert.equal((await call(budgetRoute, 'b', 'PUT', { accountId: investment.id, levels: [] })).status, 404);
+    const savedBudget = await (await call(budgetRoute, 'a', 'PUT', {
+      accountId: investment.id, levels: [{ price: '24.50', shares: 4 }]
+    })).json();
+    assert.deepEqual(savedBudget.levels, [{ price: 24.5, shares: 4, total: 98 }]);
     assert.equal((await call(budgetRoute, 'a', 'PUT', { accountId: investment.id, levels: [] })).status, 200);
     const clearedBudget = await (await call('/portfolio', 'a')).json();
     assert.deepEqual(clearedBudget.holdings[0].budgetLevels, []);
