@@ -19,6 +19,7 @@ import { openTradeModal, type StockTradeDeps } from './stock-trade';
 import { openImportModal, type StockImportDeps } from './stock-import';
 import { openTradeHistoryForRange, openTradeHistoryModal, type StockHistoryDeps } from './stock-history';
 import { applySavedBudget, budgetCurrencyTotals, openBudgetModal } from '../../public/js/holding-budget-editor.js';
+import { applySavedHoldingTag, editHoldingTag, renderHoldingTagSummary } from '../../public/js/holding-tags.js';
 import { createHoldingsRenderer } from './stock-holdings-view';
 import { installMergeDrag } from '../../public/merge-drag.js';
 
@@ -72,6 +73,11 @@ const cashVisible = computed(() => { ctxTick.value; return can('cash') && state.
 const cashEditable = computed(() => cashVisible.value && canP('cash', 'edit') && !state.value.accountCashEnabled);
 
 function canCol(key: string) { return canP(colFeatureId(key)); }
+const tagSummary = computed(() => canP('holding-tags') ? renderHoldingTagSummary(state.value, {
+  canShowPosition: canCol('position') && colVis.position !== false,
+  canShowWeight: canCol('weight') && colVis.weight !== false,
+  escapeHtml, fmtMoneyPair, fmtPct
+}) : '');
 const visibleCols = computed(() => {
   ctxTick.value;
   return HOLDINGS_COLUMNS.filter((c: any) => canCol(c.key));
@@ -445,6 +451,14 @@ async function onBodyClick(event: any) {
     return;
   }
   const noteButton = event.target.closest('[data-edit-note]');
+  const tagButton = event.target.closest('[data-edit-tag]');
+  if (tagButton && canCol('name') && canP('holding-tags', 'edit')) {
+    editHoldingTag(tagButton, state.value, { openModal, api, escapeHtml, onSaved(symbol: string, account: string, tag: string) {
+      data.value = applySavedHoldingTag(state.value, symbol, account, tag);
+      loadPortfolio().catch(error => toastErr(error.message));
+    } });
+    return;
+  }
   if (noteButton && canCol('note') && canP('holding-note', 'edit')) {
     const { editNote: symbol, account } = noteButton.dataset;
     const holding = [...(state.value.holdings || []), ...(state.value.fundHoldings || [])].find((row: any) =>
@@ -812,6 +826,7 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
         <span>缺口 {{ fmtMoney(row.gap, row.currency) }}</span>
       </div>
     </details>
+    <section v-if="tagSummary" class="sm-tag-overview" aria-label="标签仓位" v-html="tagSummary"></section>
     <p class="sm-holdings-hint hint">同标的自动分组（期权归入正股）。拖动代码旁的 ⠿ 到另一行代码可合并，点击 ↺ 恢复。点击「代码」或「仓位 / 占比」表头可排序。</p>
     <div class="sm-table-wrap">
       <table class="sm-table" id="holdings-table">

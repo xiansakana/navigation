@@ -164,6 +164,35 @@ test('real API rejects anonymous access and scopes portfolio, updates, import, e
     assert.equal(clearedBudget.holdings[0].budgetOriginalNote, undefined);
     assert.equal(clearedBudget.cashUsd, 100);
     assert.deepEqual(clearedBudget.trades, refreshed.trades);
+    const tagRoute = '/holdings-tag/AAPL';
+    const tagInput = { accountId: investment.id, tag: '  美股  ' };
+    const asTagViewer = (route, options, permissions = ['holding-tags', 'col-name']) => fetch(base + route, {
+      ...options, headers: {
+        'x-portal-user-id': 'a',
+        'x-portal-permissions': Buffer.from(JSON.stringify(permissions.map(feature => 'service:stock-manage:' + feature + ':view'))).toString('base64url'),
+        'Content-Type': 'application/json'
+      }
+    });
+    assert.equal((await asTagViewer(tagRoute, { method: 'PUT', body: JSON.stringify(tagInput) })).status, 403);
+    assert.equal((await call(tagRoute, 'b', 'PUT', tagInput)).status, 404);
+    assert.equal((await call(tagRoute, 'a', 'PUT', { ...tagInput, tag: '大'.repeat(25) })).status, 400);
+    const tagSaved = await call(tagRoute, 'a', 'PUT', tagInput);
+    assert.equal(tagSaved.status, 200);
+    assert.deepEqual(await tagSaved.json(), { ok: true, tag: '美股' });
+    const tagged = await (await asTagViewer('/portfolio')).json();
+    assert.equal(tagged.holdings[0].tag, '美股');
+    assert.deepEqual(tagged.holdingTagNames, ['美股']);
+    const scopedTagView = await (await call('/portfolio?accountId=' + investment.id, 'a')).json();
+    assert.equal(scopedTagView.holdings[0].tag, '美股');
+    assert.deepEqual((await (await call('/portfolio', 'b')).json()).holdingTagNames, []);
+    const restrictedPortfolio = await (await asTagViewer('/portfolio', {}, [])).json();
+    assert.equal(restrictedPortfolio.holdings[0].tag, undefined);
+    assert.equal(restrictedPortfolio.holdingTagNames, undefined);
+    assert.equal((await call(tagRoute, 'a', 'PUT', { ...tagInput, tag: '' })).status, 200);
+    const tagCleared = await (await call('/portfolio', 'a')).json();
+    assert.equal(tagCleared.holdings[0].tag, '');
+    assert.deepEqual(tagCleared.holdingTagNames, []);
+    assert.deepEqual(tagCleared.trades, clearedBudget.trades);
     assert.equal((await (await call('/accounts', 'a')).json()).accounts[0].reserved, 30);
     assert.equal((await call('/accounts/' + investment.id + '/dip-reserve', 'a', 'PUT', { amount: 0 })).status, 200);
     const refreshStream = await fetch(base + '/quotes/refresh?progress=1', {

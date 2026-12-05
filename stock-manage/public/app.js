@@ -1,4 +1,5 @@
 import { applySavedBudget, budgetCurrencyTotals, renderBudgetCell, renderBudgetTotals, openBudgetModal } from './js/holding-budget-editor.js?v=fast-budget-save';
+import { applySavedHoldingTag, editHoldingTag, renderHoldingTag, renderHoldingTagSummary } from './js/holding-tags.js?v=holding-tags';
 import { TRADE_ASSET_TYPES, tradeAssetType } from './js/trade-asset-type.js?v=hk-fund-1';
 import { openInvestmentAccounts } from './js/investment-accounts.js?v=account-order-1';
 import { isDividendTax, normalizeOtherAmount } from './js/dividend-tax.js';
@@ -400,7 +401,8 @@ function holdingsCellContent(h, key, ctx) {
       const premium = h.type === 'ashare' && Number.isFinite(rate)
         ? ` <small class="sm-etf-premium" title="${escapeHtml(`腾讯行情 ·（成交价 ÷ ${h.fundPremiumBasis || 'IOPV'} − 1）× 100%${timestamp}`)}">溢价 ${rate > 0 ? '+' : ''}${fmtPct(rate)}</small>`
         : '';
-      return maskCol('name', escapeHtml(h.name || '—') + premium);
+      const tag = renderHoldingTag(h, { canView: can('holding-tags'), canEdit: can('holding-tags', 'edit'), escapeHtml });
+      return maskCol('name', escapeHtml(h.name || '—') + premium + tag);
     }
     case 'shares':
       return maskCol('shares', formatQuantity(h.shares));
@@ -563,6 +565,13 @@ function renderCashRowCells(cashPct) {
 }
 
 function renderHoldings() {
+  const tagSummary = $('#legacy-holding-tags');
+  tagSummary.innerHTML = can('holding-tags') ? renderHoldingTagSummary(state, {
+    canShowPosition: canCol('position') && colVis.position !== false,
+    canShowWeight: canCol('weight') && colVis.weight !== false,
+    escapeHtml, fmtMoneyPair, fmtPct
+  }) : '';
+  tagSummary.hidden = !tagSummary.innerHTML;
   const budget = $('#legacy-holding-budget');
   const rows = state.holdingBudgetSummary || [];
   budget.hidden = !rows.length || !canCol('note') || colVis.note === false || !dashboardVisible;
@@ -2069,6 +2078,18 @@ $('#holdings-body').addEventListener('click', async (e) => {
     return;
   }
   const noteButton = e.target.closest('[data-edit-note]');
+  const tagButton = e.target.closest('[data-edit-tag]');
+  if (tagButton && canCol('name') && can('holding-tags', 'edit')) {
+    editHoldingTag(tagButton, state, {
+      openModal: (title, ...args) => openModal(escapeHtml(title), ...args), api, escapeHtml,
+      onSaved(symbol, accountId, tag) {
+        state = applySavedHoldingTag(state, symbol, accountId, tag);
+        renderHoldings();
+        loadPortfolio().catch(error => toastErr(error.message));
+      }
+    });
+    return;
+  }
   if (noteButton && canCol('note') && can('holding-note', 'edit')) {
     const { editNote: symbol, account: accountId } = noteButton.dataset;
     const holding = [...state.holdings, ...state.fundHoldings].find(row =>

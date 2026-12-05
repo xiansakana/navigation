@@ -1,4 +1,5 @@
 import { renderBudgetCell, renderBudgetTotals } from '../../public/js/holding-budget-editor.js';
+import { renderHoldingTag } from '../../public/js/holding-tags.js';
 import { individualHoldingWeight, isHoldingsSortable } from '../../public/js/holdings-table.js';
 import {
   MASK, cls, escapeHtml, fmtCommission, fmtCny, fmtMoney, fmtMoneyPair, fmtMoneySigned, fmtPct, fmtUsd, fmtUsdSigned,
@@ -37,7 +38,8 @@ export function createHoldingsRenderer(deps: HoldingsRenderDeps) {
         const premium = h.type === 'ashare' && Number.isFinite(rate)
           ? ` <small class="sm-etf-premium" title="${escapeHtml(`腾讯行情 ·（成交价 ÷ ${h.fundPremiumBasis || 'IOPV'} − 1）× 100%${timestamp}`)}">溢价 ${rate > 0 ? '+' : ''}${fmtPct(rate)}</small>`
           : '';
-        return maskCol('name', escapeHtml(h.name || '—') + premium);
+        const tag = renderHoldingTag(h, { canView: deps.can('holding-tags'), canEdit: deps.can('holding-tags', 'edit'), escapeHtml });
+        return maskCol('name', escapeHtml(h.name || '—') + premium + tag);
       }
       case 'shares':
         return maskCol('shares', formatQuantity(h.shares));

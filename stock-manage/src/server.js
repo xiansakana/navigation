@@ -32,6 +32,7 @@ import { createQuoteService } from './quotes.js';
 import { knownTradeNames, normalizeNamedTrade } from './trade-name.js';
 import { computeTradeReview } from './trade-review.js';
 import { applyHoldingBudgets, budgetKey, budgetPrefix, normalizeBudgetLevels } from './holding-budgets.js';
+import { holdingTagKey, holdingTagPrefix, normalizeHoldingTag } from './holding-tags.js';
 import {
   deriveHoldings,
   computePnl,
@@ -315,6 +316,13 @@ async function portfolioForRequest(req, data = null, { valuationOnly = false } =
     data = { ...data, trades: data.trades.filter((t) => (t.account_id || 'unassigned') === accountId), cashUsd: selected?.currency === 'USD' ? selected.cash : 0, cashCny: selected?.currency === 'CNY' ? selected.cash : 0, cashHkd: selected?.currency === 'HKD' ? selected.cash : 0 };
   }
   const view = buildPortfolio(data, { ...pnlOptions, valuationOnly }, funds);
+  if (hasStockPermission(req, 'holding-tags')) {
+    const tags = new Map((await portfolio.metaEntries(undefined, holdingTagPrefix)).map(({ key, value }) => [key, value]));
+    for (const holding of [...view.holdings, ...view.fundHoldings]) {
+      holding.tag = tags.get(holdingTagKey(holding.tradeSymbol || holding.symbol, holding.accountId)) || '';
+    }
+    view.holdingTagNames = [...new Set([...tags.values()].filter(Boolean))];
+  }
   if (hasStockPermission(req, 'col-note')) {
     for (const holding of [...view.holdings, ...view.fundHoldings]) {
       const notes = data.holdingsMeta?.[holding.tradeSymbol || holding.symbol]?.notes;
@@ -582,7 +590,7 @@ app.put('/api/holdings-meta/:symbol', async (req, res) => {
   await sendPortfolio(res, req);
 });
 
-async function hasBudgetHolding(symbol, accountId) {
+async function hasHolding(symbol, accountId) {
   const data = await portfolio.readRaw();
   const trades = (data.trades || []).filter(trade => trade.symbol === symbol && (trade.account_id || '') === accountId);
   const openings = fundIdentifier(symbol)
@@ -599,9 +607,22 @@ app.put('/api/holdings-budget/:symbol', async (req, res) => {
   let budget;
   try { budget = normalizeBudgetLevels(levels, symbol); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  if (!await hasBudgetHolding(symbol, accountId)) return res.status(404).json({ error: '找不到对应持仓' });
+  if (!await hasHolding(symbol, accountId)) return res.status(404).json({ error: '找不到对应持仓' });
   await portfolio.setMeta(undefined, budgetKey(symbol, accountId), JSON.stringify(budget));
   res.json({ ok: true, levels: budget });
+});
+
+app.put('/api/holdings-tag/:symbol', async (req, res) => {
+  if (!requireStockPermission(req, res, 'holding-tags', 'edit') || !requireStockPermission(req, res, 'col-name')) return;
+  const symbol = normalizeSymbol(req.params.symbol);
+  const { accountId, tag } = req.body || {};
+  let name;
+  try { name = normalizeHoldingTag(tag); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  if (typeof accountId !== 'string') return res.status(400).json({ error: '请选择有效持仓' });
+  if (!await hasHolding(symbol, accountId)) return res.status(404).json({ error: '找不到对应持仓' });
+  await portfolio.setMeta(undefined, holdingTagKey(symbol, accountId), name);
+  res.json({ ok: true, tag: name });
 });
 
 app.put('/api/holdings-note/:symbol', async (req, res) => {
@@ -611,7 +632,7 @@ app.put('/api/holdings-note/:symbol', async (req, res) => {
   if (typeof accountId !== 'string' || typeof note !== 'string' || note.length > 500) {
     return res.status(400).json({ error: '请选择有效持仓，备注最多 500 字' });
   }
-  if (!await hasBudgetHolding(symbol, accountId)) {
+  if (!await hasHolding(symbol, accountId)) {
     return res.status(404).json({ error: '找不到对应持仓' });
   }
   const data = await store.read();
