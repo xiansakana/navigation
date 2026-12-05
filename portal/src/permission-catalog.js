@@ -60,6 +60,8 @@ export const STOCK_MANAGE_FEATURES = [
     { feature: 'holding-note', name: '编辑加仓预算', action: 'edit', permissionPath: ['持仓', '持仓操作'] },
     { feature: 'holding-tags', name: '查看持仓标签及汇总', action: 'view', permissionPath: ['持仓', '持仓明细'] },
     { feature: 'holding-tags', name: '编辑持仓标签', action: 'edit', permissionPath: ['持仓', '持仓操作'] },
+    { feature: 'asset-allocation', name: '查看资产配置', action: 'view', permissionPath: ['持仓', '资产配置'] },
+    { feature: 'asset-allocation', name: '编辑资产配置方案', action: 'edit', permissionPath: ['持仓', '资产配置'] },
     { feature: 'fund-holdings', name: '管理场外基金持仓及净值', action: 'edit', permissionPath: ['持仓', '持仓明细', '场外基金'] },
     { feature: 'row-trade', name: '行内买卖/记录', action: 'edit', permissionPath: ['持仓', '持仓操作'] }
 ].concat(STOCK_MANAGE_HOLDINGS_COLUMNS.map(function(col) {

@@ -193,6 +193,19 @@ test('real API rejects anonymous access and scopes portfolio, updates, import, e
     assert.equal(tagCleared.holdings[0].tag, '');
     assert.deepEqual(tagCleared.holdingTagNames, []);
     assert.deepEqual(tagCleared.trades, clearedBudget.trades);
+    const allocationRoute = '/asset-allocation';
+    const initialPlan = (await (await call(allocationRoute, 'a')).json()).rows;
+    assert.equal(initialPlan.reduce((sum, row) => sum + row.target, 0), 100);
+    const updatedPlan = initialPlan.map((row, index) => index === 0 ? { ...row, target: 7, note: '目标调整' } : row);
+    const allowedView = ['asset-allocation', 'holding-tags', 'cash', 'col-weight'];
+    assert.equal((await asTagViewer(allocationRoute, {}, allowedView.filter(name => name !== 'cash'))).status, 403);
+    assert.equal((await asTagViewer(allocationRoute, {}, allowedView)).status, 200);
+    assert.equal((await asTagViewer(allocationRoute, { method: 'PUT', body: JSON.stringify({ rows: updatedPlan }) }, allowedView)).status, 403);
+    const allocationSaved = await call(allocationRoute, 'a', 'PUT', { rows: updatedPlan });
+    assert.equal(allocationSaved.status, 200);
+    assert.deepEqual((await allocationSaved.json()).rows, updatedPlan);
+    assert.deepEqual((await (await call(allocationRoute, 'a')).json()).rows, updatedPlan);
+    assert.deepEqual((await (await call(allocationRoute, 'b')).json()).rows, initialPlan);
     assert.equal((await (await call('/accounts', 'a')).json()).accounts[0].reserved, 30);
     assert.equal((await call('/accounts/' + investment.id + '/dip-reserve', 'a', 'PUT', { amount: 0 })).status, 200);
     const refreshStream = await fetch(base + '/quotes/refresh?progress=1', {

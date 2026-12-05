@@ -1,5 +1,6 @@
 import { applySavedBudget, budgetCurrencyTotals, renderBudgetCell, renderBudgetTotals, openBudgetModal } from './js/holding-budget-editor.js?v=fast-budget-save';
 import { applySavedHoldingTag, editHoldingTag, renderHoldingTag, renderHoldingTagSummary } from './js/holding-tags.js?v=holding-tags';
+import { openAssetAllocation } from './js/asset-allocation.js?v=asset-allocation';
 import { TRADE_ASSET_TYPES, tradeAssetType } from './js/trade-asset-type.js?v=hk-fund-1';
 import { openInvestmentAccounts } from './js/investment-accounts.js?v=account-order-1';
 import { isDividendTax, normalizeOtherAmount } from './js/dividend-tax.js';
@@ -565,6 +566,8 @@ function renderCashRowCells(cashPct) {
 }
 
 function renderHoldings() {
+  $('#btn-asset-allocation').hidden = !can('asset-allocation') || !can('holding-tags') || !can('cash')
+    || state.cashVisible === false || !canCol('weight') || colVis.weight === false;
   const tagSummary = $('#legacy-holding-tags');
   tagSummary.innerHTML = can('holding-tags') ? renderHoldingTagSummary(state, {
     canShowPosition: canCol('position') && colVis.position !== false,
@@ -2056,6 +2059,10 @@ async function mergeHoldingsInto(src, dst) {
   }
 }
 installMergeDrag({ root: document, canEdit: () => can('meta', 'edit'), onMerge: mergeHoldingsInto });
+
+$('#btn-asset-allocation').addEventListener('click', () => openAssetAllocation(state, selectedAccountId, {
+  openModal, api, escapeHtml, canEdit: can('asset-allocation', 'edit')
+}));
 
 $('#holdings-body').addEventListener('click', async (e) => {
   const toggle = e.target.closest('[data-toggle-holding-group]');

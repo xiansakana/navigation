@@ -33,6 +33,7 @@ import { knownTradeNames, normalizeNamedTrade } from './trade-name.js';
 import { computeTradeReview } from './trade-review.js';
 import { applyHoldingBudgets, budgetKey, budgetPrefix, normalizeBudgetLevels } from './holding-budgets.js';
 import { holdingTagKey, holdingTagPrefix, normalizeHoldingTag } from './holding-tags.js';
+import { allocationKey, defaultAllocationPlan, normalizeAllocationPlan } from './asset-allocation.js';
 import {
   deriveHoldings,
   computePnl,
@@ -623,6 +624,26 @@ app.put('/api/holdings-tag/:symbol', async (req, res) => {
   if (!await hasHolding(symbol, accountId)) return res.status(404).json({ error: '找不到对应持仓' });
   await portfolio.setMeta(undefined, holdingTagKey(symbol, accountId), name);
   res.json({ ok: true, tag: name });
+});
+
+function requireAssetAllocation(req, res, action = 'view') {
+  return requireStockPermission(req, res, 'asset-allocation', action)
+    && ['holding-tags', 'cash', 'col-weight'].every(feature => requireStockPermission(req, res, feature));
+}
+
+app.get('/api/asset-allocation', async (req, res) => {
+  if (!requireAssetAllocation(req, res)) return;
+  const saved = await portfolio.meta(undefined, allocationKey);
+  res.json({ rows: saved ? JSON.parse(saved) : defaultAllocationPlan });
+});
+
+app.put('/api/asset-allocation', async (req, res) => {
+  if (!requireAssetAllocation(req, res, 'edit')) return;
+  let rows;
+  try { rows = normalizeAllocationPlan(req.body?.rows); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  await portfolio.setMeta(undefined, allocationKey, JSON.stringify(rows));
+  res.json({ rows });
 });
 
 app.put('/api/holdings-note/:symbol', async (req, res) => {

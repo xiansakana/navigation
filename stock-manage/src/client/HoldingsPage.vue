@@ -20,6 +20,7 @@ import { openImportModal, type StockImportDeps } from './stock-import';
 import { openTradeHistoryForRange, openTradeHistoryModal, type StockHistoryDeps } from './stock-history';
 import { applySavedBudget, budgetCurrencyTotals, openBudgetModal } from '../../public/js/holding-budget-editor.js';
 import { applySavedHoldingTag, editHoldingTag, renderHoldingTagSummary } from '../../public/js/holding-tags.js';
+import { openAssetAllocation } from '../../public/js/asset-allocation.js';
 import { createHoldingsRenderer } from './stock-holdings-view';
 import { installMergeDrag } from '../../public/merge-drag.js';
 
@@ -70,6 +71,8 @@ const showColumns = computed(() => { ctxTick.value; return can('columns'); });
 const showQuantTab = computed(() => { ctxTick.value; return can('tab-quant'); });
 const showDipTab = computed(() => { ctxTick.value; return canDip('tab-monitor'); });
 const cashVisible = computed(() => { ctxTick.value; return can('cash') && state.value.cashVisible !== false; });
+const showAllocation = computed(() => cashVisible.value && canP('asset-allocation')
+  && canP('holding-tags') && canCol('weight') && colVis.weight !== false);
 const cashEditable = computed(() => cashVisible.value && canP('cash', 'edit') && !state.value.accountCashEnabled);
 
 function canCol(key: string) { return canP(colFeatureId(key)); }
@@ -383,6 +386,12 @@ function openAccounts() {
   if (!canP('accounts')) return;
   openInvestmentAccounts({
     api, openModal, reload: loadPortfolio, can: canP, toastErr, toastOk
+  });
+}
+
+function showAssetAllocation() {
+  return openAssetAllocation(state.value, accountId.value, {
+    openModal, api, escapeHtml, canEdit: canP('asset-allocation', 'edit')
   });
 }
 
@@ -795,6 +804,7 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
           <option v-for="a in sortedAccounts" :key="a.id" :value="a.id">{{ a.name }} · {{ a.currency }}</option>
         </select>
         <button v-if="showAccounts" type="button" class="btn ghost sm-btn-sm" @click="openAccounts">账户管理</button>
+        <button v-if="showAllocation" type="button" class="btn ghost sm-btn-sm" :disabled="loading" @click="showAssetAllocation">资产配置</button>
         <button v-if="showTrades" type="button" class="btn ghost sm-btn-sm" @click="openTradeHistoryModal(historyDeps)">交易记录</button>
         <button v-if="showImport" type="button" class="btn ghost sm-btn-sm" @click="openImportModal(importDeps)">导入交易</button>
         <button v-if="showAdd" type="button" class="btn primary sm-btn-sm" @click="openTradeModal({}, tradeDeps)">记一笔</button>

@@ -1,13 +1,13 @@
 const params = new URLSearchParams(location.search);
 
 function loadLegacy() {
-  return import('./app.js?v=holding-tags');
+  return import('./app.js?v=asset-allocation');
 }
 
 if (params.get('legacy') === '1') {
   loadLegacy().catch((error) => console.error(error));
 } else {
-  import('./generated/holdings-page.js?v=holding-tags')
+  import('./generated/holdings-page.js?v=asset-allocation')
     .then((module) => module.mountHoldingsPage())
     .catch((error) => {
       console.error('Vue 持仓页加载失败，回退旧脚本', error);

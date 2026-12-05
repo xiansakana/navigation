@@ -237,6 +237,39 @@ body.has-navbar {
   font-size: .8rem; overflow-wrap: anywhere;
 }
 .sm-tag-weight { color: var(--primary, #078ef5); font-variant-numeric: tabular-nums; }
+.sm-allocation-scope { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; align-items: baseline; }
+.sm-allocation-scope span, .sm-allocation-category small, .sm-allocation-table th[scope="row"] small { color: var(--muted); }
+.sm-allocation-chart { display: grid; gap: 8px; padding: 12px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.sm-allocation-chart-row { display: grid; grid-template-columns: 3em 1fr; gap: 8px; align-items: center; font-size: .85rem; }
+.sm-allocation-bar { display: flex; overflow: hidden; height: 12px; background: var(--border); border-radius: 6px; }
+.sm-allocation-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9rem; }
+.sm-allocation-table th, .sm-allocation-table td {
+  padding: 9px 8px; border: 1px solid var(--border); text-align: center; overflow-wrap: anywhere;
+}
+.sm-allocation-table thead th, .sm-allocation-table tfoot { background: var(--surface, var(--border)); }
+.sm-allocation-table thead th:nth-child(2) { width: 24%; }
+.sm-allocation-table td { font-variant-numeric: tabular-nums; }
+.sm-allocation-table td:last-child { white-space: pre-wrap; }
+.sm-allocation-table small { display: block; margin-top: 3px; font-size: .72rem; font-weight: normal; }
+.sm-allocation-category i {
+  display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%;
+}
+.sm-allocation-warning { color: #c98235; }
+.sm-allocation-targets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; font-size: .84rem; }
+.sm-allocation-targets span { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
+.sm-allocation-editor p { margin: 0 0 10px; }
+.sm-allocation-editor-row {
+  display: grid; grid-template-columns: 1fr 1fr minmax(7em, .65fr) 1fr 1.3fr auto;
+  gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--border);
+}
+.sm-allocation-editor-row label { min-width: 0; }
+.sm-allocation-editor-row input { width: 100%; box-sizing: border-box; }
+.sm-allocation-editor > button, .sm-allocation-editor output { margin: 10px 8px 0 0; }
+@media (max-width: 640px) {
+  .sm-allocation-table { font-size: .75rem; }
+  .sm-allocation-table th, .sm-allocation-table td { padding: 6px 3px; }
+  .sm-allocation-editor-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .sm-table .sm-holding-tag {
   display: block; margin: 4px auto 0; max-width: 100%; padding: 0 4px; font-size: .75rem;
   line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
