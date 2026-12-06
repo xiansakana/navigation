@@ -29,6 +29,48 @@ test('candle period widens as the series gets longer', () => {
   } finally { dom.window.close(); }
 });
 
+test('candle zoom rescales the vertical axis to visible highs and lows', async () => {
+  const { dom } = api();
+  const { window } = dom;
+  const load = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
+  let chart, trend;
+  try {
+    window.eval(load('../public/vendor/echarts.min.js'));
+    const echarts = window.echarts;
+    echarts.setPlatformAPI({ measureText: text => ({ width: String(text).length * 7 }) });
+    chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width: 1000, height: 360 });
+    window.echarts = { init: () => chart };
+    window.requestAnimationFrame = () => 0;
+    window.eval(load('../public/bookkeeping/trend-chart.js'));
+    const host = window.document.createElement('div');
+    window.document.body.appendChild(host);
+    trend = window.createBookkeepingTrendChart(host);
+    trend.render({
+      points: [1000000, 110, 108, 114, 109, 111].map((balance, index) => ({
+        date: new Date(Date.UTC(2026, 0, 5 + index * 7)).toISOString().slice(0, 10), balance
+      })),
+      series: [{ key: 'balance', label: '资产', stock: true }],
+      unit: 'week', mode: 'candle'
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    const extent = () => chart.getModel().getComponent('yAxis').axis.scale.getExtent();
+    assert.ok(extent()[1] >= 1000000);
+    chart.dispatchAction({ type: 'dataZoom', dataZoomIndex: 1, startValue: 2, endValue: 4 });
+    const [min, max] = extent();
+    assert.ok(min > 90 && min <= 108);
+    assert.ok(max >= 114 && max < 150);
+    assert.equal(chart.getModel().getSeriesByIndex(0).getData().getRawIndex(0), 2);
+    chart.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
+    assert.ok(extent()[1] >= 1000000);
+    trend.render({ mode: 'line' });
+    assert.ok(chart.getOption().dataZoom.every(zoom => zoom.filterMode === 'none'));
+  } finally {
+    if (trend) trend.dispose();
+    else chart?.dispose();
+    window.close();
+  }
+});
+
 test('each candle carries open, high, low and close from the points it groups', () => {
   const { dom, candles } = api();
   try {

@@ -134,6 +134,8 @@
 
       var dualAxis = series.some(function (item) { return item.yAxisIndex === 1; }) || false;
       var axis = { type: 'value', scale: true, splitLine: { lineStyle: { color: theme.border, opacity: 0.55 } }, axisLabel: { color: theme.muted, formatter: compact } };
+      // ECharts derives the candle high/low extent from the filtered data.
+      var zoomFilter = useCandle ? 'filter' : 'none';
 
       return {
         animation: false,
@@ -194,9 +196,9 @@
         },
         yAxis: dualAxis ? [axis, { type: 'value', scale: true, splitLine: { show: false }, axisLabel: { color: theme.muted, formatter: compact } }] : axis,
         dataZoom: [
-          { type: 'inside', xAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false, preventDefaultMouseMove: true },
+          { type: 'inside', xAxisIndex: 0, filterMode: zoomFilter, zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false, preventDefaultMouseMove: true },
           {
-            type: 'slider', xAxisIndex: 0, filterMode: 'none', height: 18, bottom: 6,
+            type: 'slider', xAxisIndex: 0, filterMode: zoomFilter, height: 18, bottom: 6,
             borderColor: theme.border, fillerColor: 'rgba(216, 161, 58, 0.18)',
             handleStyle: { color: theme.gold, borderColor: theme.gold },
             moveHandleStyle: { color: theme.gold },
