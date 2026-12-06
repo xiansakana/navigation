@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { decorateInvestmentBalancesFrom } from '../../shared/investment-accounts.js';
 import { SOCIAL_ACCOUNT_GROUP } from './bookkeeping-scope.js';
 import { createPostgresBookkeepingCatalog, categoryKind } from './bookkeeping-catalog-postgres.js';
+import { HISTORICAL_BALANCE_BASELINE } from './bookkeeping-store.js';
 
 export const ENTRY_TYPES = ['支出', '收入', '转账', '还款', '借出', '收回', '退款入账', '已报销', '报销入账', '余额调整'];
 export const TRANSFER_TYPES = ['转账', '还款', '借出', '收回'];
@@ -214,8 +215,10 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
   }
   async function saveEntry(uid, input, eid) {
     return db.transaction(async client => {
-      const old = eid ? entryRow(await one(client, 'SELECT * FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2', [uid, eid])) : null;
-      if (eid && !old) fail('账单不存在');
+      const row = eid ? await one(client, 'SELECT * FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2 FOR UPDATE', [uid, eid]) : null;
+      if (eid && !row) fail('账单不存在');
+      if (row?.type === HISTORICAL_BALANCE_BASELINE) fail('历史余额基准不可直接编辑');
+      const old = row ? entryRow(row) : null;
       let historical = old?.affects_balance === 0;
       let normalized = await normalizeEntry(uid, input, historical,
         old ? [old.account_id, old.to_account_id] : [], old, client);
@@ -365,7 +368,8 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
     await writeSettings(uid, next);
   }
   async function removeEntry(uid, eid) {
-    const result = await db.query('DELETE FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2', [uid, eid]);
+    const result = await db.query('DELETE FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2 AND type<>$3', [uid, eid, HISTORICAL_BALANCE_BASELINE]);
+    if (!result.rowCount && await one(db, 'SELECT 1 FROM navigation.bookkeeping_entries WHERE user_id=$1 AND id=$2 AND type=$3', [uid, eid, HISTORICAL_BALANCE_BASELINE])) fail('历史余额基准不可直接删除');
     if (!result.rowCount) fail('账单不存在');
   }
   async function removeAccount(uid, aid) {

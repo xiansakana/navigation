@@ -1,4 +1,4 @@
-import { summarize, TRANSFER_TYPES } from './bookkeeping-store.js';
+import { isBalanceOnlyEntry, summarize, TRANSFER_TYPES } from './bookkeeping-store.js';
 const rounded = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const previousMonth = month => new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7))-2,1)).toISOString().slice(0,7);
 function totals(entries) { return summarize(entries).totals; }
@@ -78,13 +78,13 @@ export function assetTrends(accounts, entries, today, rates={CNY:1}, filter={}) 
   return {points:scoped,missingCurrencies:[],note,estimatedTransfers,unlinkedEntries,current,asOf:end,period};
 }
 export function analyzeBookkeeping(entries, allEntries, accounts, settings, filter={}, today=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,10), fxRates=settings.rates||{CNY:1}, assetEntries=allEntries) {
-  entries=entries.filter(e=>e.type!=='余额调整');
+  entries=entries.filter(e=>!isBalanceOnlyEntry(e));
   const rates={...fxRates,CNY:1}, converted=conversion(entries,rates);
   const summary=summarize(converted.entries), month=filter.month||'', previous=month?previousMonth(month):null;
   const compare=previous?allEntries.filter(e=>e.date.startsWith(previous) && (!filter.currency||e.currency===filter.currency) && (!filter.book||e.book===filter.book) && (!filter.category||e.category===filter.category) && (!filter.subcategory||e.subcategory===filter.subcategory) && (!filter.accountId||e.accountId===filter.accountId||e.toAccountId===filter.accountId) && (!filter.type||e.type===filter.type) && (!filter.q||[e.note,e.category,e.subcategory,e.tags,e.location,e.accountName,e.toAccountName].some(v=>String(v||'').toLowerCase().includes(filter.q.toLowerCase())))):[];
   // A focused day/flow is not a comparable full-month period.
   const comparable=!!month && !filter.day && !filter.flow && !filter.through && (!filter.month || month!==today.slice(0,7));
-  const comparison=totals(conversion(compare.filter(e=>e.type!=='余额调整'),rates).entries), insights=[];
+  const comparison=totals(conversion(compare.filter(e=>!isBalanceOnlyEntry(e)),rates).entries), insights=[];
   for(const [currency,t] of Object.entries(summary.totals)) {
     const top=summary.categories.filter(c=>c.currency===currency && c.amount>0), positive=top.reduce((n,c)=>n+c.amount,0), lead=top[0];
     const prev=comparison[currency], change=comparable && prev && prev.expense>0?(t.expense-prev.expense)/prev.expense:null;

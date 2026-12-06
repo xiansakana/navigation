@@ -5,6 +5,14 @@ import { analyzeBookkeeping, assetTrends } from './bookkeeping-analysis.js';
 import { createBookkeepingStore, summarize } from './bookkeeping-store.js';
 const day='2026-10-11',date=day+'T12:00:00', settings={budgets:{'2026-10':100}};
 const e=(type,amount,extra={})=>({date,type,amount,currency:'CNY',category:'餐饮',fee:0,...extra});
+test('a dated historical balance baseline affects asset history without appearing in billing', () => {
+  const baseline = e('历史余额基准', 50, { accountId: 'a', historical: true });
+  const accounts = [{ id: 'a', currency: 'CNY', balance: 150, included: true }];
+  const result = analyzeBookkeeping([baseline], [baseline], accounts, settings, { start: day, end: day }, day);
+  assert.deepEqual(result.equivalentSummary.totals, {});
+  assert.equal(result.asset.period.opening, 100);
+  assert.equal(result.asset.period.closing, 150);
+});
 test('income categories reconcile historical CNY totals, count bills and exclude repayments and refunds',()=>{
   const entries=[e('收入',100,{category:'工资',fee:2}),e('收入',10,{category:'工资',currency:'USD',cnyAmount:70,cnyFee:0}),e('收入',20,{category:'利息'}),e('收入',-5,{category:'利息',historical:true}),e('退款入账',50,{category:'退款'}),e('报销入账',30,{category:'报销'}),e('转账',500),e('收回',200),e('余额调整',500)];
   const result=analyzeBookkeeping(entries,entries,null,settings,{},day,{CNY:1,USD:99});

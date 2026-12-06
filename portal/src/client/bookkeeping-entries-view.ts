@@ -71,19 +71,21 @@ export function mountBookkeepingEntries(host: HTMLElement, helpers: Helpers) {
         ]));
       }
       const expense = ['支出', '已报销'].includes(entry.type);
-      const transfer = ['转账', '还款', '借出', '收回', '余额调整'].includes(entry.type);
+      const baseline = entry.type === '历史余额基准';
+      const transfer = baseline || ['转账', '还款', '借出', '收回', '余额调整'].includes(entry.type);
       const title = [entry.category, entry.subcategory].filter(Boolean).join(' · ');
       const account = [entry.accountName, entry.toAccountName].filter(Boolean).join(' → ');
       const subtitle = [entry.date.slice(11, 16), account, entry.note || entry.tags].filter(Boolean).join(' · ');
       const balance = state.canViewAccounts && state.accountId && entry.balanceCurrency;
-      const copyable = state.canEdit && entry.type !== '余额调整';
+      const editable = state.canEdit && !baseline;
+      const copyable = editable && entry.type !== '余额调整';
       const direction = revealed.value.id === entry.id ? revealed.value.direction : '';
       nodes.push(h('div', {
         key: 'entry-' + entry.id,
         class: ['bk-entry-swipe', direction === 'copy' ? 'bk-copy-revealed' : direction === 'edit' ? 'bk-edit-revealed' : null]
       }, [
         copyable ? h('button', { type: 'button', class: 'btn ghost bk-copy-action', 'data-copy-entry': entry.id }, '复制') : null,
-        state.canEdit ? h('div', { class: 'bk-swipe-edit-actions' }, [
+        editable ? h('div', { class: 'bk-swipe-edit-actions' }, [
           h('button', { type: 'button', class: 'btn ghost', 'data-swipe-action': 'edit' }, '编辑'),
           h('button', { type: 'button', class: 'btn ghost bk-detail-delete', 'data-swipe-action': 'delete' }, '删除')
         ]) : null,

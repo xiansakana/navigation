@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { analyzeBookkeeping } from './bookkeeping-analysis.js';
 import { accountLedger } from './bookkeeping-ledger.js';
 import { hasPermission } from './rbac.js';
-import { summarize } from './bookkeeping-store.js';
+import { HISTORICAL_BALANCE_BASELINE, summarize } from './bookkeeping-store.js';
 import { parseIcost, exportIcost } from './bookkeeping-import.js';
 import { effectiveBookkeepingFx, refreshBookkeepingFx } from './bookkeeping-fx.js';
 import { analyticsScope, scopedBills } from './bookkeeping-scope.js';
@@ -206,7 +206,8 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
       return json(res, 200, { ok: true, ...result });
     }
     if (route === '/export' && method === 'GET') {
-      const buffer = await exportIcost((await store.entries(uid, entryFilter)).map(visibleEntry));
+      const buffer = await exportIcost((await store.entries(uid, entryFilter))
+        .filter(e => e.type !== HISTORICAL_BALANCE_BASELINE).map(visibleEntry));
       res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'Content-Disposition': 'attachment; filename="bookkeeping.xlsx"', 'Content-Length': buffer.length }); res.end(buffer); return;
     }

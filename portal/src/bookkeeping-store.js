@@ -5,6 +5,8 @@ import { createBookkeepingCatalog, categoryKind } from './bookkeeping-catalog.js
 import { connectionStore } from './connection-store.js';
 
 export const ENTRY_TYPES = ['支出', '收入', '转账', '还款', '借出', '收回', '退款入账', '已报销', '报销入账', '余额调整'];
+export const HISTORICAL_BALANCE_BASELINE = '历史余额基准';
+export const isBalanceOnlyEntry = entry => entry.type === '余额调整' || entry.type === HISTORICAL_BALANCE_BASELINE;
 export const TRANSFER_TYPES = ['转账', '还款', '借出', '收回'];
 export const CURRENCIES = ['CNY', 'USD', 'HKD', 'JPY', 'MYR', 'EUR', 'GBP', 'SGD'];
 const id = () => crypto.randomBytes(16).toString('hex');
@@ -416,7 +418,7 @@ function initializeBookkeepingStore(db) {
 export function summarize(entries) {
   const totals = {}, categories = {}, incomeCategories = {}, days = {};
   for (const e of entries) {
-    if(e.type==='余额调整')continue;
+    if (isBalanceOnlyEntry(e)) continue;
     const t = totals[e.currency] ||= { income: 0, expense: 0, refund: 0, reimbursement: 0, fees: 0, transfers: 0 };
     const amount = cents(e.amount, true), fee = cents(e.fee || 0, true);
     let expense = 0, income = 0;
