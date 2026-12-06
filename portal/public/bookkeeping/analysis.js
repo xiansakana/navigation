@@ -179,7 +179,7 @@
       }
       instance.render({
         points:assets.points,
-        series:[{key:'balance',label:assets.historyMode==='hybrid'?'历史账面／估值净资产':'反推净资产',color:'#d89812',stock:true}],
+        series:[{key:'balance',label:assets.reconstructedFrom?'重建／估值净资产':assets.historyMode==='hybrid'?'历史账面／估值净资产':'反推净资产',color:'#d89812',stock:true}],
         currency:assets.points.at(-1)?.currency||'CNY',
         unit:assetUnit,
         mode:assetMode

@@ -14,6 +14,7 @@ import { investmentCashDelta, investmentRecordTime, tradeAfterCashBaseline, trad
 import { assetTrends } from './bookkeeping-analysis.js';
 import { SOCIAL_ACCOUNT_GROUP } from './bookkeeping-scope.js';
 import { investmentReturns } from './bookkeeping-investment-returns.js';
+import { applyReconstructedAssets } from './bookkeeping-reconstructed-assets.js';
 import { effectiveBookkeepingFx } from './bookkeeping-fx.js';
 import { reconstructTradeReturns } from './bookkeeping-trade-returns.js';
 import { tradesWithReinvestmentIncome } from '../../shared/fund-reinvestment.js';
@@ -508,7 +509,7 @@ export function createPostgresAssetHistory(db, { portfolio }) {
       return { date: p.date, currency: 'CNY', balance, source: 'valuation', capturedAt: p.captured_at,
         ...(revisionPending ? { revisionPending } : revised ? { revised } : {}) };
     });
-    const points = [...legacy, ...observed];
+    let points = [...legacy, ...observed];
     if (!points.length) return null;
     const live = Number.isFinite(currentBalance);
     if (live) {
@@ -516,7 +517,10 @@ export function createPostgresAssetHistory(db, { portfolio }) {
       if (index >= 0) points.splice(index);
       points.push({ date: today, currency: 'CNY', balance: round(currentBalance), source: 'current' });
     }
-    const start = filter.start || (filter.month ? filter.month + '-01' : history.period?.start || points[0].date);
+    const reconstruction = history.reconstruction;
+    if (reconstruction?.start) points = applyReconstructedAssets(points, reconstruction, excluded, today);
+    const start = filter.start || (filter.month ? filter.month + '-01' :
+      reconstruction?.start ? shift(reconstruction.start, 1) : history.period?.start || points[0].date);
     const requestedEnd = filter.end || (filter.month ? new Date(Date.UTC(Number(filter.month.slice(0, 4)), Number(filter.month.slice(5, 7)), 0)).toISOString().slice(0, 10) : today);
     const end = requestedEnd < today ? requestedEnd : today;
     const at = date => points.filter(p => p.date <= date).at(-1) || points[0];
@@ -525,12 +529,16 @@ export function createPostgresAssetHistory(db, { portfolio }) {
     const scoped = start <= end ? [{ ...boundary(openingAsOf), periodBoundary: 'opening' }, boundary(start), ...points.filter(p => p.date > start && p.date < end), ...(end > start ? [boundary(end)] : [])] : [];
     return { points: scoped, missingCurrencies: [], estimatedTransfers: history.estimatedTransfers, unlinkedEntries: history.unlinkedEntries,
       historyMode: 'hybrid', valuationCutover: baseline.cutover_date, latestValuation: snapshots.at(-1)?.captured_at || null,
+      ...(reconstruction?.start ? { reconstructedFrom: reconstruction.start } : {}),
       ...(estimated ? { scopeEstimatedBefore: baseline.cutover_date } : {}),
       current: points.at(-1).balance, asOf: points.at(-1).date,
       period: start <= end ? { start, end, openingAsOf, opening: opening.balance, closing: closing.balance,
         change: Number.isFinite(opening.balance) && Number.isFinite(closing.balance) ? round(closing.balance - opening.balance) : null,
-        openingSource: opening.source, closingSource: closing.source, closingAsOf: closing.date } : null,
-      note: `${baseline.cutover_date} 前保留账单与余额调整反推的历史账面资产；从该日起按采集时的账户范围、现金及证券最新可用行情记录 CNY 估值，每天北京时间 04:30 采集一次并归入前一日。补录交易后可补算历史估值，缺少可靠资料时显示原快照并标注待补齐。曲线包含范围首日前一日日末的期初基准，首尾差值与范围内资产变化一致。范围覆盖今天时使用当前账户余额、最新可用证券行情及当前汇率显示“今日暂估”，刷新不会改写历史快照。其他未采集日期沿用上一观测，不代表当日实际收盘净值；切换日可能包含账面与行情估值的口径差额，资产变化不等同投资收益。历史反推数据已冻结，不随最新股价重算。`
+        openingSource: opening.source, closingSource: closing.source, closingAsOf: closing.asOf || closing.date } : null,
+      note: (reconstruction?.start
+        ? `从 ${reconstruction.start} 日末开始，证券账户在各自首份估值快照之前按交易和已记录的出入金重建。无法归属出入金的现金残差计入推定期初，缺行情时使用最近已发生的成交价。快照及今日估值按采集时的口径衔接。`
+        : `${baseline.cutover_date} 前使用账单与余额调整反推资产，从该日起使用估值快照。`)
+        + ' 曲线包含范围首日前一日日末的期初基准，今天使用当前账户余额与最新可用行情。无观测的日期沿用最近观测，历史轨迹为估算。'
         + (excluded.size ? ' 已按选择排除社保公积金等账户；快照段使用各账户当时的余额与汇率。' : '')
         + (estimated ? ` ${baseline.cutover_date} 前原冻结数据未保存账户拆分，排除部分按最早可用账户快照及账单反推，属于估算；原始总曲线保持不变。` : '') };
   }

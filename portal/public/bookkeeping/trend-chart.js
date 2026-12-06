@@ -161,10 +161,21 @@
             }
             var first = list[0];
             if (!first) return '';
+            var point = state.points[first.dataIndex];
+            var notes = '';
+            if (point && point.estimatedPrice) notes += '<div>含成交价估算</div>';
+            if (point && point.startingBalances) {
+              notes += point.startingBalances.map(function (entry) {
+                var name = String(entry.name).replace(/[&<>]/g, function (char) {
+                  return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char];
+                });
+                return '<div>纳入推定期初 ' + name + ' ' + money(entry.value, state.currency) + '</div>';
+              }).join('');
+            }
             return '<div style="color:' + theme.muted + ';margin-bottom:4px">' + first.axisValue + '</div>'
               + list.map(function (item) {
                 return '<div>' + item.marker + item.seriesName + ' <b>' + money(item.value, state.currency) + '</b></div>';
-              }).join('');
+              }).join('') + notes;
           }
         },
         xAxis: {
