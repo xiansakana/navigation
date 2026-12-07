@@ -42,6 +42,40 @@ test('Gemini quota during transcription keeps segment evidence and reaches the q
   assert.deepEqual(saved.captions, {});
 });
 
+test('Gemini retries malformed captions once, continues later segments, and passes timed evidence to assembly', async () => {
+  const state = { remoteName: 'files/video', evidence: {}, captions: {} };
+  const captionCalls = [];
+  const result = await generateGeminiVideo({
+    apiKey: 'test-key', model: 'gemini-test', title: '视频', duration: 365, mimeType: 'video/mp4', includeTranscript: true,
+    signal: AbortSignal.timeout(5000), progress: async () => {}, checkpoint: { state, save: async () => {} },
+    async fetcher(url, options) {
+      if (options.method === 'GET') return Response.json({ name: 'files/video', uri: url, state: 'ACTIVE' });
+      if (options.method === 'DELETE') return new Response(null, { status: 204 });
+      const input = JSON.parse(options.body), parts = input.contents[0].parts;
+      let output;
+      if (!parts[0].fileData) {
+        assert.match(parts[0].text, /真实讲解转折.*00:08.*实际转折/);
+        assert.match(parts[0].text, /可定位的画面线索.*00:09.*2024甲辰/);
+        assert.match(parts[0].text, /原片分段区间仅用于定位证据/);
+        output = notes;
+      } else if (input.generationConfig.responseSchema.type === 'ARRAY') {
+        const offset = parts[0].videoMetadata.startOffset;
+        captionCalls.push(offset);
+        if (offset === '180s' && captionCalls.filter(value => value === offset).length === 2) assert.match(parts[1].text, /校验每项时间/);
+        output = JSON.stringify(offset === '180s' ? [{ start: 200, end: 210, text: '无效字幕' }] : [{ start: 1, end: 2, text: '有效字幕' }]);
+      } else {
+        output = JSON.stringify({ spokenNotes: '讲解', visualNotes: '画面', frameTimes: [], charts: [],
+          topicTurns: [{ time: 8, text: '实际转折' }], visualReferences: [{ time: 9, text: '画面为2024甲辰，口述待核' }] });
+      }
+      return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: output }] } }] });
+    },
+  });
+  assert.deepEqual(captionCalls, ['0s', '180s', '180s', '360s']);
+  assert.deepEqual(result.transcript.map(row => row.start), [1, 361]);
+  assert.match(result.warnings.join(' '), /转写缺失 03:00—06:00.*仅完成 2\/3/);
+  assert.deepEqual(result.frameTimes, [9, 189]);
+});
+
 test('Gemini uploads original bytes, waits for ACTIVE, summarizes audio and video, then removes the remote file', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'gemini-api-'));
   const file = path.join(directory, 'source');
@@ -138,7 +172,8 @@ test('Portal completes a Gemini job without a GPU and leaves other accounts and 
           throw new Error('第一轮未完成');
         }
         assert.equal(checkpoint.state.evidence[0].spoken, '第一段讲解');
-        return { notes, frameTimes: [3], transcript: [{ start: 3, end: 4, text: '一句话' }], warnings: [] };
+        return { notes, frameTimes: [3], references: [{ time: 3, text: '画面为2024甲辰' }],
+          transcript: [{ start: 3, end: 4, text: '一句话' }], warnings: [] };
       }
     };
     assert.equal(await runGeminiJob(db, directoryFor, uid => uid === 'owner', options), true);
@@ -147,11 +182,13 @@ test('Portal completes a Gemini job without a GPU and leaves other accounts and 
     db.prepare("UPDATE knowledge_documents SET status='processing', lease='old-lease', heartbeat=? WHERE id=?")
       .run(new Date(Date.now() - 100_000).toISOString(), gemini);
     assert.equal(await runGeminiJob(db, directoryFor, uid => uid === 'owner', options), true);
-    assert.equal(store.get('owner', gemini).notes, notes);
+    assert.ok(store.get('owner', gemini).notes.startsWith(notes));
     assert.equal(store.get('owner', gemini).provenance.backend, 'gemini');
     const result = store.get('owner', gemini);
     assert.equal(result.transcript[0].text, '一句话');
     assert.equal(result.frames[0].time, 3);
+    assert.ok(result.notes.includes('/api/knowledge/documents/' + gemini + '/frames/' + result.frames[0].name));
+    assert.match(result.notes, /年份与关键画面核对[\s\S]*2024甲辰/);
     assert.equal((await fs.readFile(path.join(directoryFor(gemini), result.frames[0].name))).length, 40);
     assert.deepEqual((await fs.readdir(directoryFor(gemini))).sort(), [result.frames[0].name, 'source']);
     assert.equal(store.getRow('other', other).status, 'queued');
