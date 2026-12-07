@@ -63,3 +63,33 @@ test('Polygon access denial falls back to Cboe and suppresses repeated denied re
   assert.equal(quote.source, 'cboe-delayed');
   assert.equal(denied, 1);
 });
+
+test('Polygon denial uses a fresh Alpaca indicative ask, with Cboe as fallback for stale asks', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T22:00:00Z') });
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let asOf = '2026-11-20T21:15:00Z';
+  globalThis.fetch = async (url) => {
+    const request = new URL(url);
+    if (request.hostname === 'api.polygon.io') return { ok: false, status: 403 };
+    if (request.hostname === 'data.alpaca.markets') {
+      assert.equal(request.searchParams.get('feed'), 'indicative');
+      return { ok: true, json: async () => ({ snapshots: {
+        QQQ280121C00800000: { latestQuote: { bp: 8, ap: 8.5, t: asOf } }
+      } }) };
+    }
+    assert.equal(request.hostname, 'cdn.cboe.com');
+    return { ok: true, json: async () => fixture() };
+  };
+  const makeService = () => createQuoteService({
+    polygonApiKey: 'fixture', alpacaApiKeyId: 'fixture', alpacaApiSecretKey: 'fixture'
+  });
+  const getChain = (service) => service.searchLeapCalls('QQQ', 780, 850, '2028-01-01', '2028-02-01');
+  const service = makeService();
+  assert.equal((await getChain(service))[0].source, 'alpaca-indicative');
+  const snapshot = await service.getOptionSnapshot('QQQ280121C00800000');
+  assert.equal(snapshot.price, 8.5);
+  assert.equal(snapshot.indicative, true);
+  asOf = '2026-11-18T21:15:00Z';
+  assert.equal((await getChain(makeService()))[0].source, 'cboe-delayed');
+});

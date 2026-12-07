@@ -6,7 +6,7 @@ import { createCnyHistoryLoader } from './cny-history.js';
 import { latestCompletedSession, nyParts } from './market-hours.js';
 import { expectedVxnSession, parseVxnClose, parseVxnDailyClose, vxnCloseMinutes } from './vxn-session.js';
 import { createSentimentLoader } from './market-sentiment.js';
-import { createCboeChainLoader } from './option-chain.js';
+import { createAlpacaChainLoader, createCboeChainLoader } from './option-chain.js';
 import { createCnyFundLoader } from './cny-fund-quotes.js';
 import { fetchQqqOvernight, currentQqqOvernight } from './overnight.js';
 import { cnMarketStatus } from './cn-market-hours.js';
@@ -27,6 +27,12 @@ function toPolygonOptionSymbol(symbol) {
   if (!p) return '';
   const strikeInt = Math.round(parseFloat(p.strike) * 1000);
   return `O:${p.underlying}${p.expiration}${p.type}${String(strikeInt).padStart(8, '0')}`;
+}
+
+function hasRecentOptionAsk(row, now = Date.now()) {
+  const age = now - Date.parse(row?.asOf);
+  return Number.isFinite(Number(row?.ask)) && Number(row.ask) > 0
+    && Number.isFinite(age) && age >= -5 * 60000 && age <= 24 * 60 * 60 * 1000;
 }
 
 async function fetchJson(url, headers = {}) {
@@ -69,6 +75,33 @@ export function createQuoteService(config) {
   const requestFinnhub = url => fetchQuoteResource(url, { ...finnhubRequestOptions(finnhubKey), rateLimitDelayMs: 2000 });
   const polygonKey = config.polygonApiKey;
   const requestMassive = url => fetchQuoteResource(url, { ...massiveRequestOptions(polygonKey), rateLimitDelayMs: 2000 });
+  const alpacaOptionsConfigured = Boolean(config.alpacaApiKeyId && config.alpacaApiSecretKey);
+  const getAlpacaChain = alpacaOptionsConfigured
+    ? createAlpacaChainLoader(url => fetchQuoteResource(url, {
+      headers: {
+        'APCA-API-KEY-ID': config.alpacaApiKeyId,
+        'APCA-API-SECRET-KEY': config.alpacaApiSecretKey
+      },
+      rateLimitDelayMs: 2000
+    }))
+    : null;
+  let alpacaOptionsRetryAt = 0;
+  let alpacaOptionsError = alpacaOptionsConfigured ? 'Alpaca Indicative 期权行情暂不可用' : '未配置 Alpaca API Key ID/Secret';
+  async function loadAlpacaOptions(query) {
+    if (!getAlpacaChain) throw new Error('未配置 Alpaca API Key ID/Secret');
+    if (Date.now() < alpacaOptionsRetryAt) throw new Error(alpacaOptionsError);
+    try {
+      const rows = await getAlpacaChain(query);
+      const current = rows.filter((row) => hasRecentOptionAsk(row));
+      if (!current.length) throw new Error('Alpaca Indicative 未返回24小时内有效卖价');
+      alpacaOptionsError = '';
+      return current;
+    } catch (error) {
+      alpacaOptionsError = `Alpaca Indicative：${error.message}`;
+      alpacaOptionsRetryAt = Date.now() + (/HTTP 403/.test(error.message) ? 15 : 1) * 60000;
+      throw new Error(alpacaOptionsError);
+    }
+  }
   const getAlpacaRegularQuote = createAlpacaRegularQuote(config);
   const getAlpacaQqqClose = createAlpacaQqqClose(config);
 
@@ -409,19 +442,44 @@ export function createQuoteService(config) {
   }
 
   async function getOptionSnapshot(symbol) {
+    const upper = String(symbol).toUpperCase();
+    const parsed = parseOptionSymbol(upper);
+    if (!parsed) throw new Error('期权代码格式错误');
+    const ticker = toPolygonOptionSymbol(upper);
     if (polygonKey && Date.now() >= polygonOptionsRetryAt) {
       try {
-        const quote = await getPolygonOptionSnapshot(symbol);
-        if (!quote.previousCloseOnly && quote.price > 0) return quote;
+        const quote = await getPolygonOptionSnapshot(upper);
+        if (!quote.previousCloseOnly && hasRecentOptionAsk({ ask: quote.price, asOf: quote.asOf })) return quote;
+        polygonOptionsError = 'Polygon 未返回24小时内有效卖价';
+        polygonOptionsRetryAt = Date.now() + 15 * 60000;
       } catch (error) {
         polygonOptionsError = /403/.test(error.message) ? 'Polygon 期权数据权限不足（HTTP 403）' : error.message;
         polygonOptionsRetryAt = Date.now() + 15 * 60000;
       }
     }
-    const ticker = toPolygonOptionSymbol(symbol);
-    const row = (await getCboeChain()).find((entry) => entry.ticker === ticker);
-    if (!row) throw new Error('Cboe 未找到有效 QQQ 标准看涨合约报价');
-    return { ...row, symbol, price: row.ask, previousCloseOnly: false };
+    let alpacaError = getAlpacaChain ? alpacaOptionsError : '未配置 Alpaca API Key ID/Secret';
+    if (getAlpacaChain && Date.now() >= alpacaOptionsRetryAt) {
+      const date = `20${parsed.expiration.slice(0, 2)}-${parsed.expiration.slice(2, 4)}-${parsed.expiration.slice(4, 6)}`;
+      try {
+        const rows = await loadAlpacaOptions({
+          underlying: parsed.underlying,
+          type: parsed.type === 'P' ? 'put' : 'call',
+          strikeLow: Number(parsed.strike),
+          strikeHigh: Number(parsed.strike),
+          expiryGte: date,
+          expiryLte: date
+        });
+        const row = rows.find((entry) => entry.ticker === ticker);
+        if (row) return { ...row, symbol: upper, price: row.ask, previousCloseOnly: false };
+        alpacaError = 'Alpaca Indicative 未找到该合约的有效卖价';
+      } catch (error) { alpacaError = error.message; }
+    }
+    let cboeError = 'Cboe 未找到有效 QQQ 标准看涨合约报价';
+    try {
+      const row = (await getCboeChain()).find((entry) => entry.ticker === ticker && hasRecentOptionAsk(entry));
+      if (row) return { ...row, symbol: upper, price: row.ask, previousCloseOnly: false };
+    } catch (error) { cboeError = error.message; }
+    throw new Error(`${polygonKey ? polygonOptionsError : '未配置 Polygon'}；${alpacaError}；Cboe 备用期权链：${cboeError}`);
   }
 
   async function searchPolygonCalls(underlying, strikeLow, strikeHigh, expiryGte, expiryLte) {
@@ -453,7 +511,7 @@ export function createQuoteService(config) {
       return rows.map((r) => {
         const c = r.details || {};
         const timestamp = Number(r.last_quote?.last_updated);
-        return { ticker: c.ticker, strike: c.strike_price, expiry: c.expiration_date,
+        return { ticker: c.ticker, strike: c.strike_price, expiry: c.expiration_date, source: 'polygon-option',
           underlying: u, sharesPerContract: c.shares_per_contract,
           ask: Number(r.last_quote?.ask),
           asOf: timestamp > 0 && Number.isFinite(timestamp) ? new Date(timestamp / 1e6).toISOString() : null };
@@ -466,19 +524,32 @@ export function createQuoteService(config) {
     if (polygonKey && Date.now() >= polygonOptionsRetryAt) {
       try {
         rows = await searchPolygonCalls(underlying, strikeLow, strikeHigh, expiryGte, expiryLte);
-        if (rows.some((row) => row.ask > 0 && row.asOf)) return rows;
-        polygonOptionsError = 'Polygon 未返回有效卖价';
+        if (rows.some((row) => hasRecentOptionAsk(row))) return rows;
+        polygonOptionsError = 'Polygon 未返回24小时内有效卖价';
       } catch (error) {
         polygonOptionsError = /403/.test(error.message) ? 'Polygon 期权数据权限不足（HTTP 403）' : error.message;
       }
       polygonOptionsRetryAt = Date.now() + 15 * 60000;
     }
-    if (String(underlying).toUpperCase() !== 'QQQ') return rows;
+    if (getAlpacaChain && Date.now() >= alpacaOptionsRetryAt) {
+      try {
+        const alpacaRows = await loadAlpacaOptions({
+          underlying,
+          type: 'call',
+          strikeLow,
+          strikeHigh,
+          expiryGte,
+          expiryLte
+        });
+        if (alpacaRows.length) return alpacaRows;
+      } catch (error) { alpacaOptionsError = error.message; }
+    }
+    if (String(underlying).toUpperCase() !== 'QQQ') return rows.filter((row) => hasRecentOptionAsk(row));
     try {
       return (await getCboeChain()).filter((row) => row.strike >= strikeLow && row.strike <= strikeHigh
-        && row.expiry >= expiryGte && row.expiry <= expiryLte);
+        && row.expiry >= expiryGte && row.expiry <= expiryLte && hasRecentOptionAsk(row));
     } catch (error) {
-      throw new Error(`${polygonKey ? polygonOptionsError : '未配置 Polygon'}；Cboe 备用期权链：${error.message}`);
+      throw new Error(`${polygonKey ? polygonOptionsError : '未配置 Polygon'}；${alpacaOptionsConfigured ? alpacaOptionsError : '未配置 Alpaca API Key ID/Secret'}；Cboe 备用期权链：${error.message}`);
     }
   }
 

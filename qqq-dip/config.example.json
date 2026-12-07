@@ -6,6 +6,8 @@
   "dbPath": "data/qqq-dip.db",
   "finnhubApiKey": "",
   "polygonApiKey": "",
+  "alpacaApiKeyId": "",
+  "alpacaApiSecretKey": "",
   "notify": {
     "desktop": false,
     "qq": {
