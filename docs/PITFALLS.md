@@ -139,3 +139,13 @@ PORTAL_CONFIG_PATH=/d/code/navigation/portal/config.preview.json node src/server
 
 **教训**：同一个变量不要给两个独立图表的 UI 状态用；凡是「用户选了 A，稍后自动变回 B」，先查有没有第二条代码路径按旧值重设状态。
 
+## 2026-12-07 · B站官方媒体域名 302 到 PCDN 节点被白名单拒绝
+
+**现象**：知识库 5 条 B站链接导入任务报 `B站视频流域名不在允许范围`，`worker_id` 为空、attempt=0、秒级失败（stage=链接导入失败），与工作器下载中断（10 条、耗时几十分钟）是两类问题。
+
+**根因**：报错唯一来源是 `portal/src/knowledge-bilibili.js` 的 `mediaUrl()` 白名单校验。`download()` 里官方媒体域名（`*.bilivideo.com` 等）请求后会 302 到 PCDN/家用节点域名（`*.szbdyd.com`、`*.mountaintoys.cn`、`*.nexusedgeio.com`、`*.ahdohpiechei.com`），这些域名不在白名单被拒。`txl*.nexitech.cn` 是 12-01 单独加过的另一类 UPOS 域名，已上线仍失败说明命中的是别的族。白名单刻意收紧是为了防 SSRF/Cookie 泄露，不能直接放开。
+
+**修复**：新增 `mediaRedirectUrl()`，仅在重定向环节识别已知 PCDN 域名族并把 host 改写成官方镜像 `upos-sz-mirrorcosov.bilivideo.com`（保留 path/query 签名），其余域名照旧拒绝；补单测覆盖改写与非白名单拒绝。提交 `7039faa`，按 `--expected-sha ... --only portal` 部署，9 项 B站测试全绿（全套 617/619，另 1 个失败是环境缺 pwsh.exe，与改动无关）。重排 5 条后 20 秒内前 2 条即越过域名校验进入 `queued`，验证生效。
+
+**教训**：① 失败任务先看 `worker_id`/stage/耗时区分是服务端导入还是工作器下载，二者根因完全不同；② 报错文本 grep 源码可精确定位校验点；③ 直接放开安全白名单是错解，正确做法是把不受信节点改写回官方域名；④ ECS 出口 IP 被 B站风控时 playurl 返回 HTML 而非 JSON，无法在服务器上复现拉流，只能靠代码逻辑+单测验证；⑤ **在 `ssh 'docker exec psql <<SQL'` 里用 heredoc 传 SQL 会被 stdin 吞掉、psql 无报错但语句没执行**——必须把 SQL 写成文件、`docker cp` 进容器再 `psql -f`，并核对 `UPDATE n` 行数确认生效。
+
