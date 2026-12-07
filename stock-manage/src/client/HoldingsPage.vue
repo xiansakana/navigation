@@ -704,7 +704,7 @@ onMounted(async () => {
     toastErr(`加载失败: ${e.message}`);
   }
   document.addEventListener('visibilitychange', onVisibilityChange);
-  syncTimer = setInterval(() => { void syncAccountView(); }, 15000);
+  syncTimer = setInterval(() => { void syncAccountView(); }, 60000);
   mergeDrag = installMergeDrag({ root: document, canEdit: () => canP('meta', 'edit'), onMerge: mergeHoldingsInto });
   window.navigationSkeleton?.finish?.();
 });
