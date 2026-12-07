@@ -11,7 +11,7 @@ import { createBilibiliPanel } from './bilibili-account.js?v=datetime-20261110';
 import { createNotePager } from './pagination.js?v=2';
 import { pagePosition, pageSummary } from '../ui/pager.js?v=1';
 import { failureMessage } from './failure.js?v=1';
-import { createReanalysisPanel } from './reanalysis.js?v=gemini-evidence-1';
+import { createReanalysisPanel } from './reanalysis.js?v=knowledge-versions-2';
 const $ = id => document.getElementById(id);
 const state = { permissions: [], documents: [], statusCounts: {}, selected: new Map(), filter: '', batchBusy: false, current: null, settings: null, editing: false, modelDirty: false, asrDirty: false, concurrencyDirty: false, resume: null, uploading: false, offset: 0, total: 0 };
 const can = action => state.permissions.includes('*') || state.permissions.includes('knowledge:' + action);

@@ -1,5 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { backendName, modelSettings } from './knowledge-store.js';
+
+function runSettings(defaults, selection) {
+  if (selection === undefined) return defaults;
+  if (!selection || typeof selection !== 'object' || Array.isArray(selection)) throw new Error('本次处理设置无效');
+  const backend = backendName(selection.backend);
+  const prefix = backend === 'openai' ? 'api' : backend;
+  const overrides = {};
+  if (selection.model !== undefined) {
+    if (typeof selection.model !== 'string') throw new Error('模型名称无效');
+    overrides[prefix + 'Model'] = selection.model;
+  }
+  if (backend !== 'gemini' && selection.effort !== undefined) overrides[prefix + 'Effort'] = selection.effort;
+  if (backend === 'gemini' && selection.transcript !== undefined) overrides.geminiTranscript = selection.transcript;
+  return { ...defaults, ...modelSettings(overrides, defaults), backend };
+}
 
 export async function reanalysisTargets(store, uid, input, includeTranscript = false) {
   if (Array.isArray(input.items)) {
@@ -16,9 +32,9 @@ export async function reanalysisTargets(store, uid, input, includeTranscript = f
   }
   return items;
 }
-export async function scheduleReanalysis(store, uid, items, mode, directoryFor, preview = false) {
+export async function scheduleReanalysis(store, uid, items, mode, directoryFor, preview = false, selection) {
   if (!['reuse', 'full'].includes(mode)) throw new Error('重新分析方式无效');
-  const settings = await store.settings(uid);
+  const settings = runSettings(await store.settings(uid), selection);
   const results = [];
   for (const item of items) {
     try {

@@ -34,7 +34,7 @@ test('old upload sources, original import URLs and queue entries prevent another
     store.edit('a', saved.id, { title: saved.title, sourceUrl: 'https://example.com/corrected', revision: 0 });
     assert.equal(store.duplicateSource('a', canonical).document_id, saved.id, 'editing display source does not bypass original import identity');
     const second = store.create('a', upload(canonical + '?p=2'));
-    assert.throws(() => store.edit('a', second.id, { title: second.title, sourceUrl: variants[1], revision: 0 }), /不能重复导入/);
+    assert.throws(() => store.edit('a', second.id, { title: second.title, sourceUrl: variants[1], revision: 0 }), { code: 'KNOWLEDGE_DUPLICATE_SOURCE' });
     assert.ok(store.edit('a', second.id, { title: '修改标题', sourceUrl: canonical + '?p=2&share_source=test', revision: 0 }));
     const pending = queue.add('a', { urls: [canonical + '?p=3', canonical + '?p=3&spm_id_from=share'] }, defaults);
     assert.equal(pending.accepted, 1); assert.equal(pending.results[1].status, 'duplicate');

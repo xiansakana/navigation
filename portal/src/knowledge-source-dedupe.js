@@ -34,7 +34,7 @@ export function findSourceDuplicate(db, uid, input, { exceptDocument = '', excep
 }
 
 export function duplicateSourceError(row) {
-  return Object.assign(new Error(row.document_id ? '该视频链接已存在，不能重复导入。请查看已有笔记；处理失败时请重试原任务。' : '该视频链接已在导入队列中，请勿重复提交。'), {
+  return Object.assign(new Error(row.document_id ? '该视频已在知识库。打开已有笔记可重新分析；处理失败时也可重试原任务。' : '该视频链接已在导入队列中，请勿重复提交。'), {
     status: 409, code: 'KNOWLEDGE_DUPLICATE_SOURCE', duplicate: { documentId: row.document_id || '', queueId: row.queue_id || '', title: row.title || '', status: row.status }
   });
 }

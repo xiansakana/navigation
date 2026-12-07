@@ -88,6 +88,8 @@ async function knowledgeApi(req, res, url, session, json) {
       : route === '/documents' ? method === 'GET' ? 'view' : 'upload:edit'
         : document ? method === 'GET' ? document[2] === 'versions' ? 'history:view' : document[2] === 'export' ? 'export:view' : 'view'
           : document[2] === 'reanalyze' ? 'reanalysis:edit' : document[2] === 'restore' ? 'history:restore'
+          : document[2] === 'versions' && document[3] && method === 'PUT' ? 'history:edit'
+          : document[2] === 'versions' && document[3] && method === 'DELETE' ? 'history:delete'
           : method === 'DELETE' ? 'delete:edit' : document[2] === 'local-input' ? 'local-input:edit' : document[2] === 'storage-retry' ? 'storage:edit' : document[2] === 'retry' ? 'process:edit'
             : document[2] ? 'upload:edit' : 'notes:edit' : null;
   if (!action) return json(res, 404, { ok: false, error: '知识库接口不存在' });
@@ -210,7 +212,8 @@ async function knowledgeApi(req, res, url, session, json) {
     if (route === '/reanalysis' && method === 'POST') {
       if (!canKnowledge(session, 'reanalysis:edit') || !canKnowledge(session, 'process:edit') || !canKnowledge(session, 'notes:view')) return json(res, 403, { ok: false, error: '需要重新分析、生成笔记和查看笔记权限' });
       const input = await body(req, 256000), items = await reanalysisTargets(store, uid, input, canKnowledge(session, 'transcript:view'));
-      return json(res, 202, { ok: true, ...await scheduleReanalysis(store, uid, items, input.mode || 'reuse', knowledgeDirectory, input.preview === true) });
+      if (input.settings !== undefined && !canKnowledge(session, 'model:edit')) return json(res, 403, { ok: false, error: '没有选择本次模型的权限' });
+      return json(res, 202, { ok: true, ...await scheduleReanalysis(store, uid, items, input.mode || 'reuse', knowledgeDirectory, input.preview === true, input.settings) });
     }
     if (route === '/documents/retry-failed' && method === 'POST') {
       if (!canKnowledge(session, 'process:edit') || !canKnowledge(session, 'notes:view')) return json(res, 403, { ok: false, error: '需要查看笔记和生成笔记权限' });
@@ -250,11 +253,22 @@ async function knowledgeApi(req, res, url, session, json) {
       await store.expire(uid);
       const item = await store.get(uid, id);
       if (!item) return json(res, 404, { ok: false, error: '笔记不存在' });
-      if (operation === 'versions' && method === 'GET') return json(res, 200, { ok: true, versions: await store.reanalysis.list(uid, id) });
+      if (operation === 'versions' && !part && method === 'GET') return json(res, 200, { ok: true, versions: await store.reanalysis.list(uid, id) });
+      if (operation === 'versions' && part && ['PUT', 'DELETE'].includes(method)) {
+        if (!canKnowledge(session, 'history:view') || !canKnowledge(session, 'notes:view')) return json(res, 403, { ok: false, error: '需要查看笔记历史的权限' });
+        if (!/^[a-f0-9]{32}$/.test(part)) throw new Error('历史版本无效');
+        const input = await body(req, method === 'PUT' ? 3500000 : 4096);
+        if (method === 'DELETE') await store.reanalysis.deleteVersion(uid, id, part, input.version);
+        else await store.reanalysis.editVersion(uid, id, part, input);
+        return json(res, 200, { ok: true });
+      }
       if (['reanalyze', 'restore'].includes(operation) && method === 'POST') {
         if (!canKnowledge(session, 'process:edit') || !canKnowledge(session, 'notes:view')) return json(res, 403, { ok: false, error: '需要生成笔记和查看笔记权限' });
         const input = await body(req, 4096);
-        if (operation === 'reanalyze') return json(res, 202, { ok: true, ...await scheduleReanalysis(store, uid, [{ id, revision: input.revision }], input.mode || 'reuse', knowledgeDirectory, input.preview === true) });
+        if (operation === 'reanalyze') {
+          if (input.settings !== undefined && !canKnowledge(session, 'model:edit')) return json(res, 403, { ok: false, error: '没有选择本次模型的权限' });
+          return json(res, 202, { ok: true, ...await scheduleReanalysis(store, uid, [{ id, revision: input.revision }], input.mode || 'reuse', knowledgeDirectory, input.preview === true, input.settings) });
+        }
         if (!/^[a-f0-9]{32}$/.test(input.versionId || '')) throw new Error('历史版本无效');
         await store.reanalysis.restore(uid, id, input.versionId, input.revision);
         if (!db.query) createKnowledgeCaseStore(db).syncDocument(store.getRow(uid, id));

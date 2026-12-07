@@ -19,6 +19,8 @@ export const DEFAULT_PERSONAL_PERMISSIONS = Object.freeze([
     'knowledge:reanalysis:batch:edit',
     'knowledge:history:view',
     'knowledge:history:restore',
+    'knowledge:history:edit',
+    'knowledge:history:delete',
     'knowledge:notes:edit',
     'knowledge:publish:edit',
     'knowledge:publish:batch:edit',

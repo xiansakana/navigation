@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { activeKnowledgeStates, knowledgeSnapshot, knowledgeVersion } from './knowledge-reanalysis-store.js';
+import { activeKnowledgeStates, checkedVersion, knowledgeSnapshot, knowledgeVersion, updateKnowledgeVersion } from './knowledge-reanalysis-store.js';
 import { lockKnowledgeUploadAdmission } from './knowledge-postgres-uploads.js';
 import { syncPostgresKnowledgeCases } from './mingli-knowledge-postgres-index.js';
 
@@ -9,6 +9,12 @@ const now = () => new Date().toISOString();
 
 async function lockedDocument(client, uid, id) {
   const { rows: [row] } = await client.query('SELECT * FROM navigation.knowledge_documents WHERE user_id=$1 AND id=$2 FOR UPDATE', [uid, id]);
+  return row;
+}
+
+async function versionRow(client, uid, id, versionId) {
+  const { rows: [row] } = await client.query(`SELECT snapshot_json FROM navigation.knowledge_note_versions
+    WHERE user_id=$1 AND document_id=$2 AND id=$3 FOR UPDATE`, [uid, id, versionId]);
   return row;
 }
 
@@ -31,6 +37,18 @@ export function createPostgresKnowledgeVersions(db) {
       const { rows } = await db.query(`SELECT id,snapshot_json,created_at FROM navigation.knowledge_note_versions
         WHERE user_id=$1 AND document_id=$2 ORDER BY created_at DESC,_sqlite_rowid DESC`, [uid, id]);
       return rows.map(knowledgeVersion);
+    },
+    editVersion(uid, id, versionId, input) {
+      return db.transaction(async client => {
+        const snapshot = updateKnowledgeVersion(await versionRow(client, uid, id, versionId), input);
+        await client.query('UPDATE navigation.knowledge_note_versions SET snapshot_json=$4 WHERE user_id=$1 AND document_id=$2 AND id=$3', [uid, id, versionId, snapshot]);
+      });
+    },
+    deleteVersion(uid, id, versionId, stamp) {
+      return db.transaction(async client => {
+        checkedVersion(await versionRow(client, uid, id, versionId), stamp);
+        await client.query('DELETE FROM navigation.knowledge_note_versions WHERE user_id=$1 AND document_id=$2 AND id=$3', [uid, id, versionId]);
+      });
     },
     schedule(uid, id, revision, mode, settings) {
       return db.transaction(async client => {
@@ -59,8 +77,7 @@ export function createPostgresKnowledgeVersions(db) {
     restore(uid, id, versionId, revision) {
       return db.transaction(async client => {
         const current = await lockedDocument(client, uid, id);
-        const { rows: [version] } = await client.query(`SELECT snapshot_json FROM navigation.knowledge_note_versions
-          WHERE user_id=$1 AND document_id=$2 AND id=$3`, [uid, id, versionId]);
+        const version = await versionRow(client, uid, id, versionId);
         if (!current || !version) throw error(404, '笔记或历史版本不存在');
         if (activeKnowledgeStates.includes(current.status) || Number(current.revision) !== revision) {
           throw error(409, '笔记正在处理或已更新，请刷新后再恢复');
@@ -68,10 +85,10 @@ export function createPostgresKnowledgeVersions(db) {
         const saved = JSON.parse(version.snapshot_json);
         await snapshot(client, current);
         const { rows: [row] } = await client.query(`UPDATE navigation.knowledge_documents
-          SET notes=$3,transcript_json=$4,frames_json=$5,provenance_json=$6,duration=$7,language=$8,status='ready',
+          SET notes=$3,transcript_json=$4,frames_json=$5,provenance_json=$6,duration=$7,language=$8,title=$10,status='ready',
             stage='已恢复历史版本',error='',progress=100,lease=NULL,worker_id='',processing_phase='',revision=revision+1,updated_at=$9
           WHERE user_id=$1 AND id=$2 RETURNING *`, [
-          uid, id, saved.notes, saved.transcript_json, saved.frames_json, saved.provenance_json, saved.duration, saved.language, now(),
+          uid, id, saved.notes, saved.transcript_json, saved.frames_json, saved.provenance_json, saved.duration, saved.language, now(), saved.title,
         ]);
         await client.query("UPDATE navigation.knowledge_reanalyses SET state='restored' WHERE user_id=$1 AND document_id=$2", [uid, id]);
         await syncPostgresKnowledgeCases(client, row);

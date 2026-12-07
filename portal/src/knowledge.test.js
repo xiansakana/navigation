@@ -62,7 +62,9 @@ test('reanalysis previews, queues once, reuses evidence, preserves old images an
   assert.equal((await call(prefix + '/reanalyze', { method: 'POST', data: { revision }, session: denied })).status, 403);
   assert.equal((await call(prefix + '/reanalyze', { method: 'POST', data: { revision }, session: member('b') })).status, 404);
   assert.equal((await call(prefix + '/reanalyze', { method: 'POST', data: { revision }, headers: { Origin: 'https://evil.test' } })).status, 403);
-  assert.equal((await call(prefix + '/reanalyze', { method: 'POST', data: { revision } })).payload.accepted, 1);
+  const settings = { backend: 'codex', model: 'gpt-6.2-sol', effort: 'low' };
+  assert.equal((await call(prefix + '/reanalyze', { method: 'POST', data: { revision, settings } })).payload.accepted, 1);
+  assert.notEqual(store.settings('a').codexModel, settings.model);
   assert.equal((await call(prefix + '/reanalyze', { method: 'POST', data: { revision } })).payload.skipped, 1);
   assert.equal(store.get('a', doc.id).notes, original.notes);
   assert.equal((await call(prefix, { method: 'PUT', data: { ...upload(), notes: '不能覆盖排队中的重新分析', revision: store.get('a', doc.id).revision } })).status, 409);
@@ -70,6 +72,8 @@ test('reanalysis previews, queues once, reuses evidence, preserves old images an
   store.heartbeatWorker('a', oldWorker); assert.equal(store.claim('a', ['codex'], 'gpu'), null);
   store.heartbeatWorker('a', { ...oldWorker, capabilities: { ...oldWorker.capabilities, reanalysis: { version: 1 } } });
   const job = store.claim('a', ['codex'], 'gpu'); assert.equal(job.reanalysis.mode, 'reuse');
+  assert.equal(job.modelSettings.codexModel, settings.model);
+  assert.equal(job.modelSettings.codexEffort, settings.effort);
   const evidence = await call('/worker/jobs/' + doc.id + '/evidence', { token, lease: job.lease });
   assert.deepEqual(evidence.payload.evidence.transcript.map(({ rawText, ...s }) => s), original.transcript);
   assert.equal(evidence.payload.evidence.transcript[0].rawText, original.transcript[0].text);
@@ -78,6 +82,13 @@ test('reanalysis previews, queues once, reuses evidence, preserves old images an
   assert.equal(versions.length, 1); assert.equal(versions[0].notes, original.notes); assert.equal(versions[0].transcript, undefined);
   assert.equal((await call(prefix + '/versions', { session: denied })).status, 403);
   assert.equal((await call(prefix + '/versions', { session: member('b') })).status, 404);
+  const historyPath = prefix + '/versions/' + versions[0].id;
+  const edited = { version: versions[0].version, title: '历史版标题', notes: '# 历史版编辑内容' };
+  assert.equal((await call(historyPath, { method: 'PUT', data: edited, session: member('b') })).status, 404);
+  assert.equal((await call(historyPath, { method: 'PUT', data: edited })).status, 200);
+  assert.equal((await call(historyPath, { method: 'DELETE', data: { version: edited.version } })).status, 409);
+  assert.equal(store.get('a', doc.id).notes, original.notes);
+  assert.equal((await call(prefix + '/versions')).payload.versions[0].notes, edited.notes);
   assert.equal((await call(prefix + '/restore', { method: 'POST', data: { versionId: versions[0].id, revision: job.revision } })).status, 409);
   const completed = result({ notes: '# 新版完整笔记\n\n新规则把多个命盘分别识别，保留对应人物与性别，不把画面中的对比命盘合并为一个人。\n[截图](/api/knowledge/documents/' + doc.id + '/frames/frame-1.jpg)', frames: [{ name: 'frame-1.jpg', time: 5, data: oldImage.toString('base64') }] });
   assert.equal((await call('/worker/jobs/' + doc.id + '/complete', { method: 'POST', token, lease: job.lease, data: completed })).status, 200);
@@ -86,12 +97,17 @@ test('reanalysis previews, queues once, reuses evidence, preserves old images an
   assert.deepEqual(fs.readFileSync(path.join(directory, 'frame-1.jpg')), oldImage);
   assert.equal((await call(prefix + '/restore', { method: 'POST', data: { versionId: versions[0].id, revision } })).status, 409);
   const restored = await call(prefix + '/restore', { method: 'POST', data: { versionId: versions[0].id, revision: current.revision } });
-  assert.equal(restored.status, 200); assert.equal(restored.payload.document.notes, original.notes);
+  assert.equal(restored.status, 200); assert.equal(restored.payload.document.notes, edited.notes);
+  assert.equal(restored.payload.document.title, edited.title);
   assert.equal(restored.payload.document.frames[0].name, 'frame-1.jpg');
   assert.equal(store.reanalysis.list('a', doc.id).length, 2);
+  const saved = (await call(prefix + '/versions')).payload.versions.find(v => v.id === versions[0].id);
+  assert.equal((await call(historyPath, { method: 'DELETE', data: { version: saved.version } })).status, 200);
+  assert.equal(store.reanalysis.list('a', doc.id).length, 1);
+  assert.equal(store.get('a', doc.id).notes, edited.notes);
 }));
 
-test('batch reanalysis binds its preview revisions, respects search and raw evidence permissions, and skips missing sources', async () => fixture(async ({ call, store, db }) => {
+test('batch reanalysis binds its preview revisions, respects search and raw evidence permissions, and skips missing sources', async () => fixture(async ({ call, store, db, root }) => {
   const docs = [];
   for (const title of ['目标课程', '其他课程']) {
     const d = store.create('a', upload({ title }));
@@ -114,6 +130,19 @@ test('batch reanalysis binds its preview revisions, respects search and raw evid
     db.prepare("UPDATE knowledge_documents SET status='ready' WHERE id=?").run(d.id);
   }
   assert.equal(store.reanalysis.list('a', docs[1].id).length, 10);
+  const directory = path.join(root, 'media', docs[1].id);
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, 'source'), video(24));
+  const gemini = { items: [{ id: docs[1].id, revision: store.get('a', docs[1].id).revision }],
+    settings: { backend: 'gemini', model: 'gemini-3.5-flash-lite', transcript: true } };
+  assert.equal((await batch({ ...gemini, mode: 'reuse' })).payload.skipped, 1);
+  assert.equal((await batch({ ...gemini, mode: 'full' }, restricted)).status, 403);
+  assert.equal((await batch({ ...gemini, mode: 'full' })).payload.accepted, 1);
+  const queued = store.get('a', docs[1].id);
+  assert.equal(queued.backend, 'gemini');
+  assert.equal(queued.modelSettings.geminiModel, gemini.settings.model);
+  assert.equal(queued.modelSettings.geminiTranscript, true);
+  assert.equal(store.settings('a').backend, 'codex');
   store.remove('a', docs[1].id); assert.equal(store.reanalysis.list('a', docs[1].id).length, 0);
 }));
 
