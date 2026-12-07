@@ -80,6 +80,32 @@ test('downloads follow Bilibili UPOS txl CDN redirects without relaxing host or 
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
 });
 
+test('PCDN node redirects are rewritten to an official mirror without widening the allowlist', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-pcdn-'));
+  try {
+    const seen = [];
+    const fetcherWithPcdn = (target, options) => {
+      seen.push(target);
+      if (target.includes('test.bilivideo.com')) return new Response(null, { status: 302, headers: { location: 'https://xy42x101x58x168xy.szbdyd.com/upgcxcode/media?sign=abc' } });
+      if (target.startsWith('https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/media')) return new Response('mock media');
+      return fetcher(target, options);
+    };
+    const result = await downloadBilibili(url, directory, { fetcher: fetcherWithPcdn, async run(binary, input) {
+      if (binary.includes('ffprobe')) return JSON.stringify({ streams: [{ codec_type: 'video', width: 1920, height: 1080 }, { codec_type: 'audio' }] });
+      await fs.writeFile(input.at(-1), Buffer.alloc(32));
+    } });
+    assert.equal(result.bytes, 32);
+    assert.ok(seen.some(u => u.startsWith('https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/media?sign=abc')));
+    assert.ok(!seen.some(u => u.includes('szbdyd.com')));
+    await result.cleanup();
+    // Non-PCDN unlisted hosts stay rejected; the rewrite must not become a general escape hatch.
+    for (const loc of ['https://evil.example/a', 'https://xy.szbdyd.com.evil.example/a', 'https://xy.szbdyd.com:8082/a']) {
+      await assert.rejects(downloadBilibili(url, directory, { fetcher: (t, o) => t.includes('test.bilivideo.com')
+        ? new Response(null, { status: 302, headers: { location: loc } }) : fetcher(t, o) }), /域名/);
+    }
+  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+});
+
 test('strict quality refuses 480p before downloading; explicit downgrade selects only permitted actual streams', async () => {
   const data = { ...streams, accept_quality: [80, 64, 32], dash: { ...streams.dash, video: [{ id: 32, height: 480, codecid: 7, baseUrl: 'https://test.bilivideo.com/v' }] } };
   assert.throws(() => selectBilibiliMedia(data), /没有可用的1080p/);

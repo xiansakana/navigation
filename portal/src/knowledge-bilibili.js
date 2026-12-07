@@ -88,6 +88,20 @@ export function mediaUrl(value) {
   if (u.protocol !== 'https:' || u.username || u.password || u.port || !bilibiliCdnHost(u.hostname)) throw new Error('B站视频流域名不在允许范围');
   return u.href;
 }
+// Official media hosts may 302 to PCDN/home-node domains that are deliberately
+// outside the allowlist. Rewrite only the known PCDN node families to an official
+// Bilibili mirror, preserving path and query (the signed /upgcxcode URL). Never
+// trust arbitrary redirected hosts and never widen the allowlist itself.
+const pcdnNodeSuffixes = ['.szbdyd.com', '.mountaintoys.cn', '.nexusedgeio.com', '.ahdohpiechei.com'];
+const officialMediaMirror = 'upos-sz-mirrorcosov.bilivideo.com';
+function mediaRedirectUrl(value, base) {
+  const u = new URL(value, base);
+  if (pcdnNodeSuffixes.some(suffix => u.hostname.endsWith(suffix))) {
+    u.protocol = 'https:';
+    u.host = officialMediaMirror;
+  }
+  return mediaUrl(u.href);
+}
 export const qualityLabel = q => ({ 80: '1080p', 64: '720p', 32: '480p', 16: '360p' })[q] || '未知';
 function streamUrl(stream) {
   const backup = stream.backupUrl || stream.backup_url || [];
@@ -140,7 +154,7 @@ async function download(url, file, budget, fetcher, signal, progress) {
     if (![301, 302, 303, 307, 308].includes(response.status)) break;
     const location = response.headers.get('location'); await response.body?.cancel();
     if (!location || redirect === 3) throw new Error('视频流重定向过多');
-    url = mediaUrl(new URL(location, url).href);
+    url = mediaRedirectUrl(location, url);
   }
   if (response.status !== 200) { await response.body?.cancel(); throw new Error('B站视频流读取失败（HTTP ' + response.status + '）'); }
   const declared = Number(response.headers.get('content-length'));
