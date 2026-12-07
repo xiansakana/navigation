@@ -149,3 +149,26 @@ PORTAL_CONFIG_PATH=/d/code/navigation/portal/config.preview.json node src/server
 
 **教训**：① 失败任务先看 `worker_id`/stage/耗时区分是服务端导入还是工作器下载，二者根因完全不同；② 报错文本 grep 源码可精确定位校验点；③ 直接放开安全白名单是错解，正确做法是把不受信节点改写回官方域名；④ ECS 出口 IP 被 B站风控时 playurl 返回 HTML 而非 JSON，无法在服务器上复现拉流，只能靠代码逻辑+单测验证；⑤ **在 `ssh 'docker exec psql <<SQL'` 里用 heredoc 传 SQL 会被 stdin 吞掉、psql 无报错但语句没执行**——必须把 SQL 写成文件、`docker cp` 进容器再 `psql -f`，并核对 `UPDATE n` 行数确认生效。
 
+
+## 2026-12-08 · 线上 API「慢」先拆耗时：本次是 Cloudflare 洛杉矶回源绕路，不是接口本身
+
+**现象**：`https://saoyu.fun/stock-manage/api/holdings-meta/` 浏览器/外部 curl 首字节 1.2～1.4s、个别请求 26～29s，8KB 响应体还要 1s+，看起来像接口很慢。
+
+**根因**：分段测速后定位在公网链路，不是应用：
+- 服务器本机直连 `127.0.0.1:80`：**6～15ms**；本机经 nginx 443（`--resolve saoyu.fun:443:127.0.0.1`）：**15～26ms**。
+- 经公网域名：连 Cloudflare 边缘 0.6s、TLS 0.5～0.86s、首字节 1.2～3s；`CF-RAY` 后缀全是 `LAX`（洛杉矶）。国内 ECS 经 Cloudflare 免费版回源绕道美国节点，往返 + TLS 握手吃掉全部时间；偶发 26s 是跨境链路抖动/丢包。
+- 响应头里 `ratelimit: "600-in-1min"; r=59x` 是余量，不是被限流。
+
+**排查命令**（下次直接照抄）：
+```bash
+curl -sS -o /dev/null -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} http=%{http_code} size=%{size_download}\n' URL
+# 服务器上对比三段：
+ssh navigation 'curl -sS -o /dev/null -w "..." http://127.0.0.1/stock-manage/api/holdings-meta/'
+ssh navigation 'curl -ksS --resolve saoyu.fun:443:127.0.0.1 -o /dev/null -w "..." https://saoyu.fun/stock-manage/api/holdings-meta/'
+ssh navigation 'curl -sS -o /dev/null -w "..." https://saoyu.fun/stock-manage/api/holdings-meta/'
+curl -sSI URL | grep -i 'cf-ray'   # 后缀 = CF 边缘位置，LAX=洛杉矶
+```
+
+**修复**：本轮仅诊断未改配置。可选项：① Cloudflare DNS 改成 DNS-only（灰云）直连源站，但失去 CF 的隐藏源站/DDoS/证书能力；② 保持 CF 但用付费付费线路/自定义回源（Argo Smart Routing 等）优化国内回源；③ 若接口给前端用，浏览器同连接复用后第二次请求可降到 ~0.46s，优先减少请求数和握手次数。
+
+**教训**：① 说「接口慢」先按 DNS→TCP→TLS→TTFB→body 分段计时，并做「本机应用 / 本机 nginx / 公网域名」三段对比，别一开始就翻业务代码；② `CF-RAY` 的地点后缀能直接证明是否绕路，是 Cloudflare 场景第一证据；③ `ratelimit` 头要看 `r=` 余量而不是看到头就认定限流。
