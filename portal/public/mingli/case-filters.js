@@ -19,7 +19,7 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
         <label>事件笔记<select id="filter-notes"><option value="">不限</option><option value="yes">有笔记</option><option value="no">无笔记</option></select></label>
       </div>
       <h3>指定四柱</h3><div class="ml-filter-pillars">${PILLARS.map((label, i) => `<fieldset><legend>${label}</legend><label>${label}天干<select data-pillar="${i}" data-part="gan">${options(STEMS)}</select></label><label>${label}地支<select data-pillar="${i}" data-part="zhi">${options(BRANCHES)}</select></label></fieldset>`).join('')}</div>
-      <h3>四柱包含干支</h3><p class="ml-hint">不限柱位，勾选的每个字均须出现在四柱明干或地支中。</p><div class="ml-filter-chips">${[...STEMS + BRANCHES].map(c => `<label><input type="checkbox" name="characters" value="${c}"><span>${c}</span></label>`).join('')}</div>
+      <h3>四柱包含干支</h3><label>输入干支<input id="filter-characters" maxlength="200" placeholder="例如：甲子 乙丑，或甲、乙、子、丑"></label><p class="ml-hint">可连续输入，或用空格、逗号、顿号、分号、换行、斜杠分隔；输入与勾选同步。按单字拆分并去重，不限柱位，每个字均须出现在四柱明干或地支中；例如“甲子”表示同时包含甲和子，不要求同柱。</p><div class="ml-filter-chips">${[...STEMS + BRANCHES].map(c => `<label><input type="checkbox" name="characters" value="${c}"><span>${c}</span></label>`).join('')}</div>
       <h3>原局干支关系</h3><label class="ml-relation-mode">已选关系匹配<select id="filter-relationMode"><option value="all">全部满足</option><option value="any">满足任意一项</option></select></label>
       <p class="ml-hint">按四柱中实际出现的字判定，不限相邻、不判断合化；三合、三会、三刑须字齐全，自刑须两个同字。</p>
       <div class="ml-filter-relations">${RELATIONS.map(([id, label, , values]) => `<fieldset><legend>${label}</legend><div class="ml-filter-chips">${values.map(v => `<label><input type="checkbox" name="relations" value="${id}:${v}"><span>${v}</span></label>`).join('')}</div></fieldset>`).join('')}</div>
@@ -34,6 +34,20 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
   for (const key of ['gender', 'location', 'solarFrom', 'solarTo', 'notes']) if (!basicFields.includes(key)) $('filter-' + key).closest('label').hidden = true;
   let applied = {}, descriptions = [];
   const form = $('advanced-form');
+  const characterChecks = [...form.querySelectorAll('input[name="characters"]')];
+  function syncCharacters() {
+    const chars = [...new Set($('filter-characters').value.replace(/[\s,，、;；/|]+/gu, ''))];
+    const invalid = chars.filter(c => !(STEMS + BRANCHES).includes(c));
+    $('filter-characters').setCustomValidity(invalid.length ? '只能输入十天干、十二地支及分隔符，请检查：' + invalid.join('、') : '');
+    if (invalid.length) return false;
+    for (const check of characterChecks) check.checked = chars.includes(check.value);
+    return true;
+  }
+  $('filter-characters').addEventListener('input', syncCharacters);
+  for (const check of characterChecks) check.addEventListener('change', () => {
+    $('filter-characters').value = characterChecks.filter(c => c.checked).map(c => c.value).join(' ');
+    $('filter-characters').setCustomValidity('');
+  });
   const keywords = () => [...new Set($('filter-keywords').value.split(/[\s,，、;；]+/u).filter(Boolean))];
   const collect = () => {
     const f = {}, text = [];
@@ -65,6 +79,7 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
   };
   form.addEventListener('submit', e => {
     e.preventDefault();
+    if (!syncCharacters()) { $('filter-characters').reportValidity(); return; }
     const terms = keywords();
     if (terms.length > 20 || terms.some(v => v.length > 50)) { $('filter-keywords').setCustomValidity('关键词最多20个，每个不超过50字'); $('filter-keywords').reportValidity(); return; }
     if ($('filter-solarFrom').value && $('filter-solarTo').value && $('filter-solarFrom').value > $('filter-solarTo').value) {
@@ -84,7 +99,7 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
     const before = { applied, descriptions }; applied = {}; descriptions = [];
     const search = $('search').value, category = $('category-filter').value;
     if (all) { $('search').value = ''; $('category-filter').value = ''; }
-    try { await load(); form.reset(); $('filter-solarTo').setCustomValidity(''); $('filter-keywords').setCustomValidity(''); }
+    try { await load(); form.reset(); $('filter-solarTo').setCustomValidity(''); $('filter-keywords').setCustomValidity(''); $('filter-characters').setCustomValidity(''); }
     catch (e) { ({ applied, descriptions } = before); if (all) { $('search').value = search; $('category-filter').value = category; } throw e; }
   });
   $('reset-advanced').addEventListener('click', () => reset(false));

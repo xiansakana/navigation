@@ -14,14 +14,14 @@ function restoreLegacy() {
       parent.insertBefore(restored, before);
     }
   }
-  import('./app-legacy.js?v=keywords-20261207');
+  import('./app-legacy.js?v=characters-20261207');
 }
 
 if (!host) {
-  import('./app-legacy.js?v=keywords-20261207');
+  import('./app-legacy.js?v=characters-20261207');
 } else {
   legacy?.remove();
-  import('../generated/mingli-page-view.js?v=mingli-keywords-20261207')
+  import('../generated/mingli-page-view.js?v=mingli-characters-20261207')
     .then(mod => { mod.mountMingliPage(host); })
     .catch(error => {
       console.error(error);

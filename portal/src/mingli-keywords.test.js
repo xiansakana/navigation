@@ -88,3 +88,29 @@ test('advanced keyword form serializes multiple terms, preserves drafts, resets 
     $('filter-keywords').value = Array.from({ length: 21 }, (_, i) => '词' + i).join(' '); await submit(); assert.ok($('filter-keywords').validationMessage);
   } finally { globalThis.document = previous; dom.window.close(); }
 });
+
+test('typed natal characters synchronize selections, reject invalid input and remain independent between case tabs', async () => {
+  const dom = new JSDOM(fs.readFileSync(new URL('../public/mingli/index.html', import.meta.url), 'utf8'));
+  const previous = globalThis.document; globalThis.document = dom.window.document;
+  const $ = id => document.getElementById(id); let pending, sent, calls = 0;
+  try {
+    const filters = createCaseFilters(action => { pending = action(async () => { sent = filters.value(); calls++; }); });
+    createCaseFilters(() => {}, { prefix: 'kc-', anchor: 'kc-search-form', search: 'kc-search', category: 'kc-document', basicFields: ['gender'] });
+    const input = value => { $('filter-characters').value = value; $('filter-characters').dispatchEvent(new dom.window.Event('input')); };
+    const submit = async () => { $('advanced-form').dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await pending; };
+    input('甲子 乙丑，甲/乙；子、丑');
+    assert.equal(document.querySelectorAll('#advanced-form input[name="characters"]:checked').length, 4);
+    assert.equal(document.querySelectorAll('#kc-advanced-form input[name="characters"]:checked').length, 0);
+    await submit(); assert.deepEqual(sent.characters, ['甲', '乙', '子', '丑']);
+    document.querySelector('#advanced-form input[name="characters"][value="丙"]').click();
+    assert.equal($('filter-characters').value, '甲 乙 丙 子 丑');
+    document.querySelector('#advanced-form input[name="characters"][value="甲"]').click();
+    assert.equal($('filter-characters').value, '乙 丙 子 丑');
+    input('壬亥'); assert.deepEqual(filters.value().characters, ['甲', '乙', '子', '丑']);
+    await submit(); assert.deepEqual(sent.characters, ['壬', '亥']);
+    const before = calls; input('甲木 foo'); await submit(); assert.equal(calls, before); assert.match($('filter-characters').validationMessage, /只能输入/);
+    input(''); await submit(); assert.equal(sent.characters, undefined);
+    input('甲'); $('reset-advanced').click(); await pending; assert.equal($('filter-characters').value, '');
+    assert.equal(document.querySelectorAll('#advanced-form input[name="characters"]:checked').length, 0);
+  } finally { globalThis.document = previous; dom.window.close(); }
+});
