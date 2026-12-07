@@ -29,7 +29,7 @@ if (!host) {
 } else {
     legacy?.remove();
     dialog?.remove();
-    import('../generated/knowledge-page-view.js?v=knowledge-versions-2')
+    import('../generated/knowledge-page-view.js?v=knowledge-versions-3')
         .then(mod => { mod.mountKnowledgePage(host); })
         .catch(error => {
             console.error(error);

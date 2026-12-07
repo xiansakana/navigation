@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNotePager } from '../public/knowledge/pagination.js';
+import { createNotePager, listAtBottom } from '../public/knowledge/pagination.js';
 
 const filters = { search: '', topic: '', status: '' };
 const page = (offset, total = 79) => ({ total, documents: Array.from({ length: Math.min(30, Math.max(0, total - offset)) }, (_, i) => ({ id: String(offset + i) })), topics: [] });
@@ -30,6 +30,14 @@ test('polling cannot override a pending navigation, and late responses cannot re
   pending[1].resolve(page(30)); assert.equal(await second, null);
   const refresh = pager.refresh(); assert.equal(pending[3].params.offset, 60);
   pending[3].resolve(page(60)); await refresh;
+});
+
+test('next-page scrolling depends only on the active side container reaching its own bottom', () => {
+  assert.equal(listAtBottom({ scrollHeight: 1000, scrollTop: 600, clientHeight: 376 }), true);
+  assert.equal(listAtBottom({ scrollHeight: 1000, scrollTop: 575, clientHeight: 400 }), false);
+  assert.equal(listAtBottom({ scrollHeight: 600, scrollTop: 600, clientHeight: 0 }, 0), true);
+  assert.equal(listAtBottom({ scrollHeight: 500, scrollTop: 0, clientHeight: 500 }), false);
+  assert.equal(listAtBottom(null), false);
 });
 
 test('deleting the last page clamps to a valid page, and failed requests retain the committed page', async () => {
