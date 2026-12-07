@@ -202,9 +202,9 @@ export function createKnowledgeCaseStore(db) {
       let where = joined; const args = [uid];
       if (search) { const value = '%' + String(search).slice(0, 100).replace(/[!%_]/g, '!$&') + '%'; where += " AND (c.title LIKE ? ESCAPE '!' OR c.notes LIKE ? ESCAPE '!' OR d.title LIKE ? ESCAPE '!' OR d.tags_json LIKE ? ESCAPE '!')"; args.push(value, value, value, value); }
       if (documentId) { if (!/^[a-f0-9]{32}$/.test(documentId)) throw new Error('来源筛选无效'); where += ' AND c.document_id=?'; args.push(documentId); }
-      const advanced = caseFilterSql(filters);
+      const advanced = caseFilterSql(filters, { keywordColumns: ['c.title', 'c.notes', 'd.title', 'd.tags_json'] });
       // Both tables have notes; evaluate advanced clauses against the derived case only.
-      for (const clause of advanced.clauses) where += ' AND (' + clause.replace(/\bnotes\b/g, 'c.notes') + ')';
+      for (const clause of advanced.clauses) where += ' AND (' + clause.replace(/(?<!\.)\bnotes\b/g, 'c.notes') + ')';
       args.push(...advanced.args);
       const counts = db.prepare('SELECT count(*) AS total,count(DISTINCT substr(c.case_key,1,8)) AS uniqueCharts' + where).get(...args);
       const cases = db.prepare('SELECT c.*,d.title AS document_title,d.topic,d.source_url' + where + ' ORDER BY c.updated_at DESC,c.id LIMIT ? OFFSET ?').all(...args, limit, offset).map(read);

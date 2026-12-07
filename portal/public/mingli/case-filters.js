@@ -8,6 +8,9 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
   panel.innerHTML = `<summary>高级筛选 <span id="advanced-count" class="ml-muted">未启用</span></summary>
     <form id="advanced-form"><fieldset id="advanced-fields"><legend class="ml-sr-only">案例高级筛选条件</legend>
       <p class="ml-hint">与关键词、分类同时生效；不同条件需全部满足。只检索保存的原局四柱，不含藏干、大运或流年。</p>
+      <label>多个关键词<textarea id="filter-keywords" rows="2" maxlength="1020" placeholder="例如：结婚 事业，再婚"></textarea></label>
+      <p class="ml-hint">用空格、逗号、顿号、分号或换行分隔，最多20个，每个50字。检索案例名称、标签、笔记；知识库案例同时检索课程标题与案例原文。</p>
+      <label class="ml-relation-mode">关键词匹配<select id="filter-keywordMode"><option value="all">全部包含</option><option value="any">包含任意一个</option></select></label>
       <div class="ml-filter-basic">
         <label>性别<select id="filter-gender"><option value="">不限</option><option value="1">男</option><option value="0">女</option></select></label>
         <label>出生地区包含<input id="filter-location" maxlength="100" placeholder="如：安徽、池州"></label>
@@ -31,8 +34,11 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
   for (const key of ['gender', 'location', 'solarFrom', 'solarTo', 'notes']) if (!basicFields.includes(key)) $('filter-' + key).closest('label').hidden = true;
   let applied = {}, descriptions = [];
   const form = $('advanced-form');
+  const keywords = () => [...new Set($('filter-keywords').value.split(/[\s,，、;；]+/u).filter(Boolean))];
   const collect = () => {
     const f = {}, text = [];
+    const terms = keywords();
+    if (terms.length) { f.keywords = terms; f.keywordMode = $('filter-keywordMode').value; text.push('关键词' + (f.keywordMode === 'all' ? '全部包含：' : '任意包含：') + terms.join('、')); }
     for (const key of basicFields) {
       const value = $('filter-' + key).value.trim();
       if (value) { f[key] = value; text.push(({ gender: '性别：' + (value === '1' ? '男' : '女'), location: '地区：' + value, solarFrom: '公历起：' + value, solarTo: '公历止：' + value, notes: value === 'yes' ? '有笔记' : '无笔记' })[key]); }
@@ -59,6 +65,8 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
   };
   form.addEventListener('submit', e => {
     e.preventDefault();
+    const terms = keywords();
+    if (terms.length > 20 || terms.some(v => v.length > 50)) { $('filter-keywords').setCustomValidity('关键词最多20个，每个不超过50字'); $('filter-keywords').reportValidity(); return; }
     if ($('filter-solarFrom').value && $('filter-solarTo').value && $('filter-solarFrom').value > $('filter-solarTo').value) {
       $('filter-solarTo').setCustomValidity('结束日期不能早于起始日期'); $('filter-solarTo').reportValidity(); return;
     }
@@ -70,12 +78,13 @@ export function createCaseFilters(onApply, { prefix = '', anchor = 'search-form'
     });
   });
   $('filter-solarTo').addEventListener('input', () => $('filter-solarTo').setCustomValidity(''));
+  $('filter-keywords').addEventListener('input', () => $('filter-keywords').setCustomValidity(''));
   $('filter-solarFrom').addEventListener('input', () => $('filter-solarTo').setCustomValidity(''));
   const reset = all => onApply(async load => {
     const before = { applied, descriptions }; applied = {}; descriptions = [];
     const search = $('search').value, category = $('category-filter').value;
     if (all) { $('search').value = ''; $('category-filter').value = ''; }
-    try { await load(); form.reset(); $('filter-solarTo').setCustomValidity(''); }
+    try { await load(); form.reset(); $('filter-solarTo').setCustomValidity(''); $('filter-keywords').setCustomValidity(''); }
     catch (e) { ({ applied, descriptions } = before); if (all) { $('search').value = search; $('category-filter').value = category; } throw e; }
   });
   $('reset-advanced').addEventListener('click', () => reset(false));

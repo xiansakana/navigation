@@ -1,4 +1,4 @@
-import { createCaseFilters } from './case-filters.js?v=2';
+import { createCaseFilters } from './case-filters.js?v=3';
 import { offsetForPage, pageCount, pagePosition, pageSummary, pageWindow } from '../ui/pager.js?v=1';
 
 const $ = id => document.getElementById(id);

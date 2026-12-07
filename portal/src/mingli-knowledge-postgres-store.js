@@ -33,10 +33,10 @@ export function createPostgresKnowledgeCaseStore(db) {
       where += ' AND c.document_id=$' + index;
       params.push(documentId);
     }
-    const advanced = caseFilterSql(filters, { postgres: true });
+    const advanced = caseFilterSql(filters, { postgres: true, keywordColumns: ['c.title', 'c.notes', 'd.title', 'd.tags_json'] });
     if (advanced.clauses.length) {
       let index = params.length + 1;
-      const sql = advanced.clauses.map(clause => clause.replace(/\bnotes\b/g, 'c.notes')).join(' AND ');
+      const sql = advanced.clauses.map(clause => clause.replace(/(?<!\.)\bnotes\b/g, 'c.notes')).join(' AND ');
       where += ' AND (' + sql.replace(/\?/g, () => '$' + (index++)) + ')';
       params.push(...advanced.args);
     }

@@ -62,7 +62,7 @@ export function createMingliPostgresStore(db) {
         conditions.push('c.category_id=?');
         args.push(categoryId);
       }
-      const advanced = caseFilterSql(filters, { postgres: true });
+      const advanced = caseFilterSql(filters, { postgres: true, keywordColumns: ['c.name', 'c.notes', 'c.tags_json'] });
       conditions.push(...advanced.clauses);
       args.push(...advanced.args);
       const where = ' WHERE ' + conditions.join(' AND ');

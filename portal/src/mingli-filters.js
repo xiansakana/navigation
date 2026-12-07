@@ -1,7 +1,7 @@
 import { STEMS, BRANCHES, RELATIONS } from '../public/mingli/filter-options.js';
 
 const relationMap = new Map(RELATIONS.flatMap(([id, , field, values]) => values.map(value => [id + ':' + value, { field, value }])));
-const allowed = new Set(['gender', 'location', 'solarFrom', 'solarTo', 'notes', 'pillars', 'characters', 'relations', 'relationMode']);
+const allowed = new Set(['gender', 'location', 'solarFrom', 'solarTo', 'notes', 'pillars', 'characters', 'relations', 'relationMode', 'keywords', 'keywordMode']);
 const literalLike = value => '%' + value.replace(/[!%_]/g, '!$&') + '%';
 
 export function parseCaseFilters(raw) {
@@ -12,6 +12,12 @@ export function parseCaseFilters(raw) {
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(k => !allowed.has(k))) throw new Error('高级筛选格式无效');
   const f = {};
+  if (raw.keywords !== undefined) {
+    if (!Array.isArray(raw.keywords) || raw.keywords.length > 20 || raw.keywords.some(v => typeof v !== 'string' || v.trim().length > 50)) throw new Error('关键词最多20个，每个不超过50字');
+    const terms = [...new Set(raw.keywords.map(v => v.trim()).filter(Boolean))];
+    if (terms.length) { f.keywords = terms; f.keywordMode = raw.keywordMode || 'all'; }
+  }
+  if (raw.keywordMode !== undefined && !['all', 'any'].includes(raw.keywordMode)) throw new Error('关键词匹配方式无效');
   if (raw.gender !== undefined && raw.gender !== '') {
     if (![0, 1, '0', '1'].includes(raw.gender)) throw new Error('性别筛选无效');
     f.gender = Number(raw.gender);
@@ -56,9 +62,16 @@ export function parseCaseFilters(raw) {
   return f;
 }
 
-export function caseFilterSql(raw, { postgres = false } = {}) {
+export function caseFilterSql(raw, { postgres = false, keywordColumns = ['name', 'notes', 'tags_json'] } = {}) {
   const filters = parseCaseFilters(raw), clauses = [], args = [];
   const add = (sql, ...values) => { clauses.push(sql); args.push(...values); };
+  if (filters.keywords) {
+    const terms = filters.keywords.map(term => '(' + keywordColumns.map(column => {
+      args.push(literalLike(term));
+      return postgres ? `lower(${column} COLLATE "C") LIKE lower(? COLLATE "C") ESCAPE '!'` : `${column} LIKE ? ESCAPE '!'`;
+    }).join(' OR ') + ')');
+    clauses.push('(' + terms.join(filters.keywordMode === 'any' ? ' OR ' : ' AND ') + ')');
+  }
   const jsonText = (column, ...path) => postgres
     ? `jsonb_extract_path_text(${column}::jsonb, ${path.map(segment => "'" + segment + "'").join(', ')})`
     : `json_extract(${column}, '$${path.map(segment => Number.isInteger(segment) ? '[' + segment + ']' : '.' + segment).join('')}')`;
