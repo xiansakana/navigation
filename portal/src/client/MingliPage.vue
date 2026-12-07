@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { flowPillar, selectedFlow, shortGod } from '../../public/mingli/chart-presentation.js';
 import { createCaseFilters } from '../../public/mingli/case-filters.js';
 import { createKnowledgeCases } from '../../public/mingli/knowledge-cases.js';
+import { createOffsetPager, offsetForPage, pagePosition, pageSummary } from '../../public/ui/pager.js';
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -26,6 +27,10 @@ const categoryCreateVisible = ref(false);
 const caseCategoryVisible = ref(false);
 const selectionCount = ref('已选 0 条');
 const caseListHost = ref(null);
+const caseTotal = ref(0);
+const casesPageText = ref('');
+const casesPrevDisabled = ref(true);
+const casesNextDisabled = ref(true);
 
 let permissions = [];
 let current = null;
@@ -33,7 +38,9 @@ let chart = null;
 let dirty = false;
 let cycleIndex = 0;
 let selectedYear = 0;
+const CASE_PAGE_SIZE = 30;
 let caseOffset = 0;
+let casePager;
 let pendingImport = null;
 let readingLayout = false;
 let caseQuery = null;
@@ -83,7 +90,6 @@ function syncActions() {
   $('delete-case').disabled = busy.value;
   $('new-case').disabled = busy.value;
   $('cases-tab').disabled = busy.value;
-  $('more-cases').disabled = busy.value;
   $('import-file').disabled = busy.value;
   $('confirm-import').disabled = busy.value || !pendingImport || !can('cases:import') || !can('cases:edit');
   $('search-form').querySelector('button').disabled = busy.value;
@@ -209,21 +215,44 @@ function renderChart() {
   syncActions();
 }
 
-async function loadCases(append = false) {
+async function loadCases(targetPage = 1, paging = false) {
   if (!can('cases:view')) return;
-  if (!append) await loadCategories();
-  const offset = append ? caseOffset : 0;
-  const query = append && caseQuery ? caseQuery : { search: $('search').value, categoryId: $('category-filter').value, filters: JSON.stringify(advancedFilters.value()) };
-  const result = await api('/cases?' + new URLSearchParams({ ...query, offset, limit: 30 }));
-  caseQuery = query;
-  if (!append) { caseItems = []; selectedCases.clear(); }
-  caseItems.push(...result.cases);
+  if (!paging) await loadCategories();
+  const query = paging && caseQuery ? caseQuery : { search: $('search').value, categoryId: $('category-filter').value, filters: JSON.stringify(advancedFilters.value()) };
+  const page = Math.max(1, Math.floor(Number(targetPage) || 1));
+  const result = await casePager.load(query, offsetForPage(page, CASE_PAGE_SIZE));
+  if (!result) return;
+  if (result.filterChanged) selectedCases.clear();
+  caseQuery = { ...query };
+  caseItems = result.cases;
+  caseOffset = result.offset;
+  caseTotal.value = result.total;
   await renderCaseList(query.search || query.categoryId || query.filters !== '{}' ? '当前筛选没有匹配的案例。' : '还没有案例，先排一张命盘并保存。');
-  caseOffset = offset + result.cases.length;
   $('case-count').textContent = `${result.total} 个案例`;
-  $('more-cases').hidden = caseOffset >= result.total;
+  renderCasesPagination();
   advancedFilters.describe(query.search, query.categoryId);
   syncSelection();
+}
+
+function casePageNumber() {
+  return pagePosition({ offset: caseOffset, total: caseTotal.value, pageSize: CASE_PAGE_SIZE }).page;
+}
+
+function renderCasesPagination() {
+  const position = pagePosition({ offset: caseOffset, total: caseTotal.value, pageSize: CASE_PAGE_SIZE });
+  casesPageText.value = pageSummary(caseTotal.value, CASE_PAGE_SIZE, position.page, '个案例');
+  casesPrevDisabled.value = position.prevDisabled;
+  casesNextDisabled.value = position.nextDisabled;
+}
+
+async function onCasesPrev() {
+  if (casesPrevDisabled.value) return;
+  await run(() => loadCases(casePageNumber() - 1, true));
+}
+
+async function onCasesNext() {
+  if (casesNextDisabled.value) return;
+  await run(() => loadCases(casePageNumber() + 1, true));
 }
 
 function syncSelection() {
@@ -391,10 +420,6 @@ async function onSearchSubmit() {
   await run(() => loadCases());
 }
 
-async function loadMoreCases() {
-  await run(() => loadCases(true));
-}
-
 async function onImportFileChange() {
   await run(async () => {
     pendingImport = null;
@@ -513,6 +538,7 @@ async function boot() {
 }
 
 onMounted(() => {
+  casePager = createOffsetPager(params => api('/cases?' + new URLSearchParams(params)), CASE_PAGE_SIZE);
   advancedFilters = createCaseFilters(action => run(() => action(() => loadCases())));
   knowledgeCases = createKnowledgeCases({ run, api, tab });
   syncCalendar();
@@ -578,7 +604,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
-    <section id="cases-view" :hidden="activeTab !== 'cases'"><article class="ml-panel"><div class="ml-panel-heading"><div><h2>我的案例库</h2><p class="ml-muted">按当前登录账号独立保存，其他用户无法访问。</p></div><span id="case-count" class="ml-badge">0 个案例</span></div><div class="ml-category-toolbar"><label id="category-filter-label" :hidden="!categoryFilterVisible">案例分类<select id="category-filter" @change="run(() => loadCases())"><option value="">全部分类</option></select></label><button type="button" id="manage-categories" class="btn ghost" :hidden="!categoryFilterVisible" @click="toggleCategoryManager">分类管理</button></div><section id="category-manager" class="ml-category-manager" :hidden="!categoryManagerOpen"><div class="ml-panel-heading"><h3>分类管理</h3><button type="button" id="close-categories" class="btn ghost" @click="categoryManagerOpen = false">收起</button></div><p class="ml-hint">分类与标签独立。重命名同步更新案例分类；删除分类后案例归入未分类，原站来源快照保留。</p><form id="category-create-form" class="ml-search" :hidden="!categoryCreateVisible" @submit="createCategory"><label>新分类名称<input id="new-category-name" maxlength="30" required placeholder="如：客户、待核对"></label><button type="submit" class="btn primary">新增分类</button></form><div id="category-manager-list" @click="onCategoryManagerClick"></div></section><div id="bulk-classify" class="ml-bulk" :hidden="!bulkVisible"><label class="ml-check"><input id="select-loaded" type="checkbox" @change="toggleLoadedSelection">选择已加载案例</label><span id="selection-count" class="ml-muted">{{ selectionCount }}</span><label>移动到<select id="bulk-category"><option value="">未分类</option></select></label><button type="button" id="move-cases" class="btn ghost" disabled @click="moveCases">移动所选案例</button></div><details id="import-panel" class="ml-settings" :hidden="!importVisible"><summary>导入问真案例</summary><p class="ml-hint">选择问真案例迁移 JSON 文件，先预览，再确认导入到当前账号。按原站案例 ID 去重，重复导入不覆盖已有案例或笔记。原站时间、分组、星标及四柱保留在来源记录中。</p><label>迁移文件（JSON，最大 2MB）<input id="import-file" type="file" accept=".json,application/json" @change="onImportFileChange"></label><div id="import-preview" class="ml-hint" role="status">{{ importPreviewText }}</div><button type="button" id="confirm-import" class="btn primary" :hidden="!importConfirmVisible" @click="confirmImport">确认导入案例</button></details><form id="search-form" class="ml-search" @submit.prevent="onSearchSubmit"><label>搜索案例<input type="search" id="search" maxlength="100" placeholder="名称、标签或笔记"></label><button class="btn ghost" type="submit">搜索</button></form><div id="case-list" ref="caseListHost" class="ml-case-list" @click="openCase" @change="onCaseSelectionChange"></div><button id="more-cases" class="btn ghost" hidden @click="loadMoreCases">加载更多</button></article></section>
+    <section id="cases-view" :hidden="activeTab !== 'cases'"><article class="ml-panel"><div class="ml-panel-heading"><div><h2>我的案例库</h2><p class="ml-muted">按当前登录账号独立保存，其他用户无法访问。</p></div><span id="case-count" class="ml-badge">0 个案例</span></div><div class="ml-category-toolbar"><label id="category-filter-label" :hidden="!categoryFilterVisible">案例分类<select id="category-filter" @change="run(() => loadCases())"><option value="">全部分类</option></select></label><button type="button" id="manage-categories" class="btn ghost" :hidden="!categoryFilterVisible" @click="toggleCategoryManager">分类管理</button></div><section id="category-manager" class="ml-category-manager" :hidden="!categoryManagerOpen"><div class="ml-panel-heading"><h3>分类管理</h3><button type="button" id="close-categories" class="btn ghost" @click="categoryManagerOpen = false">收起</button></div><p class="ml-hint">分类与标签独立。重命名同步更新案例分类；删除分类后案例归入未分类，原站来源快照保留。</p><form id="category-create-form" class="ml-search" :hidden="!categoryCreateVisible" @submit="createCategory"><label>新分类名称<input id="new-category-name" maxlength="30" required placeholder="如：客户、待核对"></label><button type="submit" class="btn primary">新增分类</button></form><div id="category-manager-list" @click="onCategoryManagerClick"></div></section><div id="bulk-classify" class="ml-bulk" :hidden="!bulkVisible"><label class="ml-check"><input id="select-loaded" type="checkbox" @change="toggleLoadedSelection">选择已加载案例</label><span id="selection-count" class="ml-muted">{{ selectionCount }}</span><label>移动到<select id="bulk-category"><option value="">未分类</option></select></label><button type="button" id="move-cases" class="btn ghost" disabled @click="moveCases">移动所选案例</button></div><details id="import-panel" class="ml-settings" :hidden="!importVisible"><summary>导入问真案例</summary><p class="ml-hint">选择问真案例迁移 JSON 文件，先预览，再确认导入到当前账号。按原站案例 ID 去重，重复导入不覆盖已有案例或笔记。原站时间、分组、星标及四柱保留在来源记录中。</p><label>迁移文件（JSON，最大 2MB）<input id="import-file" type="file" accept=".json,application/json" @change="onImportFileChange"></label><div id="import-preview" class="ml-hint" role="status">{{ importPreviewText }}</div><button type="button" id="confirm-import" class="btn primary" :hidden="!importConfirmVisible" @click="confirmImport">确认导入案例</button></details><form id="search-form" class="ml-search" @submit.prevent="onSearchSubmit"><label>搜索案例<input type="search" id="search" maxlength="100" placeholder="名称、标签或笔记"></label><button class="btn ghost" type="submit">搜索</button></form><nav class="ml-case-pagination" aria-label="我的案例分页（顶部）" :hidden="!caseTotal"><button id="cases-prev-top" type="button" class="btn ghost" :disabled="busy || casesPrevDisabled" @click="onCasesPrev">上一页</button><span class="ml-muted" role="status" aria-live="polite">{{ casesPageText }}</span><button id="cases-next-top" type="button" class="btn ghost" :disabled="busy || casesNextDisabled" @click="onCasesNext">下一页</button></nav><div id="case-list" ref="caseListHost" class="ml-case-list" @click="openCase" @change="onCaseSelectionChange"></div><nav class="ml-case-pagination ml-case-pagination--bottom" aria-label="我的案例分页（底部）" :hidden="!caseTotal"><button id="cases-prev-bottom" type="button" class="btn ghost" :disabled="busy || casesPrevDisabled" @click="onCasesPrev">上一页</button><span class="ml-muted" role="status" aria-live="polite">{{ casesPageText }}</span><button id="cases-next-bottom" type="button" class="btn ghost" :disabled="busy || casesNextDisabled" @click="onCasesNext">下一页</button></nav></article></section>
     <section id="knowledge-view" :hidden="activeTab !== 'knowledge'">
       <article class="ml-panel">
         <div class="ml-panel-heading"><div><h2>知识库案例</h2><p class="ml-muted">从自己的知识库笔记自动归集，保留课程上下文与来源。</p></div><span id="kc-count" class="ml-badge">0 条案例</span></div>

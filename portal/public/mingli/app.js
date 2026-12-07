@@ -21,7 +21,7 @@ if (!host) {
   import('./app-legacy.js?v=characters-20261207');
 } else {
   legacy?.remove();
-  import('../generated/mingli-page-view.js?v=mingli-characters-20261207')
+  import('../generated/mingli-page-view.js?v=mingli-cases-pagination-20261207')
     .then(mod => { mod.mountMingliPage(host); })
     .catch(error => {
       console.error(error);
