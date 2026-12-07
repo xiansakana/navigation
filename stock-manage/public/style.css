@@ -237,6 +237,18 @@ body.has-navbar {
   font-size: .8rem; overflow-wrap: anywhere;
 }
 .sm-tag-weight { color: var(--primary, #078ef5); font-variant-numeric: tabular-nums; }
+.sm-tag-overview li.active { border-color: var(--primary, #078ef5); background: rgba(7, 142, 245, .08); }
+.sm-tag-filter {
+  appearance: none; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.sm-tag-filter:hover, .sm-tag-overview li.active .sm-tag-filter { color: var(--primary, #078ef5); }
+.sm-tag-filter:hover { text-decoration: underline; }
+.sm-tag-filter:focus-visible { outline: 2px solid var(--primary, #078ef5); outline-offset: 2px; }
+.sm-tag-filter-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 20px 12px; font-size: .85rem; color: var(--muted);
+}
 .sm-allocation-scope { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; align-items: baseline; }
 .sm-allocation-scope span, .sm-allocation-category small, .sm-allocation-table th[scope="row"] small { color: var(--muted); }
 .sm-allocation-chart { display: grid; gap: 8px; padding: 12px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 8px; }

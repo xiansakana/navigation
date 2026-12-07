@@ -19,7 +19,7 @@ import { openTradeModal, type StockTradeDeps } from './stock-trade';
 import { openImportModal, type StockImportDeps } from './stock-import';
 import { openTradeHistoryForRange, openTradeHistoryModal, type StockHistoryDeps } from './stock-history';
 import { applySavedBudget, budgetCurrencyTotals, openBudgetModal } from '../../public/js/holding-budget-editor.js';
-import { applySavedHoldingTag, editHoldingTag, renderHoldingTagSummary } from '../../public/js/holding-tags.js';
+import { applySavedHoldingTag, editHoldingTag, filterHoldingsByTags, renderHoldingTagSummary } from '../../public/js/holding-tags.js';
 import { openAssetAllocation } from '../../public/js/asset-allocation.js';
 import { createHoldingsRenderer } from './stock-holdings-view';
 import { installMergeDrag } from '../../public/merge-drag.js';
@@ -29,6 +29,7 @@ const canP = (feature: string, action = 'view') => { ctxTick.value; return can(f
 const canDipP = (feature: string, action = 'view') => { ctxTick.value; return canDip(feature, action); };
 
 const data = ref<any>(null);
+const selectedTags = reactive(new Set<string>());
 const state = computed(() => data.value || {});
 const budgetByCurrency = computed(() => budgetCurrencyTotals(state.value.holdingBudgetSummary));
 const loading = ref(true);
@@ -71,6 +72,9 @@ const showColumns = computed(() => { ctxTick.value; return can('columns'); });
 const showQuantTab = computed(() => { ctxTick.value; return can('tab-quant'); });
 const showDipTab = computed(() => { ctxTick.value; return canDip('tab-monitor'); });
 const cashVisible = computed(() => { ctxTick.value; return can('cash') && state.value.cashVisible !== false; });
+const tagFilterActive = computed(() => selectedTags.size > 0);
+const selectedTagCount = computed(() => selectedTags.size);
+const tableCashVisible = computed(() => cashVisible.value && !tagFilterActive.value);
 const showAllocation = computed(() => cashVisible.value && canP('asset-allocation')
   && canP('holding-tags') && canCol('weight') && colVis.weight !== false);
 const cashEditable = computed(() => cashVisible.value && canP('cash', 'edit') && !state.value.accountCashEnabled);
@@ -79,7 +83,7 @@ function canCol(key: string) { return canP(colFeatureId(key)); }
 const tagSummary = computed(() => canP('holding-tags') ? renderHoldingTagSummary(state.value, {
   canShowPosition: canCol('position') && colVis.position !== false,
   canShowWeight: canCol('weight') && colVis.weight !== false,
-  escapeHtml, fmtMoneyPair, fmtPct
+  escapeHtml, fmtMoneyPair, fmtPct, selectedTags
 }) : '');
 const visibleCols = computed(() => {
   ctxTick.value;
@@ -101,15 +105,16 @@ const activeSort = computed(() => {
     ? sort : canCol('weight') && colVis.weight !== false ? defaultTableSort() : { key: 'symbol', dir: 1 };
 });
 
-const funds = computed(() => (state.value.fundHoldings || []).map((fund: any, fundIndex: number) => ({
+const allFunds = computed(() => (state.value.fundHoldings || []).map((fund: any, fundIndex: number) => ({
   ...fund, type: 'fund', fundIndex,
   avgCost: fund.cost / fund.shares, marketValueNative: fund.marketValue,
   marketValue: fund.marketValueUsd,
   pnlPct: fund.cost > 0 && fund.pnl != null ? fund.pnl / fund.cost * 100 : null
 })));
+const funds = computed(() => filterHoldingsByTags(allFunds.value, selectedTags));
 
 const groups = computed(() => buildHoldingsGroups(
-  [...(state.value.holdings || []), ...funds.value],
+  [...filterHoldingsByTags(state.value.holdings || [], selectedTags), ...funds.value],
   activeSort.value.key, activeSort.value.dir, state.value
 ));
 
@@ -495,6 +500,17 @@ async function onBodyClick(event: any) {
   if (histSym) openTradeHistoryModal(historyDeps, { symbol: histSym });
 }
 
+function onTagSummaryClick(event: any) {
+  const button = event.target.closest('[data-tag-filter]');
+  if (!button) return;
+  const key = String(button.dataset.tagFilter || '').trim().toLowerCase();
+  if (!key) return;
+  if (selectedTags.has(key)) selectedTags.delete(key);
+  else selectedTags.add(key);
+}
+
+function clearTagFilter() { selectedTags.clear(); }
+
 async function mergeHoldingsInto(src: string, dst: string) {
   if (!canP('meta', 'edit')) return;
   const anchor = (state.value.holdings || []).find((h: any) => h.symbol === dst)
@@ -836,7 +852,8 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
         <span>缺口 {{ fmtMoney(row.gap, row.currency) }}</span>
       </div>
     </details>
-    <section v-if="tagSummary" class="sm-tag-overview" aria-label="标签仓位" v-html="tagSummary"></section>
+    <section v-if="tagSummary" class="sm-tag-overview" aria-label="标签仓位" v-html="tagSummary" @click="onTagSummaryClick"></section>
+    <div v-if="tagFilterActive" class="sm-tag-filter-bar"><span>已按 {{ selectedTagCount }} 个标签筛选持仓</span><button type="button" class="btn link" @click="clearTagFilter">清除筛选</button></div>
     <p class="sm-holdings-hint hint">同标的自动分组（期权归入正股）。拖动代码旁的 ⠿ 到另一行代码可合并，点击 ↺ 恢复。点击「代码」或「仓位 / 占比」表头可排序。</p>
     <div class="sm-table-wrap">
       <table class="sm-table" id="holdings-table">
@@ -868,10 +885,10 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
               </tr>
             </template>
           </template>
-          <tr v-if="!groups.length && !cashVisible">
-            <td :colspan="visibleCols.length || 1" class="empty">暂无持仓</td>
+          <tr v-if="!groups.length && !tableCashVisible">
+            <td :colspan="visibleCols.length || 1" class="empty">{{ tagFilterActive ? '没有符合标签筛选的持仓' : '暂无持仓' }}</td>
           </tr>
-          <tr v-if="cashVisible" class="sm-cash-row">
+          <tr v-if="tableCashVisible" class="sm-cash-row">
             <td v-for="col in visibleCols" :key="col.key" :data-label="col.label" v-html="renderer.cashCell(col, cashPct)"></td>
           </tr>
         </tbody>

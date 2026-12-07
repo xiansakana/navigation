@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applySavedHoldingTag, summarizeHoldingTags } from '../public/js/holding-tags.js';
+import { applySavedHoldingTag, filterHoldingsByTags, renderHoldingTagSummary, summarizeHoldingTags } from '../public/js/holding-tags.js';
 
 test('tag totals sum individual stock and fund valuations across accounts without double-counting merged holdings', () => {
   const portfolio = {
@@ -18,4 +18,22 @@ test('tag totals sum individual stock and fund valuations across accounts withou
   changed.fundHoldings[0] = { ...changed.fundHoldings[0], price: null, marketValueUsd: null };
   changed.missingQuotes = ['123456.OF'];
   assert.deepEqual(totals(changed), [['大宗', null, null], ['贵金属', 50, null], ['期权', 100, null]]);
+});
+
+test('tag buttons filter holdings by the union of selected tags and toggle independently', () => {
+  const rows = [
+    { symbol: 'A', tag: '大宗', price: 1, marketValue: 10 },
+    { symbol: 'B', tag: '美股', price: 1, marketValue: 20 },
+    { symbol: 'C', tag: ' 大宗 ', price: 1, marketValue: 30 },
+    { symbol: 'D', tag: '' }
+  ];
+  assert.deepEqual(filterHoldingsByTags(rows, new Set()).map(row => row.symbol), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(filterHoldingsByTags(rows, new Set(['大宗'])).map(row => row.symbol), ['A', 'C']);
+  assert.deepEqual(filterHoldingsByTags(rows, new Set(['大宗', '美股'])).map(row => row.symbol), ['A', 'B', 'C']);
+  const html = renderHoldingTagSummary({ holdings: rows, summary: {}, missingQuotes: [] }, {
+    canShowPosition: false, canShowWeight: false, escapeHtml: value => String(value),
+    fmtMoneyPair: () => '', fmtPct: () => '', selectedTags: new Set(['大宗'])
+  });
+  assert.match(html, /data-tag-filter="大宗"\s+aria-pressed="true"/);
+  assert.match(html, /data-tag-filter="美股"\s+aria-pressed="false"/);
 });

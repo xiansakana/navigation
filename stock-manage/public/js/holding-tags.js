@@ -1,7 +1,12 @@
 import { individualHoldingWeight } from './holdings-table.js';
 
 const examples = ['大宗', '美股', 'A股/港股'];
-const tagId = name => name.toLowerCase();
+const tagId = name => String(name ?? '').trim().toLowerCase();
+
+export function filterHoldingsByTags(rows, selectedTags) {
+  if (!selectedTags?.size) return rows || [];
+  return (rows || []).filter(row => row.tag && selectedTags.has(tagId(row.tag)));
+}
 const matches = (row, symbol, accountId) =>
   (row.tradeSymbol || row.symbol) === symbol && (row.accountId || '') === accountId;
 const hasValuation = row => row.price > 0 && Number.isFinite(row.marketValue);
@@ -35,17 +40,20 @@ export function summarizeHoldingTags(state) {
   }));
 }
 
-export function renderHoldingTagSummary(state, { canShowPosition, canShowWeight, escapeHtml, fmtMoneyPair, fmtPct }) {
+export function renderHoldingTagSummary(state, { canShowPosition, canShowWeight, escapeHtml, fmtMoneyPair, fmtPct, selectedTags = null }) {
   const tags = summarizeHoldingTags(state);
   if (!tags.length) return '';
   tags.sort((a, b) => (canShowPosition && ((b.usd ?? -Infinity) - (a.usd ?? -Infinity)))
     || a.name.localeCompare(b.name, 'zh-CN'));
   const rate = state.usdCnyRate;
-  return `<h3>标签仓位</h3><ul>${tags.map(({ name, usd, weight, complete }) =>
-    `<li><strong>${escapeHtml(name)}</strong>
+  return `<h3>标签仓位</h3><ul>${tags.map(({ name, usd, weight, complete }) => {
+    const key = tagId(name), active = !!selectedTags?.has(key);
+    return `<li${active ? ' class="active"' : ''}><button type="button" class="sm-tag-filter" data-tag-filter="${escapeHtml(key)}"
+      aria-pressed="${active}" title="点击筛选持仓，可多选">${escapeHtml(name)}</button>
       ${canShowPosition ? `<span title="市值">${fmtMoneyPair(usd, usd != null && rate > 0 ? usd * rate : null)}</span>` : ''}
       ${canShowWeight ? `<span class="sm-tag-weight" title="占总资产">${fmtPct(weight)}</span>` : ''}
-      ${!complete && canShowPosition ? '<small class="hint">估值待更新</small>' : ''}</li>`).join('')}</ul>`;
+      ${!complete && canShowPosition ? '<small class="hint">估值待更新</small>' : ''}</li>`;
+  }).join('')}</ul>`;
 }
 
 export function renderHoldingTag(row, { canView, canEdit, escapeHtml }) {
