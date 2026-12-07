@@ -825,7 +825,7 @@ function toggleSetting(key: string, event: any) {
       </div>
       <template v-if="preview.checklist?.length"><h4>下单前核对</h4><ul class="sm-buy-checklist"><li v-for="n in preview.checklist" :key="n">{{ n }}</li></ul></template>
       <template v-if="preview.prohibitions?.length"><h4>禁令</h4><ul><li v-for="n in preview.prohibitions" :key="n">{{ n }}</li></ul></template>
-      <p class="hint">期权张数需按实际买卖价重算；有效期权链会填入 OCC 代码。Cboe 备用数据为延迟参考报价，下单前须复核券商实时卖价。标记已执行会按填写金额扣减美元/人民币现金。</p>
+      <p class="hint">有效期权链会填入 OCC 代码。指示或延迟报价仅供参考，下单前须核对券商实时买卖盘、费用及交割单位，并按实际卖价重算可买张数。登记实际成交后扣减对应币种现金。</p>
       <div class="sm-modal-actions">
         <button type="button" class="btn ghost" @click="copyBuyList">复制清单</button>
         <button v-if="previewExec" type="button" class="btn ghost" @click="previewOpen = false; openExecModal(preview.tier)">{{ previewExecLabel }}</button>
