@@ -28,7 +28,7 @@ node scripts/import-icost.mjs --user admin --file '<iCost.xlsx>' --accounts '<ac
 
 ## 自动参考汇率
 
-股票管理的 USD/CNY 与记账共用 `shared/foreign-exchange.js`，按 Finnhub → FRED → Yahoo 回退。记账从股票管理的本机私有配置读取 Finnhub Key，密钥不返回浏览器。CNY 固定为 1；USD/HKD/JPY/MYR/EUR/GBP/SGD 自动获取。Finnhub 用 USD 基准报价计算交叉汇率；FRED 用同日 DEXCHUS 与各币种 H.10 观测计算，EUR/GBP 的序列方向与其他币种相反，禁止跨日期混算。FRED 日度序列发布有延迟（2026-12-08 实测只到 11-23）；数据日落后 7 天以上时，从美联储 H.10 官方周报取最近已发布的同日观测刷新 FRED 结果，页面来源显示「美联储周报」，数据日仍是官方观测日而非当天。Finnhub 结果不被覆盖，未覆盖币种继续由 Yahoo 兜底。数据为参考值，官方周报与 FRED 均非实时兑换成交价。
+股票管理的 USD/CNY 与记账共用 `shared/foreign-exchange.js`，按 Finnhub → FRED → 美联储周报 → 新浪财经 → Yahoo 回退。记账的 Finnhub Key 依次取环境变量、共享集成配置、股票管理本机私有配置（`stock-manage/config.json`），密钥不返回浏览器；当前免费套餐的 `forex/rates` 返回 403，只有付费套餐才能提供汇率。CNY 固定为 1；USD/HKD/JPY/MYR/EUR/GBP/SGD 自动获取。Finnhub 用 USD 基准报价计算交叉汇率；FRED 用同日 DEXCHUS 与各币种 H.10 观测计算，EUR/GBP 的序列方向与其他币种相反，禁止跨日期混算。FRED 日度序列发布有延迟（2026-12-08 实测只到 11-23）；数据日落后 7 天以上时，先从美联储 H.10 官方周报取最近已发布的同日观测刷新，页面来源显示「美联储周报」；若官方数据日仍不是北京当天，再用新浪财经 `fx_s<币种>cny` 的当日指示性报价刷新，来源显示「新浪财经」。两者都不覆盖可用的 Finnhub 结果，也未覆盖币种继续由 Yahoo 兜底。数据均为参考值；官方周报、FRED 和新浪报价都不是实时兑换成交价。
 
 进入记账页面后台加载汇率，不阻塞账单。资产按有效参考汇率自动折算，统计与资产页面展示来源、数据日和获取时间。手动“更新参考汇率”使用 `bookkeeping:fx:edit` 权限；60 秒缓存合并并发请求与失败退避。自动结果按 userId 保存在现有 bookkeeping_settings 中，修改预算或手动值不会抹除它。自动失败时优先手动备用值，随后上次成功值，后者显示历史缓存标记。超过一小时未重新获取的数据、重启后更新失败的数据均标记历史缓存；无法获取且无备用值时明确显示缺失。浏览器返回的来源/状态不含供应商密钥或底层错误详情。
 

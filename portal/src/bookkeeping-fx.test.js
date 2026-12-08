@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import Database from 'better-sqlite3';
 import { createBookkeepingStore } from './bookkeeping-store.js';
-import { effectiveBookkeepingFx, refreshBookkeepingFx } from './bookkeeping-fx.js';
+import { effectiveBookkeepingFx, refreshBookkeepingFx, resolveBookkeepingFinnhubKey } from './bookkeeping-fx.js';
 import { handleBookkeepingApi } from './bookkeeping.js';
 
 test('automatic reference rates persist per user and manual edits preserve the automatic snapshot',async()=>{
@@ -26,4 +29,30 @@ test('refresh action has a dedicated API permission and excludes guests',async()
   let status;const json=(_res,s)=>{status=s;},res={setHeader(){}};
   await handleBookkeepingApi({method:'POST',headers:{}},res,new URL('http://localhost/api/bookkeeping/fx/refresh'),{userId:'a',permissions:['bookkeeping:view','bookkeeping:entries:edit']},json);assert.equal(status,403);
   await handleBookkeepingApi({method:'GET',headers:{}},res,new URL('http://localhost/api/bookkeeping/fx'),{userId:'guest',isGuest:true,permissions:['*']},json);assert.equal(status,403);
+});
+test('Finnhub key falls back to the private stock-manage config', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-fx-'));
+  const integrations = path.join(dir, 'integrations.json'), stock = path.join(dir, 'stock.json');
+  const previous = {
+    env: process.env.FINNHUB_API_KEY,
+    shared: process.env.NAVIGATION_INTEGRATIONS_CONFIG,
+    market: process.env.NAVIGATION_BOOKKEEPING_MARKET_CONFIG
+  };
+  fs.writeFileSync(integrations, '{}');
+  fs.writeFileSync(stock, JSON.stringify({ finnhubApiKey: 'stock-secret' }));
+  process.env.NAVIGATION_INTEGRATIONS_CONFIG = integrations;
+  process.env.NAVIGATION_BOOKKEEPING_MARKET_CONFIG = stock;
+  delete process.env.FINNHUB_API_KEY;
+  try {
+    assert.equal(resolveBookkeepingFinnhubKey(), 'stock-secret');
+    fs.writeFileSync(integrations, JSON.stringify({ finnhubApiKey: 'shared-secret' }));
+    assert.equal(resolveBookkeepingFinnhubKey(), 'shared-secret');
+    process.env.FINNHUB_API_KEY = 'env-secret';
+    assert.equal(resolveBookkeepingFinnhubKey(), 'env-secret');
+  } finally {
+    if (previous.env === undefined) delete process.env.FINNHUB_API_KEY; else process.env.FINNHUB_API_KEY = previous.env;
+    if (previous.shared === undefined) delete process.env.NAVIGATION_INTEGRATIONS_CONFIG; else process.env.NAVIGATION_INTEGRATIONS_CONFIG = previous.shared;
+    if (previous.market === undefined) delete process.env.NAVIGATION_BOOKKEEPING_MARKET_CONFIG; else process.env.NAVIGATION_BOOKKEEPING_MARKET_CONFIG = previous.market;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -211,3 +211,19 @@ git push origin main
 注意：**不要用 `git format-patch` + `git am`**，那会按服务器 committer 重新生成提交，SHA 变化，和部署脚本 `--expected-sha` 对不上。推完后删除 bundle；本地 `origin/main` 远端跟踪引用若因推送发生在服务器而滞后，核对服务器 `git rev-parse origin/main` 后用 `git update-ref refs/remotes/origin/main <sha>` 对齐。
 
 **教训**：① 先分别测本地和服务器的 `git ls-remote`，能快速区分「网络不通」和「认证/仓库问题」；② 需要把本地提交送到另一台机器时，`git bundle` 保留完整对象与 SHA，比贴补丁可靠；③ 部署脚本按 SHA 校验，任何会改变 SHA 的搬运方式都要避免。
+
+## 2026-12-08 · Finnhub Key 明明配了却拿不到外汇：套餐不含 forex 接口
+
+**现象**：用户确认项目已配置 Finnhub，但记账汇率仍不走 Finnhub。服务器核查：`qqq-dip/config.json` 与 `stock-manage/config.json` 均有 40 位 Key，`data/integrations.json` 的 `finnhubApiKey` 是空的，环境变量也没设。
+
+**根因**：两个问题叠加。① `portal/src/bookkeeping-fx.js` 只读 `process.env.FINNHUB_API_KEY || integrationConfig().finnhubApiKey`，没有像 `qqq-dip/src/config.js`、`bookkeeping-market-config.js` 那样回退到股票管理私有配置，所以 Key 存在却读不到。② 把 Key 直接传进去实测：`/api/v1/quote?symbol=AAPL` 返回 200，但 `/api/v1/forex/rates?base=USD` 返回 **403 `{"error":"You don't have access to this resource."}`**——免费套餐不支持外汇端点，补上 Key 也拿不到汇率。Yahoo 兜底同样不可用：服务器请求 `query1.finance.yahoo.com/v8/finance/chart/*` 全部 403 返回 HTML（AAPL 和 USDCNY=X 都一样）。
+
+**修复**：① `resolveBookkeepingFinnhubKey()` 增加 `stock-manage/config.json` 回退并补测试；② 新增新浪财经 `hq.sinajs.cn/list=fx_susdcny,...` 当日指示性报价源（`hq.sinajs.cn` 早已在行情白名单内），仅当官方数据日不是北京当天时覆盖，不覆盖可用的 Finnhub；③ 来源标签加「新浪财经」，前端缓存版本升级；④ 文档写清 Finnhub 外汇需付费套餐。
+
+**验证命令**（服务器上，不打印 Key）：
+```bash
+ssh navigation 'cd /opt/navigation && node --input-type=module -e "import { readBookkeepingMarketConfig } from \"./portal/src/bookkeeping-market-config.js\"; const key=readBookkeepingMarketConfig().finnhubApiKey; for (const p of [\"/api/v1/quote?symbol=AAPL\",\"/api/v1/forex/rates?base=USD\"]) { const r=await fetch(\"https://finnhub.io\"+p,{headers:{\"X-Finnhub-Token\":key}}); console.log(p,r.status,(await r.text()).slice(0,80)); }"'
+ssh navigation 'curl -sS -H "Referer: https://finance.sina.com.cn" "https://hq.sinajs.cn/list=fx_susdcny,fx_shkdcny"'
+```
+
+**教训**：① 「Key 配置了」不等于「这个端点有权限」，用同 Key 打一个已知可用端点和一个失败端点对比，立刻区分凭据失效与套餐限制；② 多服务各自保存同一密钥时会漂移，读取方要么统一走共享配置，要么显式回退并写测试；③ 兜底链要实测每一环，Yahoo 在生产出口被 403 时**单元测试的 mock 依然全绿**，只有真实调用才暴露；④ 新浪返回值第 9 个字段（索引 8）是最新价，最后字段是日期，解析要校验日期格式和正数，不能拿买价/卖价混用。

@@ -24,6 +24,20 @@ export function parseFredRates(csv) {
   return rates;
 }
 
+// Sina's inshore FX quotes are indicative but carry the current Beijing date.
+export function parseSinaFx(text) {
+  const quotes = {};
+  for (const match of String(text).matchAll(/hq_str_fx_s([a-z]{3})cny="([^"]*)"/gi)) {
+    const currency = match[1].toUpperCase();
+    if (!FX_CURRENCIES.includes(currency) || quotes[currency]) continue;
+    const fields = match[2].split(','), rate = Number(fields[8]), date = fields.at(-1);
+    if (!valid(rate) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const time = /^\d{2}:\d{2}:\d{2}$/.test(fields[0] || '') ? fields[0] : null;
+    quotes[currency] = { rate, source: 'sina', asOf: date, quoteAt: time ? date + 'T' + time + '+08:00' : null };
+  }
+  return quotes;
+}
+
 export function createForeignExchangeService({ finnhubApiKey = '', request = fetchQuoteResource,
   yahooQuote = null, clock = Date.now, cacheMs = 60000, requestOptions = {} } = {}) {
   const cache = new Map(), lastAttempt = new Map(); let pending = null;
@@ -76,6 +90,25 @@ export function createForeignExchangeService({ finnhubApiKey = '', request = fet
           found[currency] = { rate: row.rate, source: 'fed-h10-weekly', asOf: row.date };
         }
       } catch { /* Keep the FRED observations when the weekly release is unavailable. */ }
+    }
+    // Official daily/weekly series are delayed by design. Sina carries a
+    // same-day indicative quote; use it only where the official data date is
+    // older, and never replace an accessible Finnhub quote with it.
+    const sinaNeeded = needed.filter(c => {
+      const quote = found[c];
+      return !quote || (quote.source !== 'finnhub' && quote.asOf !== today);
+    });
+    if (sinaNeeded.length) {
+      try {
+        const list = sinaNeeded.map(c => 'fx_s' + c.toLowerCase() + 'cny').join(',');
+        const sina = parseSinaFx(await fetchResource('https://hq.sinajs.cn/list=' + list,
+          { json: false, headers: { Referer: 'https://finance.sina.com.cn' }, timeoutMs: 5000, retries: 0 }));
+        for (const c of sinaNeeded) {
+          const quote = sina[c], previous = found[c];
+          if (!quote || quote.asOf > today) continue;
+          if (!previous || (previous.source !== 'finnhub' && (!previous.asOf || quote.asOf > previous.asOf))) found[c] = quote;
+        }
+      } catch { /* Keep the official observations when the indicative source is unavailable. */ }
     }
     const missing = needed.filter(c => !found[c]);
     // Bound parallel Yahoo requests rather than issuing one request for each page reader.

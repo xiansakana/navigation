@@ -113,7 +113,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     renderFx(); analysis.render();
   }
   function renderFx() {
-    const quotes = state.fx?.quotes || {}, sources = { fixed:'固定', finnhub:'Finnhub', fred:'FRED', 'fed-h10-weekly':'美联储周报', yahoo:'Yahoo', manual:'手动备用' };
+    const quotes = state.fx?.quotes || {}, sources = { fixed:'固定', finnhub:'Finnhub', fred:'FRED', 'fed-h10-weekly':'美联储周报', sina:'新浪财经', yahoo:'Yahoo', manual:'手动备用' };
     const used = new Set([...state.accounts.map(a => a.currency), ...Object.keys(state.summary.totals)]);
     const html = currencies.filter(c => c !== 'CNY' && (used.has(c) || quotes[c])).map(c => {
       const q = quotes[c];

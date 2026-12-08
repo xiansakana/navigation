@@ -1,10 +1,19 @@
 import { integrationConfig } from '../../shared/runtime-config.js';
 import { createForeignExchangeService, FX_CURRENCIES } from '../../shared/foreign-exchange.js';
+import { readBookkeepingMarketConfig } from './bookkeeping-market-config.js';
+
+export function resolveBookkeepingFinnhubKey() {
+  if (process.env.FINNHUB_API_KEY) return process.env.FINNHUB_API_KEY;
+  const shared = integrationConfig().finnhubApiKey;
+  if (shared) return shared;
+  try { return readBookkeepingMarketConfig().finnhubApiKey || ''; }
+  catch { return ''; }
+}
 
 let service;
 function getService() {
   if (!service) {
-    const finnhubApiKey = process.env.FINNHUB_API_KEY || integrationConfig().finnhubApiKey || '';
+    const finnhubApiKey = resolveBookkeepingFinnhubKey();
     service = createForeignExchangeService({ finnhubApiKey, requestOptions: { timeoutMs: 8000, retries: 0 } });
   }
   return service;
