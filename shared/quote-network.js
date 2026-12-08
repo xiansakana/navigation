@@ -7,7 +7,7 @@ const QUOTE_HOSTS = new Set([
   'fred.stlouisfed.org', 'hq.sinajs.cn', 'paper-api.alpaca.markets', 'push2.eastmoney.com',
   'push2his.eastmoney.com', 'qt.gtimg.cn', 'query1.finance.yahoo.com', 'quote.eastmoney.com',
   'stock.finance.sina.com.cn', 'web.ifzq.gtimg.cn', 'www.chinaamc.com.hk',
-  'www.gaotengasset.com', 'fundsuggest.eastmoney.com'
+  'www.federalreserve.gov', 'www.gaotengasset.com', 'fundsuggest.eastmoney.com'
 ]);
 
 // Opt in only in the two market-data services. Keep address fallback, but allow

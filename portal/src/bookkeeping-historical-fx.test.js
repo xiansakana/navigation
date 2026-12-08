@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import Database from 'better-sqlite3';import {createHistoricalFx,parseHistoricalFx,parseFedWeeklyFx} from './bookkeeping-historical-fx.js';
+import { fetchQuoteResource } from '../../shared/quote-network.js';
 const csv='observation_date,DEXCHUS,DEXHKUS,DEXUSEU,DEXJPUS\n2026-10-01,7,7.8,1.1,140\n2026-10-02,7.1,7.9,1.2,142\n2026-10-05,7.2,8,1.1,144';
 test('historical FX uses same-day crosses, never future rates, and carries latest prior trading day',async()=>{
  const db=new Database(':memory:');try{let calls=0;const fx=createHistoricalFx(db,{request:async()=>{calls++;return csv;}});await fx.ensure([{currency:'USD',date:'2026-10-04'}]);
@@ -26,11 +27,12 @@ test('the official weekly release fills stale FRED rates using the observation d
   const db = new Database(':memory:');
   try {
     const hosts = [];
-    const request = async url => {
+    const fetchImpl = async url => {
       const host = new URL(url).hostname;
       hosts.push(host);
-      return host === 'fred.stlouisfed.org' ? 'observation_date,DEXCHUS\n2026-11-23,6.6643' : current;
+      return new Response(host === 'fred.stlouisfed.org' ? 'observation_date,DEXCHUS\n2026-11-23,6.6643' : current);
     };
+    const request = (url, options) => fetchQuoteResource(url, { ...options, fetchImpl, logger: null });
     const fx = createHistoricalFx(db, { request, clock: () => Date.parse('2026-12-08T02:00:00Z') });
     await fx.ensure([{ currency: 'USD', date: '2026-12-08' }]);
     assert.deepEqual(hosts, ['fred.stlouisfed.org', 'www.federalreserve.gov']);
