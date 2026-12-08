@@ -7,7 +7,7 @@ import { getFundNavHistory } from '../../stock-manage/src/fund-nav.js';
 import { getHkFundNavHistory } from '../../stock-manage/src/hk-fund-nav.js';
 import { optionSymbol, tradeDay, tradeStamp } from './bookkeeping-trade-returns.js';
 import { verifiedCorporateActions } from './bookkeeping-corporate-actions.js';
-import { parseHistoricalFx } from './bookkeeping-historical-fx.js';
+import { fetchHistoricalFxRows } from './bookkeeping-historical-fx.js';
 import { parseSecurityHistory, parseSinaHistory } from './bookkeeping-security-history.js';
 import { isOvernightSnapshot, snapshotDay } from './bookkeeping-snapshot-replay.js';
 import { investmentCashDelta, investmentRecordTime, tradeAfterCashBaseline, tradeCashBaseline } from '../../shared/investment-accounts.js';
@@ -35,9 +35,6 @@ function cachedClose(point, symbol, date, actions) {
 }
 
 const shift = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-const series = { USD: ['DEXCHUS', false], HKD: ['DEXHKUS', false], JPY: ['DEXJPUS', false], MYR: ['DEXMAUS', false], EUR: ['DEXUSEU', true], GBP: ['DEXUSUK', true], SGD: ['DEXSIUS', false] };
-const valid = n => Number.isFinite(n) && n > 0 && n < 1e6;
-
 export function createPostgresHistoricalFx(db, { request = fetchQuoteResource, clock = Date.now } = {}) {
   let pending = null, lastAttempt = 0, cache = null;
   async function loadCache() {
@@ -76,9 +73,7 @@ export function createPostgresHistoricalFx(db, { request = fetchQuoteResource, c
     lastAttempt = clock();
     pending = (async () => {
       try {
-        const csv = await request('https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + [...new Set(Object.values(series).map(v => v[0]))].join(','),
-          { json: false, timeoutMs: 20000, retries: 0 });
-        const rows = parseHistoricalFx(csv);
+        const rows = await fetchHistoricalFxRows(request, needed, quote, clock());
         if (!rows.length) throw new Error('没有历史汇率数据');
         await db.transaction(async client => {
           for (const r of rows) {
