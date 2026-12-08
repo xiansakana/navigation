@@ -1,5 +1,6 @@
 import { fetchQuoteResource } from './quote-network.js';
 import { finnhubRequestOptions } from './finnhub-auth.js';
+import { parseFedWeeklyFx } from './fed-h10-weekly.js';
 
 export const FX_CURRENCIES = ['CNY', 'USD', 'HKD', 'JPY', 'MYR', 'EUR', 'GBP', 'SGD'];
 const FRED_SERIES = { USD: ['DEXCHUS', false], HKD: ['DEXHKUS', false], JPY: ['DEXJPUS', false],
@@ -50,6 +51,31 @@ export function createForeignExchangeService({ finnhubApiKey = '', request = fet
         const fred = parseFredRates(await fetchResource('https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + series + '&cosd=' + since, { json: false }));
         for (const c of needed) if (!found[c] && fred[c]) found[c] = fred[c];
       } catch { /* Yahoo is the final fallback. */ }
+    }
+    // FRED's H.10 daily series is published with a lag. The Fed's weekly
+    // release carries newer official observations; use them only to refresh
+    // FRED-sourced quotes, never to override Finnhub or invent a live rate.
+    const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
+    const officialStale = needed.some(c => {
+      const quote = found[c];
+      return !quote || (quote.source === 'fred' && (!quote.asOf || (Date.parse(today) - Date.parse(quote.asOf)) / 86400000 > 7));
+    });
+    if (officialStale) {
+      try {
+        const weekly = parseFedWeeklyFx(await fetchResource('https://www.federalreserve.gov/releases/h10/current/',
+          { json: false, timeoutMs: 5000, retries: 0 }));
+        const latestWeekly = new Map();
+        for (const row of weekly) {
+          if (row.date > today) continue;
+          const current = latestWeekly.get(row.currency);
+          if (!current || row.date > current.date) latestWeekly.set(row.currency, row);
+        }
+        for (const [currency, row] of latestWeekly) {
+          const previous = found[currency];
+          if (previous && (previous.source !== 'fred' || (previous.asOf && previous.asOf >= row.date))) continue;
+          found[currency] = { rate: row.rate, source: 'fed-h10-weekly', asOf: row.date };
+        }
+      } catch { /* Keep the FRED observations when the weekly release is unavailable. */ }
     }
     const missing = needed.filter(c => !found[c]);
     // Bound parallel Yahoo requests rather than issuing one request for each page reader.

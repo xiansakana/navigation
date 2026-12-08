@@ -172,3 +172,20 @@ curl -sSI URL | grep -i 'cf-ray'   # 后缀 = CF 边缘位置，LAX=洛杉矶
 **修复**：本轮仅诊断未改配置。可选项：① Cloudflare DNS 改成 DNS-only（灰云）直连源站，但失去 CF 的隐藏源站/DDoS/证书能力；② 保持 CF 但用付费付费线路/自定义回源（Argo Smart Routing 等）优化国内回源；③ 若接口给前端用，浏览器同连接复用后第二次请求可降到 ~0.46s，优先减少请求数和握手次数。
 
 **教训**：① 说「接口慢」先按 DNS→TCP→TLS→TTFB→body 分段计时，并做「本机应用 / 本机 nginx / 公网域名」三段对比，别一开始就翻业务代码；② `CF-RAY` 的地点后缀能直接证明是否绕路，是 Cloudflare 场景第一证据；③ `ratelimit` 头要看 `r=` 余量而不是看到头就认定限流。
+
+## 2026-12-08 · 记账汇率显示的数据日不是当天：FRED H.10 日度序列滞后两周
+
+**现象**：记账页汇率面板显示 `FRED · 数据日 2026-11-23`，而当天是 2026-12-08；刷新后 `fetchedAt` 是当天，但 `asOf` 一直停在 11-23。
+
+**根因**：不是缓存没刷新。`shared/foreign-exchange.js` 的 FRED 分支只取 `fredgraph.csv` 最新一行，FRED 上的 H.10 日度序列本身滞后：生产实测 CSV 最后一行是 `2026-11-23,6.6643,...`，而美联储官网 `https://www.federalreserve.gov/releases/h10/current/` 的 Release Date 为 2026-12-07，已发布到 12-04。线上 `FINNHUB_API_KEY` 未配置（实测 `Boolean(process.env.FINNHUB_API_KEY || integrationConfig().finnhubApiKey) === false`），Finnhub 分支跳过；FRED 成功返回，Yahoo 兜底根本不会触发，所以展示的是两周前的官方日度观测。历史汇率折算是另一条链路（`bookkeeping-historical-fx.js`），当天早些时候的 `700cd65` 已给历史数据补了美联储周报回填，但页面「当前参考汇率」走的共享服务没补。
+
+**排查命令**（服务器上直接跑）：
+```bash
+ssh navigation 'curl -sS --max-time 20 "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS,DEXHKUS,DEXJPUS,DEXMAUS,DEXUSEU,DEXUSUK,DEXSIUS&cosd=2026-11-01" | tail -6'
+ssh navigation 'cd /opt/navigation && node --input-type=module -e "import { parseFedWeeklyFx } from \"./portal/src/bookkeeping-historical-fx.js\"; import { fetchQuoteResource } from \"./shared/quote-network.js\"; const html = await fetchQuoteResource(\"https://www.federalreserve.gov/releases/h10/current/\", { json:false, logger:null }); console.log(parseFedWeeklyFx(html).filter(r=>r.currency===\"USD\").at(-1));"'
+ssh navigation 'cd /opt/navigation && node --input-type=module -e "import { createForeignExchangeService } from \"./shared/foreign-exchange.js\"; const s = createForeignExchangeService({ requestOptions:{timeoutMs:8000,retries:0} }); console.log((await s.getRates()).quotes.USD);"'
+```
+
+**修复**：把 `parseFedWeeklyFx` 提到 `shared/fed-h10-weekly.js` 供历史汇率和实时汇率共用；`shared/foreign-exchange.js` 在 FRED 数据日落后 7 天以上时请求美联储周报，按币种取最近观测（`date <= 北京今日`）覆盖 FRED 结果，来源标 `fed-h10-weekly`；不覆盖 Finnhub，不编造实时价。页面来源映射补「美联储周报」。`www.federalreserve.gov` 早已在 `quote-network.js` 白名单内（提交 `67c098f`），不要再改安全白名单。
+
+**教训**：① `fetchedAt` 新只证明请求刚发生，必须同时看 `asOf` 才知道数据有多旧；② 回退链「前一个源成功就不试后面的源」会让**结构性滞后**被当成正常数据，要给数据日设阈值；③ 同一个数据源的「历史接口」和「当前接口」可能是两套代码，修完一条要顺手检查另一条；④ 官方周报能补到最近周五，仍不是当天——要真正当天需配置 Finnhub Key 或接受 Yahoo 指示性报价，别把官方日度数据冒充实时价。
