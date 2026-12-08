@@ -254,13 +254,13 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if(!(await window.portalUI.confirm('删除这条账单？新账单会撤销对账户余额的影响。',{title:'删除账单',danger:true,okText:'删除'})))return false;
     await api('/entries/'+item.id,{method:'DELETE'});await load();return true;
   }
-  async function load(append = false, { assetsOnly = false } = {}) {
+  async function load(append = false, { assetsOnly = false, signal, errorPrefix = '' } = {}) {
     const seqAtStart = loadSequence;
     const seq = assetsOnly ? null : ++loadSequence;
     if (!assetsOnly) { ui.setLoading(true); $('error').classList.add('hidden'); }
     try {
       const params = query(); params.set('limit',String(pageSize)); params.set('offset',append?String(state.entries.length):'0');
-      const data = await api('/state?' + params);
+      const data = await api('/state?' + params, { signal });
       if (assetsOnly) {
         if (loadSequence !== seqAtStart || document.hidden || activeTab !== 'accounts') return;
         const previous = state;
@@ -276,7 +276,9 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       for(const id of ['add-entry','add-account','add-category'])$(id).disabled=false;
       populate('book',state.books,'所有账本'); populate('category',state.categories,'所有分类'); populate('account',state.accounts.map(a => ({ value:a.id, label:a.name })),'所有账户');
       renderEntries(); renderAccounts(); management.render();accountScope.render(state.analysisScope);
-    } catch (e) { if (!assetsOnly) showError(e.message); }
+    } catch (e) {
+      if (!assetsOnly && seq === loadSequence) showError(errorPrefix + (e.name === 'TimeoutError' ? '请求超时，请刷新页面。' : e.message));
+    }
     finally { if (!assetsOnly && seq === loadSequence) ui.setLoading(false); }
   }
   function tab(name) {
@@ -305,6 +307,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     locationCapture?.cancel(); locationCapture=null;
     editing = { mode, item, detailGroup };
     $('save-item').disabled = false;
+    $('save-item').textContent = '保存';
     let editorTitle = '记一笔', deletable = false, saveHidden = false;
     let html = '';
     if (mode === 'entry') {
@@ -382,34 +385,64 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     }
   }
   $('editor-form').addEventListener('submit',async event=>{
-    event.preventDefault(); if($('save-item').disabled)return;
-    const opened=editing; $('save-item').disabled=true;
-    if(opened.mode==='entry'){await locationCapture?.wait();if(editing!==opened || !$('editor').open)return;}
-    const input = Object.fromEntries(new FormData(event.target)); const { mode,item } = editing; $('save-item').disabled=true;
+    event.preventDefault();
+    const opened = editing, save = $('save-item');
+    if (!opened || save.disabled) return;
+    const { mode, item } = opened;
+    save.disabled = true;
+    save.textContent = '保存中…';
+    try {
+      if (mode === 'entry') {
+        await locationCapture?.wait();
+        if (editing !== opened || !$('editor').open) return;
+      }
+      await saveEditor(event.target, opened);
+      if (mode !== 'entry') await load();
+    } catch (error) {
+      if (editing === opened && $('editor').open) ui.editor.setError(error.message);
+      else showError(error.message);
+      return;
+    } finally {
+      if (editing === opened) {
+        save.disabled = false;
+        save.textContent = '保存';
+      }
+    }
+    if (editing === opened) ui.editor.close();
+    window.portalToast?.success(mode === 'entry' ? '账单已保存' : '已保存');
+    if (mode !== 'entry') return;
+    const signal = AbortSignal.timeout?.(20000);
+    void load(false, { signal, errorPrefix: '账单已保存，列表刷新失败：' });
+    if (opened.detailGroup) {
+      void details.refresh(item.id, { signal }).catch(() => {
+        showError('账单已保存，详情刷新失败，请重新打开该账单。');
+      });
+    }
+  });
+  async function saveEditor(form, opened) {
+    const input = Object.fromEntries(new FormData(form));
+    const { mode, item } = opened;
     if (mode==='entry' && item?.historical) {
-      const toggle=event.target.elements.affectsBalance;
+      const toggle=form.elements.affectsBalance;
       input.affectsBalance=toggle?.checked?'post':'history';
     }
-    try {
-      if (mode==='entry') {
-        if (!input.toAmount) delete input.toAmount;
-        const canPostRefund=event.target.elements.refundDate && ['支出','已报销'].includes(input.type) && (!opened.detailGroup||opened.detailGroup==='refund');
-        if (!canPostRefund) delete input.refundDate;
-        else if ((opened.detailGroup==='refund'||Number(input.refund)!==Number(item.refund||0)) && Number(input.refund)>0 && !input.refundDate) {
-          throw new Error('请选择退款实际到账时间');
-        }
-        else if (!opened.detailGroup && Number(input.refund)===Number(item.refund||0)) {
-          const refundDate=input.refundDate?.length===16?input.refundDate+':00':input.refundDate;
-          if(!refundDate||refundDate===opened.initialRefundDate)delete input.refundDate;
-        }
-        await write('/entries'+(item.id?'/'+item.id:''),input,item.id?'PUT':'POST');
+    if (mode==='entry') {
+      if (!input.toAmount) delete input.toAmount;
+      const canPostRefund=form.elements.refundDate && ['支出','已报销'].includes(input.type) && (!opened.detailGroup||opened.detailGroup==='refund');
+      if (!canPostRefund) delete input.refundDate;
+      else if ((opened.detailGroup==='refund'||Number(input.refund)!==Number(item.refund||0)) && Number(input.refund)>0 && !input.refundDate) {
+        throw new Error('请选择退款实际到账时间');
       }
-      else if (mode==='account') { input.included=event.target.elements.included.checked; await write('/accounts'+(item.id?'/'+item.id:''),input,item.id?'PUT':'POST'); }
-      else if (mode==='adjust') await write('/accounts/'+item.id+'/adjust',input);
-      else { const rates={ CNY:1 }, budgets={...state.settings.budgets}; for(const c of currencies) if(input['rate_'+c]) rates[c]=Number(input['rate_'+c]); budgets[input.budgetMonth]=Number(input.budget); await write('/settings',{rates,budgets},'PUT'); }
-      await load(); if(mode==='entry' && opened.detailGroup)await details.refresh(item.id); ui.editor.close(); window.portalToast?.success('已保存');
-    } catch(e) { ui.editor.setError(e.message); } finally { $('save-item').disabled=false; }
-  });
+      else if (!opened.detailGroup && Number(input.refund)===Number(item.refund||0)) {
+        const refundDate=input.refundDate?.length===16?input.refundDate+':00':input.refundDate;
+        if(!refundDate||refundDate===opened.initialRefundDate)delete input.refundDate;
+      }
+      await write('/entries'+(item.id?'/'+item.id:''),input,item.id?'PUT':'POST');
+    }
+    else if (mode==='account') { input.included=form.elements.included.checked; await write('/accounts'+(item.id?'/'+item.id:''),input,item.id?'PUT':'POST'); }
+    else if (mode==='adjust') await write('/accounts/'+item.id+'/adjust',input);
+    else { const rates={ CNY:1 }, budgets={...state.settings.budgets}; for(const c of currencies) if(input['rate_'+c]) rates[c]=Number(input['rate_'+c]); budgets[input.budgetMonth]=Number(input.budget); await write('/settings',{rates,budgets},'PUT'); }
+  }
   $('delete-item').addEventListener('click',async()=>{
     if(!(await window.portalUI.confirm(editing.mode==='entry'?'删除这条账单？新账单会撤销对账户余额的影响。':'删除这个账户？存在关联账单时不能删除。',{title:'确认删除',danger:true,okText:'删除'}))) return;
     try { await api('/'+(editing.mode==='entry'?'entries':'accounts')+'/'+editing.item.id,{method:'DELETE'}); await load(); ui.editor.close(); } catch(e) { ui.editor.setError(e.message); }

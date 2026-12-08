@@ -13,7 +13,7 @@ function installDomGlobals(w) {
   for (const name of names) { try { globalThis[name] = w[name]; } catch { /* keep the host value */ } }
 }
 
-async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimit=Infinity,refreshedUsd=7,linked=false,manualTimers=false}={}) {
+async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimit=Infinity,refreshedUsd=7,linked=false,manualTimers=false,refreshAfterWrite}={}) {
   const html=fs.readFileSync(new URL('../public/bookkeeping/index.html',import.meta.url),'utf8');
   const dom=new JSDOM(html,{url:'http://localhost/bookkeeping/',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
   const $=id=>w.document.getElementById(id),writes=[];
@@ -42,14 +42,19 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
   w.initQqBookkeeping=()=>{};
   w.createBookkeepingLocation=()=>({cancel(){},wait:async()=>{},start:async()=>{}});
   w.confirm=()=>true;
+  const notices=[];
+  w.portalToast={success:message=>notices.push(message)};
   w.fetch=async(url,options={})=>{
     let data;
     if(url==='/api/me')data={ok:true,username:'test',userId:'test',permissions};
     else if(url.includes('/preferences'))data={ok:true,period:null};
-    else if(url.includes('/state')){stateRequests++;data=state();}
+    else if(url.includes('/state')){stateRequests++;if(writes.length)await refreshAfterWrite?.();data=state();}
     else if(url.endsWith('/fx')){
       usd=refreshedUsd;
       data={ok:true,fx:{...state().fx,quotes:{USD:{rate:usd,source:'automatic'}},errors:[]}};
+    }
+    else if(url.endsWith('/entries') && options.method==='POST'){
+      writes.push(JSON.parse(options.body));data={ok:true,id:entry.id};
     }
     else if(url.includes('/entries/')) {
       if(options.method==='PUT') {
@@ -57,7 +62,7 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
         entry={...entry,...payload};for(const key of ['amount','fee','refund','discount','toAmount'])if(entry[key]!=null)entry[key]=Number(entry[key]);
         entry.cnyAmount=entry.amount;data={ok:true,id:entry.id};
       } else if(options.method==='DELETE'){entry=null;data={ok:true};}
-      else data={ok:true,entry};
+      else {if(writes.length)await refreshAfterWrite?.();data={ok:true,entry};}
     } else throw new Error('Unexpected request '+url);
     return {ok:true,json:async()=>JSON.parse(JSON.stringify(data))};
   };
@@ -79,7 +84,7 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
   $('entry-list').querySelector('[data-entry]').click();
   const edit=key=>$('entry-detail-view').querySelector('[data-detail-field="'+key+'"]:not(.btn)').click();
   const submit=async()=>{$('editor-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await wait(()=>!$('editor').open);};
-  return {dom,w,$,writes,edit,submit,wait,advanceFrame,pendingFrames:()=>frames.size,stateRequests:()=>stateRequests,
+  return {dom,w,$,writes,notices,edit,submit,wait,advanceFrame,pendingFrames:()=>frames.size,stateRequests:()=>stateRequests,
     setBalance:value=>{accounts[0].balance=value;},
     triggerInterval:async ms=>{const item=intervals.find(entry=>entry.ms===ms);if(!item)throw new Error('interval '+ms+' not found');await item.callback();}};
 }
@@ -93,6 +98,31 @@ test('automatic FX refresh only reloads financial data when a conversion rate ch
       assert.match(f.$('assets-summary').textContent,rate===7?/149\.00/:/152\.50/);
       if(rate===7) assert.match(f.$('fx-rates').textContent,/1 USD = 7 CNY/);
     } finally {f.dom.window.close();}
+  }
+});
+
+test('new and edited bills close and confirm before the follow-up reads finish', async () => {
+  for (const editing of [false, true]) {
+    let rejectRefresh;
+    const refresh = new Promise((_resolve, reject) => { rejectRefresh = reject; });
+    const f = await fixture({}, ['*'], { refreshAfterWrite: () => refresh });
+    try {
+      if (editing) f.edit('amount');
+      else {
+        f.$('entry-detail-view').querySelector('[data-detail-action="back"]').click();
+        f.$('add-entry').click();
+      }
+      f.$('editor-form').elements.amount.value = '25';
+      await f.submit();
+      assert.equal(f.writes.length, 1);
+      assert.deepEqual(f.notices, ['账单已保存']);
+      rejectRefresh(new Error('读取超时'));
+      await f.wait(() => f.$('error').textContent.includes('账单已保存'));
+      assert.equal(f.$('editor').open, false);
+    } finally {
+      rejectRefresh(new Error('测试结束'));
+      f.dom.window.close();
+    }
   }
 });
 

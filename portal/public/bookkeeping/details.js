@@ -46,10 +46,10 @@
         row?.focus({preventScroll:true});
       });
     }
-    async function refresh(id) {
+    async function refresh(id, options) {
       const ticket=++generation;
       const accountId=getAccountId?.();
-      const data=await api('/entries/'+encodeURIComponent(id)+(accountId?'?accountId='+encodeURIComponent(accountId):''));
+      const data=await api('/entries/'+encodeURIComponent(id)+(accountId?'?accountId='+encodeURIComponent(accountId):''), options);
       if(ticket!==generation || current?.id!==id)return;
       current={...getState()?.entries.find(e=>e.id===id),...data.entry};render();
     }
