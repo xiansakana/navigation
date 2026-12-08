@@ -997,7 +997,7 @@ app.post('/api/quotes/refresh', async (req, res) => {
   }
 });
 
-const QUOTE_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const QUOTE_REFRESH_INTERVAL_MS = 60 * 1000;
 let quoteRefreshJob = null;
 
 async function refreshQuotesForUser(userId) {
