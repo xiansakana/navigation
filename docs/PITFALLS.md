@@ -189,3 +189,25 @@ ssh navigation 'cd /opt/navigation && node --input-type=module -e "import { crea
 **修复**：把 `parseFedWeeklyFx` 提到 `shared/fed-h10-weekly.js` 供历史汇率和实时汇率共用；`shared/foreign-exchange.js` 在 FRED 数据日落后 7 天以上时请求美联储周报，按币种取最近观测（`date <= 北京今日`）覆盖 FRED 结果，来源标 `fed-h10-weekly`；不覆盖 Finnhub，不编造实时价。页面来源映射补「美联储周报」。`www.federalreserve.gov` 早已在 `quote-network.js` 白名单内（提交 `67c098f`），不要再改安全白名单。
 
 **教训**：① `fetchedAt` 新只证明请求刚发生，必须同时看 `asOf` 才知道数据有多旧；② 回退链「前一个源成功就不试后面的源」会让**结构性滞后**被当成正常数据，要给数据日设阈值；③ 同一个数据源的「历史接口」和「当前接口」可能是两套代码，修完一条要顺手检查另一条；④ 官方周报能补到最近周五，仍不是当天——要真正当天需配置 Finnhub Key 或接受 Yahoo 指示性报价，别把官方日度数据冒充实时价。
+
+## 2026-12-08 · 本地推 GitHub TLS 失败：用服务器 SSH + git bundle 保住提交 SHA
+
+**现象**：本地 `git push origin main` 报 `schannel: failed to receive handshake, SSL/TLS connection failed`；切 `http.sslBackend=openssl` 报 `unexpected eof while reading`，`curl https://github.com` 直接超时。同一时间服务器 `git ls-remote origin main` 正常。
+
+**根因**：本地到 GitHub 的 HTTPS 链路不通，不是仓库/凭据问题。服务器 origin 是 SSH（`github.com:xiansakana/navigation.git`），可达且有推送权限。
+
+**修复**（保持本地提交 SHA 不变）：
+```bash
+# 本地
+git bundle create /tmp/navigation-fx.bundle 67c098f..HEAD
+scp /tmp/navigation-fx.bundle navigation:/tmp/navigation-fx.bundle
+# 服务器
+cd /opt/navigation
+git fetch /tmp/navigation-fx.bundle HEAD:refs/heads/fx-weekly-import
+git merge --ff-only fx-weekly-import
+git branch -D fx-weekly-import
+git push origin main
+```
+注意：**不要用 `git format-patch` + `git am`**，那会按服务器 committer 重新生成提交，SHA 变化，和部署脚本 `--expected-sha` 对不上。推完后删除 bundle；本地 `origin/main` 远端跟踪引用若因推送发生在服务器而滞后，核对服务器 `git rev-parse origin/main` 后用 `git update-ref refs/remotes/origin/main <sha>` 对齐。
+
+**教训**：① 先分别测本地和服务器的 `git ls-remote`，能快速区分「网络不通」和「认证/仓库问题」；② 需要把本地提交送到另一台机器时，`git bundle` 保留完整对象与 SHA，比贴补丁可靠；③ 部署脚本按 SHA 校验，任何会改变 SHA 的搬运方式都要避免。
