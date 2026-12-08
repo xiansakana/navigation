@@ -227,3 +227,19 @@ ssh navigation 'curl -sS -H "Referer: https://finance.sina.com.cn" "https://hq.s
 ```
 
 **教训**：① 「Key 配置了」不等于「这个端点有权限」，用同 Key 打一个已知可用端点和一个失败端点对比，立刻区分凭据失效与套餐限制；② 多服务各自保存同一密钥时会漂移，读取方要么统一走共享配置，要么显式回退并写测试；③ 兜底链要实测每一环，Yahoo 在生产出口被 403 时**单元测试的 mock 依然全绿**，只有真实调用才暴露；④ 新浪返回值第 9 个字段（索引 8）是最新价，最后字段是日期，解析要校验日期格式和正数，不能拿买价/卖价混用。
+
+## 2026-12-08 · 只改 Vue 版轮询不够：旧回退脚本和整条 ?v= 版本链都要同步
+
+**现象**：已把 `HoldingsPage.vue` 的轮询从 15s 改成 60s 并上线，但生产日志里 `/portfolio` 仍每 15 秒一次（22:43:17→32→39→51），返回 199KB 完全相同的数据。
+
+**根因**：链路有三层，只改了最里面一层：
+1. `app-vue.js` 里 Vue 版加载失败会 `import('./app.js?v=asset-allocation')` 回退到旧脚本 `public/app.js`；旧脚本里还有 `setInterval(syncAccountView, 15000)`，一直没改。
+2. 旧脚本的 `?v=asset-allocation` 从 12-05 起没变过 → 浏览器缓存命中，即使服务端改了文件也不会重新下载。
+3. 把 `app-vue.js` 里回退引用 bump 成 `?v=poll-60s` 后，**`index.html` 对 `app-vue.js` 自身的 `?v=tag-filter-20261208` 没变** → 浏览器还是用缓存的旧入口，根本看不到新引用。等于白改。
+
+修复：三处一起改并重新部署——`public/app.js` 轮询 15000→60000；`app-vue.js` 回退引用 `?v=poll-60s`；`index.html` 入口 `app-vue.js?v=poll-60s`。commit `139319a` + `22df71d`，`--only stock-manage` 部署。端到端验证：HTML 入口版本、新入口内容、旧脚本 `setInterval(syncAccountView,60000)`、Vue 产物 `6e4` 四者一致，readyz/health 200。
+
+**教训**：
+- 有「新版 + 回退版」双路径时，改行为要 grep 全仓库同语义代码（`grep -rn "setInterval\\|15000"`），两个实现都改，别只看主路径。
+- `?v=` 缓存链是**从 HTML 入口开始的整条链**：入口版本号不变，下游所有 bump 都对浏览器不可见。改完必须顺着 `index.html → app-vue.js → 具体脚本` 逐级核对版本号和线上内容。
+- 验证不能只看「源文件改了」，要用 `curl` 拉线上 HTML/JS 逐层确认引用链和内容真的变了（esbuild 会把 60000 压成 `6e4`，15000 压成 `15e3`，按压缩后的值 grep）。
