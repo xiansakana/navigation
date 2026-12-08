@@ -3,6 +3,7 @@ const QQQ_DIP_SERVICE = 'qqq-dip';
 
 let ctx = {
   portal: /^\/stock-manage(?:\/|$)/.test(location.pathname),
+  userId: '',
   permissions: [],
   prefs: { stockManage: {} }
 };
@@ -23,6 +24,10 @@ function checkPerm(service, feature, action) {
 
 export function isPortalMode() {
   return ctx.portal;
+}
+
+export function getPortalUserId() {
+  return ctx.userId || '';
 }
 
 export function getPermissions() {
@@ -50,6 +55,7 @@ export async function loadPortalContext() {
     if (!data) return null;
     ctx = {
       portal: true,
+      userId: data.userId || '',
       permissions: data.permissions || [],
       prefs: { ...data.prefs, stockManage: data.prefs?.stockManage || {} }
     };

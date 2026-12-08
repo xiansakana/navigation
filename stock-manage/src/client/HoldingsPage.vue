@@ -7,8 +7,12 @@ import {
 import { buildHoldingsGroups, effectiveGroupKey, isHoldingsSortable, sortMark, toggleTableSort } from '../../public/js/holdings-table.js';
 import { disposePnlChart, renderPnlVisualization } from '../../public/js/pnl-viz.js';
 import {
-  can, canDip, getStockManagePrefs, isPortalMode, loadPortalContext, saveStockManagePrefs
+  can, canDip, getPortalUserId, getStockManagePrefs, isPortalMode, loadPortalContext, saveStockManagePrefs
 } from '../../public/js/portal-auth.js';
+import {
+  acquirePortfolioLock, isPortfolioCacheFresh, PORTFOLIO_CACHE_PREFIX,
+  portfolioCacheKey, prunePortfolioCache, readPortfolioCache, releasePortfolioLock, writePortfolioCache
+} from '../../public/js/portfolio-cache.js';
 import { openInvestmentAccounts } from '../../public/js/investment-accounts.js';
 import {
   MASK, cls, escapeHtml, fmt, fmtCommission, fmtCny, fmtMoney, fmtMoneyPair, fmtMoneySigned, fmtPct,
@@ -56,6 +60,8 @@ const pnlVizMode = ref('kline');
 const pnlChartEl = ref<HTMLElement | null>(null);
 let prefSaveTimer: any = null;
 let portfolioLoadRevision = 0;
+let portfolioLoadPromise: Promise<any> | null = null;
+const portfolioStorage = (() => { try { return window.localStorage; } catch { return null; } })();
 let quoteSyncBusy = false;
 let mergeDrag: { destroy(): void } | null = null;
 
@@ -283,15 +289,63 @@ function applyLayoutPrefs() {
   document.getElementById('app')?.classList.toggle('sm-app--full', fullWidth.value);
 }
 
-function applyPortfolio(next: any) {
-  data.value = next;
-  renderPnlChartSoon();
+function currentPortfolioCacheKey() {
+  return portfolioCacheKey(isPortalMode() ? getPortalUserId() : 'local');
 }
 
-async function loadPortfolio() {
+function applyPortfolio(next: any, options: { cache?: boolean } = {}) {
+  data.value = next;
+  renderPnlChartSoon();
+  if (options.cache !== false) {
+    const key = currentPortfolioCacheKey();
+    if (key) writePortfolioCache(portfolioStorage, key, next, pnlQuery());
+  }
+}
+
+async function loadPortfolio(options: { force?: boolean } = {}) {
+  const force = options.force === true;
+  const query = pnlQuery();
+  const key = currentPortfolioCacheKey();
+  const cached = key ? readPortfolioCache(portfolioStorage, key, query) : null;
+  if (!force && cached && isPortfolioCacheFresh(cached)) {
+    applyPortfolio(cached.data, { cache: false });
+    return cached.data;
+  }
+  if (portfolioLoadPromise) {
+    if (!force) return portfolioLoadPromise;
+    await portfolioLoadPromise.catch(() => {});
+  }
+  if (!force && key && !acquirePortfolioLock(portfolioStorage, key)) {
+    if (cached) applyPortfolio(cached.data, { cache: false });
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const peer = readPortfolioCache(portfolioStorage, key, query);
+      if (peer && isPortfolioCacheFresh(peer)) {
+        applyPortfolio(peer.data, { cache: false });
+        return peer.data;
+      }
+    }
+    return loadPortfolio({ force: true });
+  }
   const revision = ++portfolioLoadRevision;
-  const result = await api('/portfolio' + pnlQuery());
-  if (revision === portfolioLoadRevision) applyPortfolio(result);
+  portfolioLoadPromise = (async () => {
+    try {
+      const result = await api('/portfolio' + query);
+      if (revision === portfolioLoadRevision) {
+        applyPortfolio(result, { cache: false });
+        if (key) writePortfolioCache(portfolioStorage, key, result, query);
+      }
+      return result;
+    } finally {
+      portfolioLoadPromise = null;
+      if (key) releasePortfolioLock(portfolioStorage, key);
+    }
+  })();
+  return portfolioLoadPromise;
+}
+
+function reloadPortfolio() {
+  return loadPortfolio({ force: true });
 }
 
 function toastErr(message: string) {
@@ -373,7 +427,7 @@ const tradeDeps: StockTradeDeps = {
 };
 const importDeps: StockImportDeps = {
   api, getPortfolio: () => state.value, getSelectedAccountId: () => accountId.value,
-  applyPortfolio, loadPortfolio, toastErr, toastOk,
+  applyPortfolio, loadPortfolio: reloadPortfolio, toastErr, toastOk,
   getQuoteSyncUntil: () => importQuoteSyncUntil,
   setQuoteSyncUntil: (value: number) => { importQuoteSyncUntil = value; }
 };
@@ -390,7 +444,7 @@ const historyDeps: StockHistoryDeps = {
 function openAccounts() {
   if (!canP('accounts')) return;
   openInvestmentAccounts({
-    api, openModal, reload: loadPortfolio, can: canP, toastErr, toastOk
+    api, openModal, reload: reloadPortfolio, can: canP, toastErr, toastOk
   });
 }
 
@@ -440,7 +494,7 @@ async function onBodyClick(event: any) {
       try {
         const path = `/fund-holdings/${encodeURIComponent(fund.accountId)}/${encodeURIComponent(fund.symbol)}`;
         await api(fundRefresh != null ? `${path}/refresh` : path, { method: fundRefresh != null ? 'POST' : 'DELETE' });
-        await loadPortfolio();
+        await reloadPortfolio();
         toastOk(fundRefresh != null ? '净值已更新' : '持仓已移除');
       } catch (err: any) {
         toastErr(err.message);
@@ -469,7 +523,7 @@ async function onBodyClick(event: any) {
   if (tagButton && canCol('name') && canP('holding-tags', 'edit')) {
     editHoldingTag(tagButton, state.value, { openModal, api, escapeHtml, onSaved(symbol: string, account: string, tag: string) {
       data.value = applySavedHoldingTag(state.value, symbol, account, tag);
-      loadPortfolio().catch(error => toastErr(error.message));
+      reloadPortfolio().catch(error => toastErr(error.message));
     } });
     return;
   }
@@ -480,7 +534,7 @@ async function onBodyClick(event: any) {
     if (!holding) return;
     openBudgetModal(symbol, account, holding, { openModal, api, escapeHtml, fmtMoney, onSaved(levels: any[]) {
       data.value = applySavedBudget(state.value, symbol, account, levels);
-      loadPortfolio().catch(error => toastErr(error.message));
+      reloadPortfolio().catch(error => toastErr(error.message));
     } });
     return;
   }
@@ -644,7 +698,7 @@ async function refreshQuotes(symbol?: string) {
       }
     }, { failed: '行情刷新请求失败', interrupted: '行情刷新进度连接已中断' });
     if (isCurrent()) applyPortfolio(payload);
-    else await loadPortfolio();
+    else await reloadPortfolio();
     const r = payload.refresh;
     if (r?.failed) {
       const msg = r.errors.slice(0, 5).map((e: any) => `${e.symbol}: ${e.error}`).join(' · ');
@@ -688,9 +742,10 @@ let syncTimer: any = null;
 
 onMounted(async () => {
   applyLayoutPrefs();
+  prunePortfolioCache(portfolioStorage);
   window.addEventListener('portal-layout-change', applyLayoutPrefs);
   window.addEventListener('storage', onStorage);
-  (window as any)._stockReload = () => loadPortfolio().catch((e: any) => toastErr(e.message));
+  (window as any)._stockReload = () => reloadPortfolio().catch((e: any) => toastErr(e.message));
   await loadPortalContext();
   ctxTick.value++;
   applyPortalPrefs();
@@ -711,6 +766,12 @@ onMounted(async () => {
 
 function onStorage(e: StorageEvent) {
   if (e.key === LS_FULL_WIDTH) applyLayoutPrefs();
+  if (!e.key?.startsWith(PORTFOLIO_CACHE_PREFIX) || e.key.endsWith(':lock') || !e.newValue) return;
+  if (e.key !== currentPortfolioCacheKey()) return;
+  try {
+    const entry = JSON.parse(e.newValue);
+    if (entry?.data && entry.query === (pnlQuery() || 'default')) applyPortfolio(entry.data, { cache: false });
+  } catch { /* ignore malformed cache updates */ }
 }
 
 onUnmounted(() => {
