@@ -2154,4 +2154,4 @@ const syncAccountView = async () => {
   finally { accountSyncBusy = false; }
 };
 document.addEventListener('visibilitychange', syncAccountView);
-setInterval(syncAccountView, 15000);
+setInterval(syncAccountView, 60000);

@@ -1,7 +1,7 @@
 const params = new URLSearchParams(location.search);
 
 function loadLegacy() {
-  return import('./app.js?v=asset-allocation');
+  return import('./app.js?v=poll-60s');
 }
 
 if (params.get('legacy') === '1') {
