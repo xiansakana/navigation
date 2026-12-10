@@ -181,11 +181,6 @@ async function verifyBlog(db, app, member, outsider) {
   assert.match(visible.data.posts[0].contentHtml, /<strong>原生博客<\/strong>/);
   assert.doesNotMatch(visible.data.posts[0].contentHtml, /<script>/);
   assert.equal((await app.request(feed, { uid: foreign })).data.posts.length, 0);
-  const legacy = 'a'.repeat(32);
-  await db.query(`INSERT INTO navigation.blog_images (id,post_id,author_id,mime_type,image_data,position,created_at)
-    VALUES ($1,$2,$3,'image/png',$4,0,$5)`, [legacy, id, uid, Buffer.from([1, 2, 3]), new Date().toISOString()]);
-  assert.equal((await app.request('/api/blog/images/' + legacy, { uid: foreign })).status, 404);
-  assert.equal((await app.request('/api/blog/images/' + legacy, { uid })).status, 200);
   const comments = '/api/blog/posts/' + id + '/comments';
   assert.equal((await app.request(comments, { uid: foreign, method: 'POST', body: { content: '私密文章' } })).status, 404);
   assert.equal((await app.request('/api/blog/posts/' + id, {
@@ -233,9 +228,7 @@ async function verifyTornDestruction(db) {
   const first = createPostgresDestructionStore(db);
   const second = createPostgresDestructionStore(db);
   const uid = 'torn-destruction-fixture';
-  await db.query('INSERT INTO navigation.torn_chain_monitors(user_id,config_json) VALUES($1,$2)', [
-    uid, JSON.stringify({ apiKey: 'fixtureskey12345', apiIntervalSeconds: 3 }),
-  ]);
+  await first.save(uid, { apiKey: 'fixtureskey12345', apiIntervalSeconds: 3 });
   assert.equal((await first.get(uid)).config.apiIntervalSeconds, 3);
   const alive = { id: 2468, respect: 10, name: 'fixture', leaderId: 12, leaderName: 'fixture-leader', isDestroyed: false, checkedAt: 100 };
   assert.equal(await first.observe(uid, alive), null);
@@ -1108,7 +1101,7 @@ test('Mingli HTTP entry point uses PostgreSQL for owner-scoped cases, categories
     schemaCreated = true;
     assert.deepEqual(await verifyPostgresSchema(db), { database: database.name, version: '001-initial' });
     await assert.rejects(() => verifyPostgresApplicationTarget(db, database.name), { code: 'POSTGRES_NOT_READY' });
-    for (const migration of ['002-qqq-dip-state', '003-runtime-state']) {
+    for (const migration of ['002-qqq-dip-state', '003-runtime-state', '004-drop-legacy-tables']) {
       const sql = await readFile(new URL('../shared/db/postgres/' + migration + '.sql', import.meta.url), 'utf8');
       await db.transaction(async client => {
         await client.query('SET LOCAL search_path = navigation, pg_catalog');

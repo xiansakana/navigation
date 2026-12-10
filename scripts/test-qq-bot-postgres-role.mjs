@@ -16,6 +16,7 @@ test('QQ Bot can persist its state and manage QQ jobs with a scoped PostgreSQL r
     const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(sql('torn-worker-permissions.sql'));
       await client.query(sql('qq-bot-permissions.sql'));
       await client.query(sql('qq-bot-permissions.sql'));

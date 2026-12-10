@@ -14,6 +14,7 @@ test('the application role can use business data but cannot perform database adm
     const previous = process.env.NAVIGATION_POSTGRES_APP_ROLE;
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(`REVOKE CONNECT ON DATABASE "${database}" FROM PUBLIC`);
       await client.query(sql('application-permissions.sql'));
       await client.query(sql('application-permissions.sql'));

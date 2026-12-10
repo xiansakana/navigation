@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createChainStore } from './torn-chain-monitor.js';
+import { createChainNotifyStore } from './torn-chain-monitor.js';
 import { DestructionMonitor, createDestructionStore, destructionConfig } from './torn-destruction-monitor.js';
 import { createTornChainService } from './torn-chain.js';
 import { createChainNotifier } from './torn-chain-notifications.js';
@@ -19,15 +19,16 @@ function fixture(t, request, extra = {}) {
   const m = new DestructionMonitor({ uid: 'a', store, request, priorityEnabled: false, now: () => 1000, schedule: () => 1, cancel: () => {}, notify: async row => { sent.push(row); }, ...extra });
   t.after(() => { m.stop(); db.close(); }); return { db, store, m, sent };
 }
-test('destruction configuration migrates keys and notification settings without mixing Chain history', t => {
+test('destruction configuration starts from defaults and keeps notification settings', t => {
   const db = new Database(':memory:'); t.after(() => db.close());
-  const old = createChainStore(db); old.save('a', { apiKeys: [key, key2], apiIntervalSeconds: 3, minHits: 500 });
-  old.saveNotify('a', { qq: { enabled: false }, slack: { enabled: true }, targets: [] });
+  const notify = createChainNotifyStore(db);
+  notify.saveNotify('a', { qq: { enabled: false }, slack: { enabled: true }, targets: [] });
   const store = createDestructionStore(db), config = store.get('a').config;
-  assert.deepEqual(config.apiKeys, [key, key2]); assert.equal(config.apiIntervalSeconds, 3);
+  assert.deepEqual(config.apiKeys, []); assert.equal(config.apiIntervalSeconds, 2);
   assert.equal(config.minRespect, 0); assert.equal(config.maxRespect, 10000); assert.equal(config.intervalSeconds, 15);
   assert.ok(!('minHits' in config)); assert.deepEqual(store.get('a').history, []); assert.equal(store.getNotify('a').slack.enabled, true);
-  store.save('a', { minRespect: 20 }); assert.deepEqual(store.get('a').config.apiKeys, [key, key2]);
+  store.save('a', { apiKeys: [key, key2], apiIntervalSeconds: 3, minRespect: 20 });
+  assert.deepEqual(store.get('a').config.apiKeys, [key, key2]); assert.equal(store.get('a').config.apiIntervalSeconds, 3);
   assert.equal(store.get('b').config.apiKeys.length, 0);
   assert.equal(destructionConfig({ maxRespect: '' }).maxRespect, null);
   for (const input of [{ intervalSeconds: 4 }, { intervalSeconds: 3601 }, { minRespect: '' }, { minRespect: -1 }, { maxRespect: 10, minRespect: 11 }, { apiKeys: ['invalid'] }]) assert.throws(() => destructionConfig(input));

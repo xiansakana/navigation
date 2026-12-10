@@ -22,6 +22,7 @@ test('the Codex worker claims and completes tasks without access to other servic
     };
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(sql('torn-worker-permissions.sql'));
       await client.query(sql('codex-worker-permissions.sql'));
       await client.query(sql('codex-worker-permissions.sql'));

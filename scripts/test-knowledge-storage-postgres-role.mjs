@@ -16,6 +16,7 @@ test('archive role can process queue work and can only finish approved deletions
     const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(`REVOKE CONNECT ON DATABASE "${database}" FROM PUBLIC`);
       await client.query(sql('knowledge-storage-permissions.sql'));
       await client.query(sql('knowledge-storage-permissions.sql'));

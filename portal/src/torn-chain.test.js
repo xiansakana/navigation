@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import Database from 'better-sqlite3';
 import { ChainMonitor, chainConfig, createChainApiClient, createChainStore, estimateCooldownStart } from './torn-chain-monitor.js';
 import { canTornChain, createTornChainService } from './torn-chain.js';
@@ -20,14 +17,13 @@ const candidate = id => ({ id, chain: 200, faction: { id: id + 100, name: 'Facti
 const detail = (id, current = 200, cooldown = 0) => ({ chain: { id, current, cooldown, timeout: cooldown ? 0 : 300 } });
 const page = rows => ({ warfarechains: rows, _metadata: { links: { next: null } } });
 
-test('cooldown start is estimated independently of discovery time and old history is enriched', t => {
+test('cooldown start is estimated independently of discovery time', t => {
   assert.equal(estimateCooldownStart(4000, 500, 1500), 1000);
   assert.equal(estimateCooldownStart(4000, 500, 900), null);
   assert.equal(estimateCooldownStart(4000, 0, 1500), null);
   assert.equal(estimateCooldownStart(undefined, 500, 1500), null);
-  const db = new Database(':memory:'); t.after(() => db.close()); const store = createChainStore(db);
-  store.get('a');
-  db.prepare('UPDATE torn_chain_monitors SET history_json=? WHERE user_id=?').run(JSON.stringify([{ id: 10, hits: 500, cooldownUntil: 4000, detectedAt: 1500 }]), 'a');
+  const store = createChainStore();
+  store.record('a', { ...candidate(10), chain: 500 }, { id: 10, current: 500, cooldown: 4000 }, false, 1500);
   assert.equal(store.get('a').history[0].cooldownStartedAt, 1000);
   store.record('a', { ...candidate(11), chain: 500 }, { id: 11, current: 450, cooldown: 4000 }, false, 1600);
   assert.equal(store.get('a').history[1].cooldownStartedAt, 1000);
@@ -86,12 +82,8 @@ test('unknown, mismatched and transient failures do not invent cooldown transiti
   assert.deepEqual(store.get('a').history.map(row => [row.id, row.fresh]), [[1, true]]); m.stop();
 });
 
-test('active observations survive SQLite reopen and recover cooldowns absent from the listing', async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-persistence-'));
-  const filename = path.join(directory, 'chain.db');
-  let db = new Database(filename);
-  t.after(() => { db.close(); fs.rmSync(directory, { recursive: true, force: true }); });
-  let store = createChainStore(db);
+test('active observations survive a monitor restart and recover cooldowns absent from the listing', async () => {
+  const store = createChainStore();
   store.save('a', { apiKey: key });
   let phase = 0, sent = 0;
   const request = async url => url.includes('warfarechains') ? page(phase ? [] : [candidate(1)]) : detail(1, 200, phase ? 2000 : 0);
@@ -99,7 +91,7 @@ test('active observations survive SQLite reopen and recover cooldowns absent fro
   first.start(); await first.promise; first.stop();
   assert.equal(store.loadKnown('a').get(1).status, 'active');
   assert.equal(store.loadKnown('b').size, 0);
-  db.close(); db = new Database(filename); store = createChainStore(db); phase = 1;
+  phase = 1;
   const restarted = monitor(store, request, { notify: async () => { sent++; } });
   restarted.start(); await restarted.promise; restarted.stop();
   assert.equal(sent, 1); assert.equal(store.get('a').history[0].fresh, true);

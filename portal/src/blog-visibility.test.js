@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { initSchema } from '../../shared/db/schema.js';
-import { createPost, changePost, listPosts, listVisibleTags, addMedia, getVisibleMedia, getImage } from './blog.js';
+import { createPost, changePost, listPosts, listVisibleTags, addMedia, getVisibleMedia } from './blog.js';
 import { normalizeVisibility, canViewPost } from './blog-visibility.js';
 import { isPortalApi } from './router.js';
 import { createComment, listComments } from './blog-comments.js';
@@ -33,7 +33,6 @@ test('blog managers see every audience while ordinary members and guests remain 
     const membersId = createPost(db, writer, '登录', false, { visibility: { audience: 'members' } });
     const privateId = createPost(db, writer, '隐私关键词', false, { tags: ['私密标签'], visibility: { audience: 'self' } });
     const media = addMedia(db, privateId, writer, { kind: 'image', mimeType: 'image/jpeg', url: 'https://assets.example/private.jpg', storageKey: 'private.jpg' });
-    db.prepare('INSERT INTO blog_images VALUES (?, ?, ?, ?, ?, ?, ?)').run('legacy', privateId, writer.userId, 'image/jpeg', Buffer.from([1, 2]), 0, new Date().toISOString());
     const ids = session => listPosts(db, null, 20, '', '', session).map(p => p.id).sort();
     assert.deepEqual(ids(guest), [publicId]);
     assert.deepEqual(ids(member), [publicId, membersId].sort());
@@ -46,20 +45,17 @@ test('blog managers see every audience while ordinary members and guests remain 
     for (const session of [member, guest, { ...manager, isGuest: true }, { permissions: manager.permissions }]) {
       assert.equal(canViewPost(db, privateId, session), false);
       assert.equal(getVisibleMedia(db, media.id, session), undefined);
-      assert.equal(getImage(db, 'legacy', session), undefined);
     }
     assert.ok(getVisibleMedia(db, media.id, writer));
-    assert.ok(getImage(db, 'legacy', writer));
     assert.ok(getVisibleMedia(db, media.id, manager));
     assert.ok(getVisibleMedia(db, media.id, manager, undefined, true));
-    assert.ok(getImage(db, 'legacy', manager));
     assert.equal(listPosts(db, null, 20, '', '隐私关键词', manager)[0].id, privateId);
     assert.equal(listPosts(db, null, 20, '私密标签', '', manager)[0].id, privateId);
     assert.equal(listVisibleTags(db, manager)[0].tag, '私密标签');
     assert.equal(createComment(db, privateId, writer, '私密评论').status, 201);
     assert.equal(listComments(db, privateId, manager).comments[0].content, '私密评论');
     assert.equal(listComments(db, privateId, member).status, 404);
-    assert.match(listPosts(db, null, 20, '', '隐私关键词', writer)[0].images[1].url, /^\/api\/blog\/media\//);
+    assert.match(listPosts(db, null, 20, '', '隐私关键词', writer)[0].images[0].url, /^\/api\/blog\/media\//);
     assert.equal(isPortalApi('/api/blog/media/' + media.id, 'GET'), true);
     assert.equal(changePost(db, privateId, member, '公开', false, { visibility: {} }).status, 403);
   } finally { db.close(); }

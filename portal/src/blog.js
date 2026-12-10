@@ -13,12 +13,12 @@ import { normalizeContent, normalizeTags, normalizeLocation, contentSearchText, 
 import { parseCoordinates, resolveAddress } from './blog-address.js';
 import { commentAccess, listComments, createComment, deleteComment } from './blog-comments.js';
 import { removeUploadFiles } from './blog-media-process.js';
-import { getImage, listPosts, listVisibleTags, getVisibleMedia } from './blog-read.js';
+import { listPosts, listVisibleTags, getVisibleMedia } from './blog-read.js';
 import { readBlogMediaRow, readBlogMediaRows, writeBlogMediaRow } from './blog-media-db.js';
 import { createPostgresBlogRepository } from './blog-postgres.js';
 import { getBlogPostgresRepository } from './blog-postgres-runtime.js';
 
-export { getImage, listPosts, listVisibleTags, getVisibleMedia } from './blog-read.js';
+export { listPosts, listVisibleTags, getVisibleMedia } from './blog-read.js';
 export { blogAccess } from './blog-visibility.js';
 
 const MAX_REQUEST_BYTES = 128 * 1024;
@@ -78,17 +78,13 @@ export function changePost(db, id, session, content, remove = false, options = {
                 forgetVideoUpload(db, upload.id);
             }
             db.prepare('DELETE FROM blog_media WHERE post_id = ?').run(id);
-            db.prepare('DELETE FROM blog_images WHERE post_id = ?').run(id);
             db.prepare('DELETE FROM blog_post_tags WHERE post_id = ?').run(id);
             db.prepare('DELETE FROM blog_comments WHERE post_id = ?').run(id);
             db.prepare('DELETE FROM blog_posts WHERE id = ?').run(id);
         });
         return { status: 200, removedMedia };
     }
-    const existing = [
-        ...db.prepare('SELECT id FROM blog_images WHERE post_id = ?').all(id),
-        ...db.prepare('SELECT id FROM blog_media WHERE post_id = ?').all(id)
-    ].map(row => row.id);
+    const existing = db.prepare('SELECT id FROM blog_media WHERE post_id = ?').all(id).map(row => row.id);
     const keepIds = options.keepMediaIds == null ? existing : options.keepMediaIds;
     if (!Array.isArray(keepIds) || new Set(keepIds).size !== keepIds.length
         || keepIds.some(mediaId => !existing.includes(mediaId))) throw new Error('文章媒体参数无效');
@@ -104,7 +100,6 @@ export function changePost(db, id, session, content, remove = false, options = {
         enqueueMediaCleanup(db, removedMedia, session.userId);
         for (const mediaId of existing) {
             if (keepIds.includes(mediaId)) continue;
-            db.prepare('DELETE FROM blog_images WHERE post_id = ? AND id = ?').run(id, mediaId);
             db.prepare('DELETE FROM blog_media WHERE post_id = ? AND id = ?').run(id, mediaId);
         }
         if (tags) {
@@ -194,7 +189,6 @@ function sqliteBlogRepository(db) {
         db,
         listVisibleTags: (session, now) => listVisibleTags(db, session, now),
         listPosts: (...args) => listPosts(db, ...args),
-        getImage: (id, session) => getImage(db, id, session),
         getVisibleMedia: (...args) => getVisibleMedia(db, ...args),
         listComments: (...args) => listComments(db, ...args),
         createComment: (...args) => createComment(db, ...args),
@@ -242,16 +236,6 @@ export async function handleBlogApi(req, res, url, session, json, config) {
             else result = { status: 405, error: '请求方法无效' };
             return json(res, result.status, { ...result, ok: result.status < 400 });
         } catch (error) { return json(res, 400, { ok: false, error: error.message }); }
-    }
-    if (req.method === 'GET' && url.pathname.startsWith('/api/blog/images/')) {
-        const image = await repository.getImage(url.pathname.split('/').at(-1), session);
-        if (!image) return json(res, 404, { ok: false, error: '图片不存在' });
-        const bytes = Buffer.from(image.imageData);
-        const cache = imageCacheHeaders(bytes);
-        if (respondImageNotModified(req, res, cache)) return;
-        res.writeHead(200, { 'Content-Type': image.mimeType, 'Content-Length': bytes.length,
-            ...cache });
-        return res.end(bytes);
     }
     if (req.method === 'GET' && url.pathname.startsWith('/api/blog/media/')) {
         const thumbnail = url.searchParams.get('thumbnail') === '1';

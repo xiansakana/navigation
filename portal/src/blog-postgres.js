@@ -97,19 +97,13 @@ export function createPostgresBlogRepository(db) {
         if (!rows.length) return [];
         const ids = rows.map(row => row.id);
         const tags = await client.query('SELECT post_id AS "postId",tag FROM navigation.blog_post_tags WHERE post_id=ANY($1::text[]) ORDER BY _sqlite_rowid', [ids]);
-        const legacy = await client.query('SELECT post_id AS "postId",id,position FROM navigation.blog_images WHERE post_id=ANY($1::text[]) ORDER BY position,id', [ids]);
         const media = await client.query(`SELECT post_id AS "postId",id,kind,position,mime_type AS "mimeType",thumbnail_data IS NOT NULL AS "thumbnailReady"
           FROM navigation.blog_media WHERE post_id=ANY($1::text[]) ORDER BY position,id`, [ids]);
         const comments = commentAccess(session).canViewComments
           ? (await client.query('SELECT post_id AS "postId",count(*) AS count FROM navigation.blog_comments WHERE post_id=ANY($1::text[]) GROUP BY post_id', [ids])).rows
           : [];
-        return presentBlogPosts(rows, tags.rows, legacy.rows, media.rows, comments);
+        return presentBlogPosts(rows, tags.rows, media.rows, comments);
       }, { readOnly: true });
-    },
-    getImage(id, session) {
-      const filter = visibilityFilter(session, 'p');
-      return first(db, `SELECT i.mime_type AS "mimeType",i.image_data AS "imageData" FROM navigation.blog_images i
-        JOIN navigation.blog_posts p ON p.id=i.post_id WHERE i.id=$1 AND ${bind(filter.sql, 1)}`, [id, ...filter.params]);
     },
     getVisibleMedia(id, session, now, thumbnail) {
       const filter = visibilityFilter(session, 'p', now);
@@ -169,14 +163,13 @@ export function createPostgresBlogRepository(db) {
             await enqueueCleanup(client, [{ storageKey: upload.storage_key, multipartId: local ? upload.id : upload.multipart_id }], session.userId, local ? 'local' : 'multipart');
             await forgetUpload(client, upload.id);
           }
-          for (const table of ['blog_media', 'blog_images', 'blog_post_tags', 'blog_comments']) {
+          for (const table of ['blog_media', 'blog_post_tags', 'blog_comments']) {
             await client.query('DELETE FROM navigation.' + table + ' WHERE post_id=$1', [id]);
           }
           await client.query('DELETE FROM navigation.blog_posts WHERE id=$1', [id]);
           return { status: 200, removedMedia: allMedia };
         }
-        const legacy = (await client.query('SELECT id FROM navigation.blog_images WHERE post_id=$1', [id])).rows.map(row => row.id);
-        const existing = [...legacy, ...allMedia.map(row => row.id)];
+        const existing = allMedia.map(row => row.id);
         const keep = options.keepMediaIds ?? existing;
         if (!Array.isArray(keep) || new Set(keep).size !== keep.length || keep.some(mediaId => !existing.includes(mediaId))) throw new Error('文章媒体参数无效');
         const removedMedia = allMedia.filter(item => !keep.includes(item.id));
@@ -186,7 +179,6 @@ export function createPostgresBlogRepository(db) {
           ? { audience: post.audience, period: post.visibility_period, startsAt: post.visible_from, endsAt: post.visible_until }
           : normalizeVisibility(options.visibility, post.created_at);
         await enqueueCleanup(client, removedMedia, session.userId);
-        await client.query('DELETE FROM navigation.blog_images WHERE post_id=$1 AND NOT (id=ANY($2::text[]))', [id, keep]);
         await client.query('DELETE FROM navigation.blog_media WHERE post_id=$1 AND NOT (id=ANY($2::text[]))', [id, keep]);
         if (options.tags !== undefined) await setTags(client, id, normalizeTags(options.tags));
         await client.query(`UPDATE navigation.blog_posts SET content=$1,content_format=$2,search_text=$3,location_json=$4,

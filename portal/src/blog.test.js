@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initSchema } from '../../shared/db/schema.js';
-import { addMedia, blogAccess, changePost, createPost, getImage, listPosts, validateContent } from './blog.js';
+import { addMedia, blogAccess, changePost, createPost, listPosts, validateContent } from './blog.js';
 import { isPortalApi, resolveRoute } from './router.js';
 
 test('blog permissions and media route are enforced', function() {
@@ -17,7 +17,7 @@ test('blog permissions and media route are enforced', function() {
     assert.equal(isPortalApi(route, 'GET'), false);
 });
 
-test('blog stores unlimited media metadata with ownership and keeps legacy images readable', async function(t) {
+test('blog stores unlimited media metadata with ownership', async function(t) {
     const sqlite = await import('node:sqlite').catch(() => null);
     if (!sqlite) return t.skip('node:sqlite requires Node 22 or newer');
     const db = new sqlite.DatabaseSync(':memory:');
@@ -42,11 +42,6 @@ test('blog stores unlimited media metadata with ownership and keeps legacy image
         assert.equal(changePost(db, id, manager, '更新', false, { keepMediaIds: ids.slice(0, 2) }).status, 200);
         assert.equal(listPosts(db)[0].images.length, 2);
         assert.equal(listPosts(db)[0].videos.length, 0);
-        const legacyId = 'f'.repeat(32);
-        db.prepare('INSERT INTO blog_images (id, post_id, author_id, mime_type, image_data, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .run(legacyId, id, author.userId, 'image/png', Buffer.from([1, 2]), 0, new Date().toISOString());
-        assert.equal(getImage(db, legacyId).mimeType, 'image/png');
-        assert.equal(listPosts(db)[0].images.length, 3);
         assert.equal(changePost(db, id, manager, null, true).status, 200);
         assert.equal(listPosts(db).length, 0);
         assert.throws(() => validateContent(' '.repeat(10)), /请输入/);

@@ -47,6 +47,7 @@ export async function withTestDatabase(run) {
     await client.query(fs.readFileSync(path.join(root, 'shared/db/postgres/001-initial.sql'), 'utf8'));
     await client.query('SET search_path TO navigation');
     await client.query(fs.readFileSync(path.join(root, 'shared/db/postgres/002-qqq-dip-state.sql'), 'utf8'));
+    await client.query(fs.readFileSync(path.join(root, 'shared/db/postgres/004-drop-legacy-tables.sql'), 'utf8'));
     const result = await run({ url, client, pg });
     return result;
   } finally {

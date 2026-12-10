@@ -19,7 +19,7 @@ export const PORTAL_MODULES = Object.freeze([
   { id: 'torn-users', title: '用户监控', namespace: 'torn-users', runtime: 'torn-monitor-worker', tables: ['torn_user_monitors'], apiPrefix: '/api/torn-users/' },
   { id: 'torn-shopping', title: '扫货助手', namespace: 'torn-shopping', runtime: 'torn-monitor-worker', tables: ['torn_shopping'], apiPrefix: '/api/torn-shopping/' },
   { id: 'torn-factions', title: '帮派筛选', namespace: 'torn-factions', runtime: 'torn-monitor-worker', tables: ['torn_faction_scans', 'torn_faction_rows', 'torn_faction_networth'], apiPrefix: '/api/torn-factions/' },
-  { id: 'torn-chain', title: '监控', namespace: 'torn-chain', runtime: 'torn-monitor-worker', tables: ['torn_chain_monitors', 'torn_chain_notifications', 'torn_destruction_monitors', 'torn_destruction_observations'], apiPrefix: '/api/torn-chain/' },
+  { id: 'torn-chain', title: '监控', namespace: 'torn-chain', runtime: 'torn-monitor-worker', tables: ['torn_chain_notifications', 'torn_destruction_monitors', 'torn_destruction_observations'], apiPrefix: '/api/torn-chain/' },
   { id: 'blog', title: '博客', namespace: 'blog', runtime: 'portal + portal-background', heartbeat: 'portal_background_heartbeat', tables: ['blog_posts'], apiPrefix: '/api/blog/', matches: blogApi },
   { id: 'codex-cli', title: 'Codex CLI', namespace: 'codex-cli', runtime: 'portal + codex-worker', heartbeat: 'codex_worker_heartbeat', tables: ['qq_codex_jobs'],
     path: '/codex-cli/', permission: 'codex-cli:view', icon: '⌘', sort: 9940, description: '会话工作台、任务进度、账户额度与服务器配置', apiPrefix: '/api/codex-cli/' },

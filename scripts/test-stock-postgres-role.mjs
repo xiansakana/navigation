@@ -22,6 +22,7 @@ test('stock management retains portfolio, ledger linkage and quant operations us
     }};
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(sql('stock-manage-permissions.sql'));
       await client.query(sql('stock-manage-permissions.sql'));
       await client.query("INSERT INTO navigation.meta(key,value) VALUES('portfolio_legacy_owner','owner'),('other_service','private')");

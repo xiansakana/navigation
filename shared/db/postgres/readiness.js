@@ -54,7 +54,7 @@ export async function verifyPostgresApplicationTarget(db, database) {
 const TORN_WRITES = ['torn_chain_notifications', 'torn_company_alerts', 'torn_company_monitor_state',
   'torn_destruction_monitors', 'torn_destruction_observations', 'torn_faction_networth', 'torn_faction_rows',
   'torn_faction_scans', 'torn_monitor_runs', 'torn_shopping', 'torn_undercut_runtime', 'torn_user_monitors'];
-const TORN_READS = ['navigation_schema_migrations', 'torn_worker_rbac', 'torn_chain_monitors', ...TORN_WRITES];
+const TORN_READS = ['navigation_schema_migrations', 'torn_worker_rbac', ...TORN_WRITES];
 const TORN_DELETES = ['torn_faction_networth', 'torn_faction_rows'];
 
 async function verifyTornPostgresTarget(db, database) {

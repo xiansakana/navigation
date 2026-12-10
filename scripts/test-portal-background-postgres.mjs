@@ -18,6 +18,7 @@ test('Portal background finalizes media and creates asset snapshots without gene
     const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(sql('torn-worker-permissions.sql'));
       await client.query(sql('portal-background-permissions.sql'));
       await client.query(sql('portal-background-permissions.sql'));

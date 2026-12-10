@@ -17,6 +17,7 @@ test('Torn PostgreSQL role permits worker state and keeps other business and log
     const previous = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       const database = new URL(url).pathname.slice(1);
       assert.match(database, /^navigation_test_[a-z0-9]+$/);
       await client.query(`REVOKE CONNECT ON DATABASE "${database}" FROM PUBLIC`);

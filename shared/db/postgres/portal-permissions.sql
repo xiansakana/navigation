@@ -26,7 +26,7 @@ CREATE OR REPLACE VIEW navigation.portal_security_audit WITH (security_barrier =
   FROM navigation.data_access_audit WHERE module_id = 'portal-security';
 GRANT SELECT ON navigation.portal_security_audit TO navigation_portal;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.blog_comments, navigation.blog_images, navigation.blog_media,
+GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.blog_comments, navigation.blog_media,
   navigation.blog_media_cleanup, navigation.blog_post_tags, navigation.blog_posts, navigation.blog_video_parts,
   navigation.blog_video_uploads TO navigation_portal;
 GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.bookkeeping_accounts, navigation.bookkeeping_asset_baselines,
@@ -43,7 +43,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.knowledge_bilibili_accounts, 
   navigation.knowledge_worker_pairings, navigation.knowledge_workers TO navigation_portal;
 GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.mingli_cases, navigation.mingli_categories,
   navigation.mingli_knowledge_cases, navigation.mingli_knowledge_index TO navigation_portal;
-GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.torn_chain_monitors, navigation.torn_chain_notifications,
+GRANT SELECT, INSERT, UPDATE, DELETE ON navigation.torn_chain_notifications,
   navigation.torn_company_alerts, navigation.torn_destruction_monitors, navigation.torn_destruction_observations,
   navigation.torn_faction_networth, navigation.torn_faction_rows, navigation.torn_faction_scans,
   navigation.torn_monitor_runs, navigation.torn_shopping, navigation.torn_user_monitors TO navigation_portal;

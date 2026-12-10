@@ -114,6 +114,8 @@ docker exec -i navigation-postgres-postgres-1 psql -X -v ON_ERROR_STOP=1 --singl
   < shared/db/postgres/003-runtime-state.sql
 ```
 
+旧兼容表 `blog_images`、`torn_chain_monitors`、`torn_chain_observations` 由 `004-drop-legacy-tables.sql` 一次性删除。该脚本不增加 `navigation_schema_migrations` 版本，滚动部署期间就绪检查仍以 `003-runtime-state` 为准。删除前用 `pg_dump -Fc -t navigation.<表名>` 单独备份这三张表；执行后确认旧表引用已从业务代码清除。
+
 实际切换顺序：先部署代码（不设置变量）并确认 SQLite 正常；备份 `data/navigation.db` 与 `data/qqq-dip.json`（快照时间 `20261127095008`）；执行 002；portal、portal-background、stock-manage、qqq-dip 同批设置组合变量并重启；上述进程再加上记账变量并重启；最后为 qqq-dip 设置状态变量并重启。每批切换后检查 `/readyz`、`/api/health` 和页面数据，最后 `pm2 save`。
 
 部署 Gemini 模型冷却功能前，使用知识库数据库的表所有者执行一次 `shared/db/postgres/knowledge-gemini-cooldowns.sql`。此脚本只创建知识库冷却状态表，可重复执行。表使用同一知识库数据库的业务角色和备份权限。

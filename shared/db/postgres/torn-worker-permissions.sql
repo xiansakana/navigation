@@ -33,8 +33,7 @@ $body$;
 REVOKE ALL ON TABLE navigation.torn_worker_rbac FROM PUBLIC;
 REVOKE ALL ON FUNCTION navigation.touch_torn_worker_heartbeat() FROM PUBLIC;
 GRANT USAGE ON SCHEMA navigation TO navigation_torn_worker;
-GRANT SELECT ON navigation.navigation_schema_migrations, navigation.torn_worker_rbac,
-  navigation.torn_chain_monitors TO navigation_torn_worker;
+GRANT SELECT ON navigation.navigation_schema_migrations, navigation.torn_worker_rbac TO navigation_torn_worker;
 GRANT SELECT, INSERT, UPDATE ON navigation.torn_chain_notifications, navigation.torn_company_alerts,
   navigation.torn_company_monitor_state, navigation.torn_destruction_monitors, navigation.torn_destruction_observations,
   navigation.torn_faction_networth, navigation.torn_faction_rows, navigation.torn_faction_scans, navigation.torn_monitor_runs,

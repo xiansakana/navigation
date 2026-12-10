@@ -138,17 +138,27 @@ export function createTornAccountClient({ fetchImpl = fetch, spacingMs = 2000, g
 
 export const portalTornRequest = createTornAccountClient();
 
-export function createChainStore(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS torn_chain_monitors (
-    user_id TEXT PRIMARY KEY, config_json TEXT NOT NULL, history_json TEXT NOT NULL DEFAULT '[]', seen_json TEXT NOT NULL DEFAULT '[]'
-  )`);
+export function createChainNotifyStore(db) {
   db.exec('CREATE TABLE IF NOT EXISTS torn_chain_notifications (user_id TEXT PRIMARY KEY, settings_json TEXT NOT NULL)');
-  db.exec("CREATE TABLE IF NOT EXISTS torn_chain_observations (user_id TEXT PRIMARY KEY, known_json TEXT NOT NULL DEFAULT '[]')");
-  const ensure = uid => db.prepare('INSERT OR IGNORE INTO torn_chain_monitors(user_id,config_json) VALUES(?,?)').run(uid, JSON.stringify(DEFAULT_CHAIN_CONFIG));
+  return {
+    getNotify(uid) { const row = db.prepare('SELECT settings_json FROM torn_chain_notifications WHERE user_id=?').get(uid); return row ? JSON.parse(row.settings_json) : structuredClone(DEFAULT_CHAIN_NOTIFY); },
+    saveNotify(uid, input) { const settings = chainNotifySettings(input); db.prepare('INSERT INTO torn_chain_notifications(user_id,settings_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET settings_json=excluded.settings_json').run(uid, JSON.stringify(settings)); return settings; }
+  };
+}
+
+// Test-only in-memory store for the shared ChainMonitor runtime. Production
+// monitors persist their own state; the retired chain tables are no longer used.
+export function createChainStore() {
+  const rows = new Map(), known = new Map();
+  const ensure = uid => {
+    let row = rows.get(uid);
+    if (!row) { row = { config: structuredClone(DEFAULT_CHAIN_CONFIG), history: [], seen: [] }; rows.set(uid, row); }
+    return row;
+  };
   const get = uid => {
-    ensure(uid); const row = db.prepare('SELECT * FROM torn_chain_monitors WHERE user_id=?').get(uid);
-    const history = JSON.parse(row.history_json).map(record => ({ ...record, cooldownStartedAt: Object.hasOwn(record, 'cooldownStartedAt') ? record.cooldownStartedAt : estimateCooldownStart(record.cooldownUntil, record.hits, record.detectedAt) }));
-    return { config: chainConfig({}, { ...DEFAULT_CHAIN_CONFIG, ...JSON.parse(row.config_json) }), history, seen: JSON.parse(row.seen_json) };
+    const row = ensure(uid);
+    const history = row.history.map(record => ({ ...record, cooldownStartedAt: Object.hasOwn(record, 'cooldownStartedAt') ? record.cooldownStartedAt : estimateCooldownStart(record.cooldownUntil, record.hits, record.detectedAt) }));
+    return { config: chainConfig({}, { ...DEFAULT_CHAIN_CONFIG, ...row.config }), history, seen: [...row.seen] };
   };
   return {
     get,
@@ -156,24 +166,32 @@ export function createChainStore(db) {
       const { history } = get(uid), row = history.find(item => item.id === id);
       if (!row) return null;
       Object.assign(row, patch);
-      db.prepare('UPDATE torn_chain_monitors SET history_json=? WHERE user_id=?').run(JSON.stringify(history), uid);
+      ensure(uid).history = history;
       return row;
     },
-    loadKnown(uid) { const row = db.prepare('SELECT known_json FROM torn_chain_observations WHERE user_id=?').get(uid); return new Map(row ? JSON.parse(row.known_json) : []); },
-    saveKnown(uid, known) { db.prepare('INSERT INTO torn_chain_observations(user_id,known_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET known_json=excluded.known_json').run(uid, JSON.stringify([...known].slice(-5000))); },
-    getNotify(uid) { const row = db.prepare('SELECT settings_json FROM torn_chain_notifications WHERE user_id=?').get(uid); return row ? JSON.parse(row.settings_json) : structuredClone(DEFAULT_CHAIN_NOTIFY); },
-    saveNotify(uid, input) { const settings = chainNotifySettings(input); db.prepare('INSERT INTO torn_chain_notifications(user_id,settings_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET settings_json=excluded.settings_json').run(uid, JSON.stringify(settings)); return settings; },
-    save(uid, input) { const config = chainConfig(input, get(uid).config); db.prepare('UPDATE torn_chain_monitors SET config_json=? WHERE user_id=?').run(JSON.stringify(config), uid); return config; },
-    clear(uid) { ensure(uid); db.prepare("UPDATE torn_chain_monitors SET history_json='[]' WHERE user_id=?").run(uid); },
+    loadKnown(uid) { return new Map(known.get(uid) || []); },
+    saveKnown(uid, value) { known.set(uid, [...value].slice(-5000)); },
+    ...createChainNotifyStoreStub(),
+    save(uid, input) { const row = ensure(uid); row.config = chainConfig(input, row.config); return chainConfig({}, row.config); },
+    clear(uid) { ensure(uid).history = []; },
     record(uid, candidate, chain, fresh, now) {
-      const { config, history, seen } = get(uid), id = Number(chain.id);
-      if (chain.current < config.minHits || config.maxHits !== null && chain.current > config.maxHits || history.some(row => row.id === id)) return;
+      const { config } = get(uid), row = ensure(uid), id = Number(chain.id);
+      if (chain.current < config.minHits || config.maxHits !== null && chain.current > config.maxHits || row.history.some(item => item.id === id)) return;
       const finalHits = Number.isSafeInteger(candidate.chain) && candidate.chain > 0 ? candidate.chain : chain.current;
-      history.push({ id, factionId: Number(candidate.faction.id), name: String(candidate.faction.name || candidate.faction.id).slice(0, 160), hits: chain.current, cooldownStartedAt: estimateCooldownStart(chain.cooldown, finalHits, now), cooldownUntil: chain.cooldown, detectedAt: now, fresh: fresh && !seen.includes(id), notifyEligible: chain.cooldown > now && !seen.includes(id) });
-      if (!seen.includes(id)) seen.push(id);
-      db.prepare('UPDATE torn_chain_monitors SET history_json=?,seen_json=? WHERE user_id=?').run(JSON.stringify(history.slice(-200)), JSON.stringify(seen.slice(-5000)), uid);
-      return history.at(-1);
+      const seen = new Set(row.seen);
+      row.history.push({ id, factionId: Number(candidate.faction.id), name: String(candidate.faction.name || candidate.faction.id).slice(0, 160), hits: chain.current, cooldownStartedAt: estimateCooldownStart(chain.cooldown, finalHits, now), cooldownUntil: chain.cooldown, detectedAt: now, fresh: fresh && !seen.has(id), notifyEligible: chain.cooldown > now && !seen.has(id) });
+      if (!seen.has(id)) row.seen.push(id);
+      row.history = row.history.slice(-200); row.seen = row.seen.slice(-5000);
+      return row.history.at(-1);
     }
+  };
+}
+
+function createChainNotifyStoreStub() {
+  const rows = new Map();
+  return {
+    getNotify(uid) { return rows.has(uid) ? structuredClone(rows.get(uid)) : structuredClone(DEFAULT_CHAIN_NOTIFY); },
+    saveNotify(uid, input) { const settings = chainNotifySettings(input); rows.set(uid, settings); return settings; }
   };
 }
 

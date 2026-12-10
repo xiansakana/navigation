@@ -51,7 +51,7 @@ zeroHandled 标记按 Portal 用户与帮派永久保存，清空记录、重启
 
 新表 `torn_destruction_monitors` 存各 Portal user_id 的配置及历史，`torn_destruction_observations` 按 user_id/faction_id 保存观察与永久摧毁去重。使用幂等建表，不需要手工迁移。首次读取该用户的新配置时复制原 Chain Keys 和 API 请求间隔；原长度、Bonus、Leader 筛选不用于新监控，轮次间隔初始化为 15 秒。
 
-原 `torn_chain_monitors`、`torn_chain_observations` 和旧冷却历史保留，不混入摧毁记录。通知继续使用 `torn_chain_notifications`。后续新监控配置独立保存，不覆盖旧 Chain 配置。旧运行时实现仅作为兼容测试保留，生产入口使用 DestructionMonitor。
+旧 Chain 冷却表 `torn_chain_monitors`、`torn_chain_observations` 已删除，旧配置不再迁移。通知继续使用 `torn_chain_notifications`。新监控配置独立保存，不覆盖旧 Chain 配置。ChainMonitor 公共运行时仅作为基类保留，生产入口使用 DestructionMonitor。
 
 保留权限 `torn-chain:view/config:edit/control:edit/history:edit`；通知使用 `torn-chain:notify:view/notify:edit/notify:test:edit`，权限名称和模块目录显示“监控”。游客仅可查看显式授权共享用户/团队的数据，服务器拒绝所有修改、启停、清空和通知配置操作。状态 API 不返回 apiKey/apiKeys，错误过滤全部 Keys；不隐式展示其他用户数据。
 

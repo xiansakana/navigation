@@ -1,4 +1,3 @@
-import { chainConfig } from './torn-chain-monitor.js';
 import { chainNotifySettings, DEFAULT_CHAIN_NOTIFY } from './torn-chain-notifications.js';
 import { applyDestructionObservation, destructionConfig } from './torn-destruction-monitor.js';
 
@@ -7,11 +6,8 @@ export function createPostgresDestructionStore(db) {
     const sql = 'SELECT config_json,history_json FROM navigation.torn_destruction_monitors WHERE user_id=$1' + (lock ? ' FOR UPDATE' : '');
     let { rows: [row] } = await client.query(sql, [uid]);
     if (!row) {
-      const { rows: [legacy] } = await client.query('SELECT config_json FROM navigation.torn_chain_monitors WHERE user_id=$1', [uid]);
-      const old = chainConfig({}, legacy ? JSON.parse(legacy.config_json) : undefined);
-      const defaults = destructionConfig({ apiKeys: old.apiKeys, apiIntervalSeconds: old.apiIntervalSeconds });
       await client.query('INSERT INTO navigation.torn_destruction_monitors(user_id,config_json) VALUES($1,$2) ON CONFLICT(user_id) DO NOTHING',
-        [uid, JSON.stringify(defaults)]);
+        [uid, JSON.stringify(destructionConfig({}))]);
       ({ rows: [row] } = await client.query(sql, [uid]));
     }
     return { config: destructionConfig({}, JSON.parse(row.config_json)), history: JSON.parse(row.history_json) };

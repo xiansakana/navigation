@@ -28,6 +28,7 @@ test('Portal retains business operations using a dedicated database role', async
     let provisioned = false;
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(sql('knowledge-gemini-cooldowns.sql'));
       await client.query(sql('portal-permissions.sql'));
       provisioned = true;

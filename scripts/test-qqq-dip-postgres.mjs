@@ -68,6 +68,8 @@ await withTestDatabase(async ({ url, client, pg }) => {
 async function verifyHttpReadiness({ url, client, dir }) {
   const migration = new URL('../shared/db/postgres/003-runtime-state.sql', import.meta.url);
   await client.query(fs.readFileSync(migration, 'utf8'));
+  const cleanup = new URL('../shared/db/postgres/004-drop-legacy-tables.sql', import.meta.url);
+  await client.query(fs.readFileSync(cleanup, 'utf8'));
   const listener = net.createServer();
   await new Promise((resolve, reject) => listener.once('error', reject).listen(0, '127.0.0.1', resolve));
   const port = listener.address().port;

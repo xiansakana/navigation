@@ -1,5 +1,5 @@
 import { setImmediate as yieldLoop } from 'node:timers/promises';
-import { ChainMonitor, chainConfig, createChainStore } from './torn-chain-monitor.js';
+import { ChainMonitor, chainConfig, createChainNotifyStore } from './torn-chain-monitor.js';
 
 export const DESTRUCTION_DEFAULTS = { apiKey: '', apiKeys: [], apiIntervalSeconds: 2, minRespect: 0, maxRespect: 10000, intervalSeconds: 15 };
 export function destructionConfig(input, previous = DESTRUCTION_DEFAULTS) {
@@ -46,14 +46,12 @@ export function applyDestructionObservation(row, old, readHistory) {
     lastAliveAt: row.isDestroyed ? old?.lastAliveAt || null : row.checkedAt } };
 }
 export function createDestructionStore(db) {
-  const legacy = createChainStore(db);
+  const notify = createChainNotifyStore(db);
   db.exec(`CREATE TABLE IF NOT EXISTS torn_destruction_monitors(user_id TEXT PRIMARY KEY, config_json TEXT NOT NULL, history_json TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS torn_destruction_observations(user_id TEXT NOT NULL, faction_id INTEGER NOT NULL, row_json TEXT NOT NULL, PRIMARY KEY(user_id,faction_id));`);
   const ensure = uid => {
     if (db.prepare('SELECT 1 FROM torn_destruction_monitors WHERE user_id=?').get(uid)) return;
-    const old = legacy.get(uid).config;
-    const config = destructionConfig({ apiKeys: old.apiKeys, apiIntervalSeconds: old.apiIntervalSeconds });
-    db.prepare('INSERT OR IGNORE INTO torn_destruction_monitors(user_id,config_json) VALUES(?,?)').run(uid, JSON.stringify(config));
+    db.prepare('INSERT OR IGNORE INTO torn_destruction_monitors(user_id,config_json) VALUES(?,?)').run(uid, JSON.stringify(destructionConfig({})));
   };
   const get = uid => { ensure(uid); const row = db.prepare('SELECT * FROM torn_destruction_monitors WHERE user_id=?').get(uid); return { config: destructionConfig({}, JSON.parse(row.config_json)), history: JSON.parse(row.history_json) }; };
   const observation = db.prepare('SELECT row_json FROM torn_destruction_observations WHERE user_id=? AND faction_id=?');
@@ -74,7 +72,7 @@ export function createDestructionStore(db) {
     save(uid, input) { const config = destructionConfig(input, get(uid).config); db.prepare('UPDATE torn_destruction_monitors SET config_json=? WHERE user_id=?').run(JSON.stringify(config), uid); return config; },
     observations(uid) { ensure(uid); return db.prepare('SELECT row_json FROM torn_destruction_observations WHERE user_id=? ORDER BY faction_id').all(uid).map(row => JSON.parse(row.row_json)); },
     clear(uid) { ensure(uid); db.prepare("UPDATE torn_destruction_monitors SET history_json='[]' WHERE user_id=?").run(uid); },
-    getNotify: legacy.getNotify, saveNotify: legacy.saveNotify
+    getNotify: notify.getNotify, saveNotify: notify.saveNotify
   };
 }
 

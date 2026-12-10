@@ -20,6 +20,7 @@ test('QQQ dip can record trades for its existing owner while other portfolios an
     } };
     try {
       await client.query(sql('003-runtime-state.sql'));
+      await client.query(sql('004-drop-legacy-tables.sql'));
       await client.query(sql('application-permissions.sql'));
       await client.query(sql('qqq-dip-permissions.sql'));
       await client.query(sql('qqq-dip-permissions.sql'));
