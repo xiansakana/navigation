@@ -40,6 +40,56 @@ async function getCompanyHistory() {
     if (!companyHistoryCache) companyHistoryCache = await companyHistoryStore.load();
     return companyHistoryCache;
 }
+
+var historyQueue = Promise.resolve();
+function withHistoryLock(task) {
+    var result = historyQueue.then(task, task);
+    historyQueue = result.catch(function() {});
+    return result;
+}
+
+async function recordWatcherHistory(watcher, details) {
+    var loaded = details || await loadCompanyDetails(watcher.apiKey, {
+        watcherId: watcher.id,
+        watcherLabel: watcher.label,
+        fetchedAt: Math.floor(Date.now() / 1000)
+    });
+    var recorded = recordCompanyHistory(await getCompanyHistory(), watcher.id, loaded);
+    if (recorded.added) {
+        try {
+            await companyHistoryStore.save(recorded.history);
+            companyHistoryCache = recorded.history;
+        } catch (error) {
+            console.error('[company-details-history]', error.code || error.name);
+        }
+    }
+    loaded.history = recorded.records;
+    return loaded;
+}
+
+var historyInitialTimer, historyTimer, historyRunning = false;
+async function recordAllWatcherHistory() {
+    if (historyRunning) return;
+    historyRunning = true;
+    try {
+        for (var watcher of normalizeCompanyWatchers(config)) {
+            await withHistoryLock(function() { return recordWatcherHistory(watcher); });
+        }
+    } catch (error) {
+        console.error('[company-details-history]', error.code || error.name || error.message);
+    } finally {
+        historyRunning = false;
+    }
+}
+function startHistoryScheduler() {
+    historyInitialTimer = setTimeout(recordAllWatcherHistory, 30000);
+    historyTimer = setInterval(recordAllWatcherHistory, 6 * 60 * 60 * 1000);
+}
+function stopHistoryScheduler() {
+    clearTimeout(historyInitialTimer);
+    clearInterval(historyTimer);
+}
+
 var authorize = createAuthGuard(getConfig);
 var serveStatic = createStaticHandler(PUBLIC_DIR, SHARED_DIR);
 
@@ -86,16 +136,7 @@ async function handleApi(req, res) {
                 watcherLabel: watcher.label,
                 fetchedAt: Math.floor(Date.now() / 1000)
             });
-            var recorded = recordCompanyHistory(await getCompanyHistory(), watcher.id, details);
-            details.history = recorded.records;
-            if (recorded.added) {
-                try {
-                    await companyHistoryStore.save(recorded.history);
-                    companyHistoryCache = recorded.history;
-                } catch (error) {
-                    console.error('[company-details-history]', error.code || error.name);
-                }
-            }
+            details = await withHistoryLock(function() { return recordWatcherHistory(watcher, details); });
             return json(res, 200, { ok: true, details: details });
         } catch (err) {
             return json(res, 400, { ok: false, error: err.message });
@@ -177,10 +218,12 @@ server.listen(port, host, function() {
         try { companyMonitor.start(); }
         catch (err) { console.error('公司监听自动启动失败:', err.message); }
     }
+    startHistoryScheduler();
 });
 
-export { server, companyMonitor as monitor };
+export { server, companyMonitor as monitor, stopHistoryScheduler };
 if (process.env.NAVIGATION_PROCESS_ROLE !== 'torn-monitor-worker') process.on('SIGINT', function() {
+    stopHistoryScheduler();
     companyMonitor.stop();
     process.exit(0);
 });

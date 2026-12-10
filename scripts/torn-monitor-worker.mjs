@@ -92,7 +92,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => {
   stopping = true; clearInterval(timer);
   const deadline = setTimeout(() => process.exit(1), 30000); deadline.unref();
   server.close(); company.server.close(); undercut.server.close();
-  company.monitor.stop(); undercut.monitor.stop(); controller.abort();
+  company.stopHistoryScheduler?.(); company.monitor.stop(); undercut.monitor.stop(); controller.abort();
   await runtime.close();
   while (ticking || company.monitor.checking || undercut.monitor.checking) await delay(50);
   closeDatabase(); process.exit(0);
