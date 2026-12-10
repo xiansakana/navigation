@@ -169,7 +169,7 @@
     loading = true;
     setStatus('正在读取公司详情...');
     try {
-      const data = await api('details?watcherId=' + encodeURIComponent(selectedId));
+      const data = await api('company/details?watcherId=' + encodeURIComponent(selectedId));
       render(data.details);
       lastLoadedAt = Date.now();
       setStatus('');

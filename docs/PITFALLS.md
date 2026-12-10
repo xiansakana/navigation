@@ -243,3 +243,26 @@ ssh navigation 'curl -sS -H "Referer: https://finance.sina.com.cn" "https://hq.s
 - 有「新版 + 回退版」双路径时，改行为要 grep 全仓库同语义代码（`grep -rn "setInterval\\|15000"`），两个实现都改，别只看主路径。
 - `?v=` 缓存链是**从 HTML 入口开始的整条链**：入口版本号不变，下游所有 bump 都对浏览器不可见。改完必须顺着 `index.html → app-vue.js → 具体脚本` 逐级核对版本号和线上内容。
 - 验证不能只看「源文件改了」，要用 `curl` 拉线上 HTML/JS 逐层确认引用链和内容真的变了（esbuild 会把 60000 压成 `6e4`，15000 压成 `15e3`，按压缩后的值 grep）。
+
+## 2026-12-10 · 统一工作器会拦截新增的 Torn API 路径（白名单要同步改）
+
+**现象**：公司详情接口上线后真实调用失败：`fetchCompanyDetails` 请求被 `createChainApiClient` 拒绝，报 `API 分页地址无效`；单元测试全绿，因为测试直接注入 `request`，没走工作器客户端。
+
+**根因**：`portal/src/torn-chain-monitor.js` 的 `createChainApiClient` 只允许一组固定 Torn API 路径，公司监控只允许 `/company/?selections=applications`。公司详情改用 `/company/?selections=profile,employees,stock,detailed,news`，被当成非法分页地址。生产环境 `NAVIGATION_PROCESS_ROLE=torn-monitor-worker` 时所有 Torn API 都走这个客户端，本地直接 `fetchJsonWithRetry` 测不到。
+
+**修复**：在白名单增加 `companyDetails`：`url.pathname === '/company/'` 且 `selections` 含 `profile`，其余项必须全部属于 `profile/employees/stock/detailed/news`（无员工权限时降级的 `profile,stock,detailed,news` 也放行）；`applications` 仍走原来的精确匹配。补 `portal/src/torn-worker.test.js`：放行完整/降级两组 selections，仍拒绝单独的 `employees`。部署用 `--only portal,torn-monitor-worker`，只重启 worker 不够——工作器客户端代码在 Portal 目录。
+
+**验证命令**：
+```bash
+ssh navigation 'WATCHER=$(curl -fsS http://127.0.0.1/torn-toolbox/company/api/state | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>process.stdout.write(JSON.parse(s).config.company.watchers[0].id))"); curl -fsS "http://127.0.0.1/torn-toolbox/company/api/company/details?watcherId=$WATCHER" | head -c 600'
+```
+
+**教训**：① 单元测试注入的 transport 会绕过生产代理/工作器白名单，新增外部 API 路径必须额外验证真实调用链；② 先看 `NAVIGATION_PROCESS_ROLE` 和实际注入的 `request` 再判断「代码有没有走这条线」；③ 白名单要按集合校验而不是只加一个完整字符串，否则无权限降级路径会在生产第二次失败。
+
+## 2026-12-10 · 前端相对 API 路径少写一段：页面 200、接口 404
+
+**现象**：公司详情 Tab 页面和 `/api/state` 都正常，点刷新报 404；部署后真实调用 `curl http://127.0.0.1/torn-toolbox/company/api/details?watcherId=...` 返回 404，但 `.../api/company/details?...` 返回完整公司数据。
+
+**根因**：前端封装的 `api(path)` 固定请求相对路径 `api/' + path`，而服务端路由定义成 `/api/company/details`；`details.js` 里写成了 `api('details?...')`，实际请求 `/api/details`，和已有 `app.js` 里 `api('state')` 的命名习惯不一致。
+
+**修复**：改成 `api('company/details?watcherId=' + encodeURIComponent(selectedId))`。**教训**：复用页面里的 `api()` 封装时，先对照服务端 `url.pathname` 完整值，不要只看最后一段业务名；部署验证必须覆盖「页面静态资源 → 前端实际请求路径 → 服务端路由」三环，页面 200 不能证明新接口接通。
