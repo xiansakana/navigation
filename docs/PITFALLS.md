@@ -281,3 +281,20 @@ ssh navigation 'curl -fsS -D - -o /dev/null http://127.0.0.1/torn-toolbox/compan
 ```
 
 **教训**：改任何前端产物都要从 `index.html` 入口开始逐级 bump `?v=`，并给 HTML 加 `no-store`；线上验证必须 grep 实际 HTML 的版本号，不能只确认「服务器文件已更新」。踩过的坑要真的落实到代码防护（HTML no-store），否则下次还会重复。
+
+## 2026-12-10 · 删旧表前必须先撤销旧授权，否则 Torn 工作器就绪检查失败
+
+**现象**：提交并推送「删除三张旧兼容表」的代码后，`ecs-update.sh --only portal,torn-monitor-worker` 在预检阶段报 `Error: Torn 工作器数据库权限不匹配`（`POSTGRES_TORN_PERMISSIONS`），部署中断，服务未重启。
+
+**根因**：`readiness.js` 的 Torn 权限检查按集合精确匹配：每张现有表是否有 SELECT/INSERT/UPDATE 必须和 `TORN_READS/TORN_WRITES` 完全一致。代码先从 `TORN_READS` 去掉了 `torn_chain_monitors`，但数据库里该表仍在、且 `navigation_torn_worker` 仍持有 SELECT 授权，于是「表存在 + 有多余权限」被判为不匹配。类似地 `navigation_portal` 对 `blog_images`、`torn_chain_monitors` 的授权也是残留。
+
+**修复**：部署前先手工撤销旧授权，再重新部署，最后执行清理 SQL：
+
+```bash
+ssh navigation "docker exec -i navigation-postgres-postgres-1 psql -v ON_ERROR_STOP=1 -U navigation_db_admin -d navigation \
+  -c 'REVOKE ALL ON navigation.torn_chain_monitors FROM navigation_torn_worker;' \
+  -c 'REVOKE ALL ON navigation.torn_chain_monitors, navigation.blog_images FROM navigation_portal;'"
+ssh navigation 'cd /opt/navigation && docker exec -i navigation-postgres-postgres-1 psql -X -v ON_ERROR_STOP=1 --single-transaction -U navigation_db_admin -d navigation < shared/db/postgres/004-drop-legacy-tables.sql'
+```
+
+**教训**：① 收紧按集合精确匹配的权限检查时，代码和数据必须同批推进——先撤销多余授权、再部署、最后删表；② 清理脚本不要顺手提升 `navigation_schema_migrations` 版本，否则滚动部署期间旧进程会因版本不在白名单而全部不就绪；③ 删表前用 `pg_dump -Fc -t` 单独备份并做好保留路径记录。
