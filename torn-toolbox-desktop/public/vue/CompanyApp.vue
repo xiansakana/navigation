@@ -5,7 +5,7 @@ const companyTab = ref('application');
 const globalStatus = ref('就绪');
 
 function setCompanyTab(name) {
-  companyTab.value = name === 'salary' || name === 'training' || name === 'stock' ? name : 'application';
+  companyTab.value = name === 'salary' || name === 'training' || name === 'stock' || name === 'details' ? name : 'application';
 }
 
 function setGlobalStatus(text) {
@@ -22,7 +22,7 @@ onMounted(() => {
     <header class="header">
       <div>
         <h1>公司监听</h1>
-        <p class="subtitle">申请、扣工资、员工训练与库存提醒 · 支持多账号</p>
+        <p class="subtitle">申请、公司详情、扣工资、员工训练与库存提醒 · 支持多账号</p>
       </div>
       <div class="header-status" id="global-status">{{ globalStatus }}</div>
     </header>
@@ -45,7 +45,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <nav id="company-tabs" class="btn-row" aria-label="公司监听"><button class="btn" data-company-tab="application" :aria-pressed="String(companyTab === 'application')" @click="setCompanyTab('application')">申请</button><button class="btn" data-company-tab="salary" hidden :aria-pressed="String(companyTab === 'salary')">扣工资</button><button class="btn" data-company-tab="training" hidden :aria-pressed="String(companyTab === 'training')">员工训练</button><button class="btn" data-company-tab="stock" hidden :aria-pressed="String(companyTab === 'stock')">库存</button></nav>
+    <nav id="company-tabs" class="btn-row" aria-label="公司监听"><button class="btn" data-company-tab="application" :aria-pressed="String(companyTab === 'application')" @click="setCompanyTab('application')">申请</button><button class="btn" data-company-tab="details" :aria-pressed="String(companyTab === 'details')">公司详情</button><button class="btn" data-company-tab="salary" hidden :aria-pressed="String(companyTab === 'salary')">扣工资</button><button class="btn" data-company-tab="training" hidden :aria-pressed="String(companyTab === 'training')">员工训练</button><button class="btn" data-company-tab="stock" hidden :aria-pressed="String(companyTab === 'stock')">库存</button></nav>
     <section class="card" id="company-application" :hidden="companyTab !== 'application'">
       <div class="section-head">
         <h2 style="margin:0">监听账号</h2>
@@ -72,7 +72,21 @@ onMounted(() => {
       </div>
       <div class="list" id="co-list"></div>
     </section>
-    <section class="card" id="company-operations" :hidden="companyTab === 'application'">
+    <section class="card" id="company-details" :hidden="companyTab !== 'details'">
+      <div class="section-head">
+        <h2 style="margin:0">公司详情</h2>
+        <button type="button" class="btn small" id="detail-refresh">刷新详情</button>
+      </div>
+      <p class="hint">读取所选账号公司的概览、库存、员工效率与最近动态，数据来自 Torn 公司 API（不含效率预测与本地历史产量）。仅查看，不会修改游戏内设置。</p>
+      <div class="field inline">
+        <label for="detail-watcher">公司账号</label>
+        <select id="detail-watcher"></select>
+      </div>
+      <p class="hint" id="detail-status" role="status"></p>
+      <p class="hint" id="detail-updated"></p>
+      <div id="detail-content"></div>
+    </section>
+    <section class="card" id="company-operations" :hidden="companyTab === 'application' || companyTab === 'details'">
       <h2 id="ops-title"></h2><p class="hint" id="ops-explanation"></p>
       <p class="hint">独立保存当前用户的经营提醒，沿用申请 Tab 中已启用的公司账号。仅提醒，请自行操作游戏。</p>
       <form id="ops-form"><div class="field"><label>监控公司账号（可多选）</label><div id="ops-watchers" class="checks"></div></div>

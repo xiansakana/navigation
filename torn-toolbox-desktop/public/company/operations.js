@@ -6,10 +6,21 @@
   async function api(path, method='GET', body) { const r = await fetch('/api/torn-company-alerts/' + path, { method, credentials:'same-origin', ...(body ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {}) }); const d = await r.json(); if(!r.ok || !d.ok) throw Error(d.error || '读取失败'); return d; }
   function text(tag, value, root) { const e=document.createElement(tag);e.textContent=value;root.append(e);return e; }
   function select(value) {
+    window.TornCompanyDetails?.setActive?.(value === 'details');
+    if(value === 'details'){
+      tab = 'details'; dirty = false;
+      if(window.TornShell?.setCompanyTab) window.TornShell.setCompanyTab('details');
+      else{
+        $('company-application').hidden=$('company-operations').hidden=true;$('company-details').hidden=false;
+        document.querySelectorAll('[data-company-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.companyTab==='details')));
+      }
+      window.TornCompanyDetails?.show?.();
+      return;
+    }
     tab = value in names && state?.permissions.kinds[value] ? value : 'application'; dirty=false;
     if(window.TornShell?.setCompanyTab) window.TornShell.setCompanyTab(tab);
     else{
-      $('company-application').hidden=tab!=='application';$('company-operations').hidden=tab==='application';
+      $('company-application').hidden=tab!=='application';$('company-operations').hidden=tab==='application';$('company-details').hidden=true;
       document.querySelectorAll('[data-company-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.companyTab===tab)));
     }
     if(tab!=='application') render();

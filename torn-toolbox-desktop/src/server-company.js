@@ -7,7 +7,8 @@ import { CompanyMonitor } from './company-monitor.js';
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
 import { loadPostgresCompanyMonitorSnapshot, savePostgresCompanyMonitorSnapshot } from './company-monitor-store.js';
-import { maskWatcherForClient, mergeWatcherConfig } from './watchers.js';
+import { maskWatcherForClient, mergeWatcherConfig, normalizeCompanyWatchers } from './watchers.js';
+import { loadCompanyDetails } from './company-details.js';
 import {
     readJson, json, createStaticHandler, openBrowser, createAuthGuard,
     denyAccess, createSseBroadcaster, maskNotifyForClient
@@ -58,6 +59,30 @@ async function handleApi(req, res) {
             },
             company: companyMonitor.getState()
         });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/company/details') {
+        var watchers = normalizeCompanyWatchers(config);
+        var watcherId = url.searchParams.get('watcherId');
+        var watcher = watcherId
+            ? watchers.find(function(item) { return item.id === watcherId; })
+            : watchers[0];
+        if (!watcher) {
+            return json(res, 400, {
+                ok: false,
+                error: watchers.length ? '监听账号不存在或未启用' : '请先在申请 Tab 配置并启用公司账号'
+            });
+        }
+        try {
+            var details = await loadCompanyDetails(watcher.apiKey, {
+                watcherId: watcher.id,
+                watcherLabel: watcher.label,
+                fetchedAt: Math.floor(Date.now() / 1000)
+            });
+            return json(res, 200, { ok: true, details: details });
+        } catch (err) {
+            return json(res, 400, { ok: false, error: err.message });
+        }
     }
 
     if (req.method === 'GET' && url.pathname === '/api/events') {

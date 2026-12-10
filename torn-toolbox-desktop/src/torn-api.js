@@ -50,7 +50,11 @@ export async function fetchJsonWithRetry(url, onWait, options = {}) {
             await setTimeout(waitMs, undefined, { signal });
             continue;
         }
-        if (data.error) throw new Error(apiErrorMessage(data));
+        if (data.error) {
+            const error = new Error(apiErrorMessage(data));
+            error.apiCode = data.error.code;
+            throw error;
+        }
         return data;
     }
 }
