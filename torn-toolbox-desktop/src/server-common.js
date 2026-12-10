@@ -53,7 +53,9 @@ export function createStaticHandler(publicDir, sharedDir) {
             '.css': 'text/css; charset=utf-8',
             '.js': 'application/javascript; charset=utf-8'
         };
-        res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream' });
+        const headers = { 'Content-Type': types[ext] || 'application/octet-stream' };
+        if (ext === '.html') headers['Cache-Control'] = 'no-store';
+        res.writeHead(200, headers);
         fs.createReadStream(filePath).pipe(res);
     };
 }

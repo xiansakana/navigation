@@ -25,6 +25,7 @@ test('static handler rejects sibling-prefix traversal paths', async t => {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const regular = await fetch(origin + '/index.html');
   assert.equal(regular.status, 200);
+  assert.equal(regular.headers.get('cache-control'), 'no-store');
   assert.equal(await regular.text(), 'public');
   const traversal = await new Promise((resolve, reject) => {
     http.get({ hostname: '127.0.0.1', port: server.address().port, path: '/../company-private/secret.txt' }, resolve).on('error', reject);

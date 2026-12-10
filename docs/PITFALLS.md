@@ -266,3 +266,18 @@ ssh navigation 'WATCHER=$(curl -fsS http://127.0.0.1/torn-toolbox/company/api/st
 **根因**：前端封装的 `api(path)` 固定请求相对路径 `api/' + path`，而服务端路由定义成 `/api/company/details`；`details.js` 里写成了 `api('details?...')`，实际请求 `/api/details`，和已有 `app.js` 里 `api('state')` 的命名习惯不一致。
 
 **修复**：改成 `api('company/details?watcherId=' + encodeURIComponent(selectedId))`。**教训**：复用页面里的 `api()` 封装时，先对照服务端 `url.pathname` 完整值，不要只看最后一段业务名；部署验证必须覆盖「页面静态资源 → 前端实际请求路径 → 服务端路由」三环，页面 200 不能证明新接口接通。
+
+## 2026-12-10 · 改了 Vue 产物却没 bump `?v=`：线上仍是旧 Tab 列表
+
+**现象**：公司详情 Tab 已提交部署、服务端接口真实调用正常，但用户打开页面仍只看到「申请 / 扣工资 / 员工训练 / 库存」，副标题也没有「公司详情」。截图里脚本 URL 仍是 `vue-shell-1`。
+
+**根因**：`public/vue/CompanyApp.vue` 改了模板并重建 `public/generated/main.js`，但 `public/company/index.html` 里 `shared/generated/main.js?v=vue-shell-1`、`app.js?v=vue-shell-1`、`operations.js?v=vue-shell-1` 全部没变；`style.css` 也没有版本号。浏览器命中缓存，根本没下载新 bundle。更糟的是静态处理器对 HTML 没有 `Cache-Control`，HTML 本身也可能被缓存。这正是 2026-12-08 已记过的坑，本次又踩了一次。
+
+**修复**：把公司页面所有引用 bump 到 `?v=company-details-20261210`（含 `style.css`）；`createStaticHandler` 对 `.html` 返回 `Cache-Control: no-store`，并在 `server-common.test.js` 断言该头。部署后 `curl` 线上 HTML 核对版本号和新脚本内容。
+
+**验证命令**：
+```bash
+ssh navigation 'curl -fsS -D - -o /dev/null http://127.0.0.1/torn-toolbox/company/ | grep -i cache-control; curl -fsS http://127.0.0.1/torn-toolbox/company/ | grep -o "company-details-20261210" | head -1'
+```
+
+**教训**：改任何前端产物都要从 `index.html` 入口开始逐级 bump `?v=`，并给 HTML 加 `no-store`；线上验证必须 grep 实际 HTML 的版本号，不能只确认「服务器文件已更新」。踩过的坑要真的落实到代码防护（HTML no-store），否则下次还会重复。
