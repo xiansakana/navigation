@@ -60,8 +60,8 @@
     return Math.floor(seconds / 86400) + ' 天前';
   }
 
-  function cell(text, value, className) {
-    return { text, value, className };
+  function cell(text, value, className, noSort) {
+    return { text, value, className, noSort };
   }
 
   function severityClass(state) {
@@ -108,7 +108,9 @@
     }
     th.dataset.direction = direction;
     th.textContent = (th.dataset.label || th.textContent) + (direction === 'asc' ? ' ↑' : ' ↓');
-    const rows = Array.from(body.rows);
+    const allRows = Array.from(body.rows);
+    const fixedRows = allRows.filter(row => row.dataset.noSort === 'true');
+    const rows = allRows.filter(row => row.dataset.noSort !== 'true');
     rows.sort((a, b) => {
       const left = sortCellValue(a.cells[index]);
       const right = sortCellValue(b.cells[index]);
@@ -118,6 +120,7 @@
       return direction === 'asc' ? result : -result;
     });
     for (const row of rows) body.append(row);
+    for (const row of fixedRows) body.append(row);
   }
 
   function table(headers, rows, sortable = false) {
@@ -143,6 +146,7 @@
         const data = value && typeof value === 'object' ? value : { text: value };
         const td = el('td', data.text, data.className);
         if (data.value !== undefined && data.value !== null) td.dataset.sort = String(data.value);
+        if (data.noSort) tr.dataset.noSort = 'true';
         tr.append(td);
       }
       body.append(tr);
@@ -150,6 +154,42 @@
     node.append(head, body);
     wrap.append(node);
     return wrap;
+  }
+
+  function renderHistory(root, history) {
+    root.append(el('h3', '运营历史'));
+    const rows = history || [];
+    if (!rows.length) {
+      root.append(el('p', '暂无历史数据', 'hint'));
+      return;
+    }
+    const numericKeys = ['Income', 'Wages', 'Ad', 'Profit', 'Effectiveness', 'Produced', 'Sold', 'Stock', 'Price', 'Cost'];
+    const headers = [
+      { label: '日期' }, { label: '收入' }, { label: '工资' }, { label: '广告费' }, { label: '利润' },
+      { label: '总效率' }, { label: '产量' }, { label: '销量' }, { label: '库存' },
+      { label: '单价' }, { label: '成本' }, { label: '记录' }
+    ];
+    const moneyKeys = new Set(['Income', 'Wages', 'Ad', 'Profit', 'Price', 'Cost']);
+    const formatHistoryValue = (key, value) => moneyKeys.has(key) ? money(value) : fmt(value);
+    const data = rows.map(row => [
+      cell(row.Date),
+      ...numericKeys.map(key => cell(formatHistoryValue(key, row[key]), row[key])),
+      cell(row.RecordTime)
+    ]);
+    const averages = Object.fromEntries(numericKeys.map(key => [
+      key, Math.round(rows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0) / rows.length)
+    ]));
+    data.push([
+      cell('平均', undefined, undefined, true),
+      ...numericKeys.map(key => cell(formatHistoryValue(key, averages[key]), undefined, undefined, true)),
+      cell('', undefined, undefined, true)
+    ]);
+    root.append(table(headers, data, true));
+    const totalProfit = rows.reduce((sum, row) => sum + (Number(row.Profit) || 0), 0);
+    const week = rows.filter(row => Date.now() - new Date(row.Date + 'T00:00:00+08:00').getTime() <= 7 * 86400000);
+    const weekProfit = week.reduce((sum, row) => sum + (Number(row.Profit) || 0), 0);
+    root.append(el('p', '共 ' + rows.length + ' 天数据，总利润：' + money(totalProfit)
+      + '，近一周(' + week.length + '天)利润：' + money(weekProfit), 'hint'));
   }
 
   function render(details) {
@@ -249,6 +289,7 @@
       root.append(list);
     }
 
+    renderHistory(root, details.history);
     $('detail-updated').textContent = '更新时间：' + new Date(details.fetchedAt * 1000).toLocaleString('sv-SE')
       + ' · 账号：' + (details.watcherLabel || selectedId);
   }

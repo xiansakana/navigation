@@ -9,6 +9,7 @@ import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js'
 import { loadPostgresCompanyMonitorSnapshot, savePostgresCompanyMonitorSnapshot } from './company-monitor-store.js';
 import { maskWatcherForClient, mergeWatcherConfig, normalizeCompanyWatchers } from './watchers.js';
 import { loadCompanyDetails } from './company-details.js';
+import { createCompanyDetailsHistoryStore, recordCompanyHistory } from './company-details-history.js';
 import {
     readJson, json, createStaticHandler, openBrowser, createAuthGuard,
     denyAccess, createSseBroadcaster, maskNotifyForClient
@@ -33,6 +34,12 @@ const companyMonitorOptions = companyDb ? {
     })
 } : {};
 var companyMonitor = new CompanyMonitor(getConfig, companyMonitorOptions);
+const companyHistoryStore = createCompanyDetailsHistoryStore(companyDb);
+var companyHistoryCache;
+async function getCompanyHistory() {
+    if (!companyHistoryCache) companyHistoryCache = await companyHistoryStore.load();
+    return companyHistoryCache;
+}
 var authorize = createAuthGuard(getConfig);
 var serveStatic = createStaticHandler(PUBLIC_DIR, SHARED_DIR);
 
@@ -79,6 +86,16 @@ async function handleApi(req, res) {
                 watcherLabel: watcher.label,
                 fetchedAt: Math.floor(Date.now() / 1000)
             });
+            var recorded = recordCompanyHistory(await getCompanyHistory(), watcher.id, details);
+            details.history = recorded.records;
+            if (recorded.added) {
+                try {
+                    await companyHistoryStore.save(recorded.history);
+                    companyHistoryCache = recorded.history;
+                } catch (error) {
+                    console.error('[company-details-history]', error.code || error.name);
+                }
+            }
             return json(res, 200, { ok: true, details: details });
         } catch (err) {
             return json(res, 400, { ok: false, error: err.message });
