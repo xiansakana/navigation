@@ -54,8 +54,12 @@ export function createChainApiClient({ fetchImpl = fetch, spacingMs = 2000, befo
       const url = new URL(path, 'https://api.torn.com/v2/');
       const v2 = /^\/v2\/(company\/(profile|employees|stock)|torn\/items|market\/\d+\/itemmarket|key\/info|faction\/(warfarechains|search|\d+\/(chain|chainreport|basic))|user\/(basic|bazaar|itemmarket)|user\/\d+\/(profile|faction|personalstats))$/.test(url.pathname);
       const legacyReport = /^\/torn\/[1-9]\d*$/.test(url.pathname) && url.searchParams.get('selections') === 'chainreport';
+      const companySelections = url.pathname === '/company/' ? (url.searchParams.get('selections') || '').split(',').filter(Boolean) : [];
       const companyApplications = url.pathname === '/company/' && url.searchParams.get('selections') === 'applications';
-      if (url.origin !== 'https://api.torn.com' || !v2 && !legacyReport && !companyApplications) throw new Error('API 分页地址无效');
+      const allowedCompanySelections = new Set(['profile', 'employees', 'stock', 'detailed', 'news']);
+      const companyDetails = url.pathname === '/company/' && companySelections.includes('profile')
+        && companySelections.every(selection => allowedCompanySelections.has(selection));
+      if (url.origin !== 'https://api.torn.com' || !v2 && !legacyReport && !companyApplications && !companyDetails) throw new Error('API 分页地址无效');
       url.searchParams.set('key', key); url.searchParams.set('comment', 'NavChain');
       const wait = Math.max(0, lastAt === null ? 0 : lastAt + spacing() - Date.now());
       onQueueWait?.(wait);
