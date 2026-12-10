@@ -60,26 +60,91 @@
     return Math.floor(seconds / 86400) + ' 天前';
   }
 
+  function cell(text, value, className) {
+    return { text, value, className };
+  }
+
+  function severityClass(state) {
+    return state === 3 ? 'eff-red' : state === 1 ? 'eff-yellow' : '';
+  }
+
+  function lastActionState(row) {
+    if (!row.lastActionAt) return 0;
+    const seconds = Math.max(0, Math.floor(Date.now() / 1000) - row.lastActionAt);
+    return seconds >= 172800 ? 3 : seconds >= 86400 ? 1 : 0;
+  }
+
+  function statusState(row) {
+    const addiction = row.addiction <= -10 ? 3 : row.addiction <= -5 ? 1 : 0;
+    const merits = row.merits <= 2 ? 3 : row.merits <= 4 ? 1 : 0;
+    const total = lastActionState(row) + addiction + merits;
+    return total >= 3 ? 3 : total >= 1 ? 1 : 0;
+  }
+
   function kv(label, value) {
     const box = el('div', '', 'detail-kv');
     box.append(el('span', label), el('strong', value));
     return box;
   }
 
-  function table(headers, rows) {
+  function sortCellValue(td) {
+    const raw = td?.dataset?.sort ?? td?.textContent?.trim() ?? '';
+    const plain = String(raw).replace(/,/g, '').replace(/[$★↑↓]/g, '').trim();
+    if (/^-?\d+(\.\d+)?$/.test(plain)) return { numeric: true, value: Number(plain) };
+    const relative = String(raw).match(/(\d+)\s*(秒|分钟|小时|天)前/);
+    if (relative) {
+      const units = { 秒: 1, 分钟: 60, 小时: 3600, 天: 86400 };
+      return { numeric: true, value: -Number(relative[1]) * units[relative[2]] };
+    }
+    return { numeric: false, value: String(raw) };
+  }
+
+  function sortTable(tableNode, body, index, th) {
+    const headers = Array.from(tableNode.tHead.rows[0].cells);
+    const direction = th.dataset.direction === 'asc' ? 'desc' : 'asc';
+    for (const header of headers) {
+      header.dataset.direction = '';
+      header.textContent = header.dataset.label || header.textContent;
+    }
+    th.dataset.direction = direction;
+    th.textContent = (th.dataset.label || th.textContent) + (direction === 'asc' ? ' ↑' : ' ↓');
+    const rows = Array.from(body.rows);
+    rows.sort((a, b) => {
+      const left = sortCellValue(a.cells[index]);
+      const right = sortCellValue(b.cells[index]);
+      const result = left.numeric && right.numeric
+        ? left.value - right.value
+        : String(left.value).localeCompare(String(right.value), 'zh-CN', { numeric: true });
+      return direction === 'asc' ? result : -result;
+    });
+    for (const row of rows) body.append(row);
+  }
+
+  function table(headers, rows, sortable = false) {
     const wrap = el('div', '', 'detail-table-scroll');
     const node = el('table', '', 'detail-table');
-    const head = el('thead'), headRow = el('tr');
-    for (const header of headers) {
+    const head = el('thead'), headRow = el('tr'), body = el('tbody');
+    for (const [index, header] of headers.entries()) {
       const th = el('th', header.label);
+      th.dataset.label = header.label;
+      if (header.className) th.classList.add(header.className);
       if (header.title) th.title = header.title;
+      if (sortable) {
+        th.classList.add('sortable');
+        th.title = (header.title ? header.title + ' · ' : '') + '点击排序';
+        th.addEventListener('click', () => sortTable(node, body, index, th));
+      }
       headRow.append(th);
     }
     head.append(headRow);
-    const body = el('tbody');
     for (const row of rows) {
       const tr = el('tr');
-      for (const cell of row) tr.append(el('td', cell));
+      for (const value of row) {
+        const data = value && typeof value === 'object' ? value : { text: value };
+        const td = el('td', data.text, data.className);
+        if (data.value !== undefined && data.value !== null) td.dataset.sort = String(data.value);
+        tr.append(td);
+      }
       body.append(tr);
     }
     node.append(head, body);
@@ -125,26 +190,55 @@
     root.append(table(
       [{ label: '库存种类' }, { label: '单价' }, { label: '已售金额' }, { label: '已售数量' }, { label: '库存量' }],
       details.stock.length
-        ? details.stock.map(row => [row.name, money(row.price), money(row.soldWorth), fmt(row.soldAmount), fmt(row.inStock)])
-        : [['暂无库存数据', '-', '-', '-', '-']]
+        ? details.stock.map(row => [
+          cell(row.name), cell(money(row.price), row.price), cell(money(row.soldWorth), row.soldWorth),
+          cell(fmt(row.soldAmount), row.soldAmount), cell(fmt(row.inStock), row.inStock)
+        ])
+        : [['暂无库存数据', '-', '-', '-', '-']],
+      true
     ));
 
     root.append(el('h3', '员工效率'));
     const employeeHeaders = [
-      { label: '岗位' }, { label: '在职天数' }, { label: 'MAN' }, { label: 'INT' }, { label: 'END' },
-      { label: '属', title: 'Working Stats' }, { label: '登', title: '最后活动' }, { label: '名字' },
-      { label: '定居天数', title: 'Settled In' }, { label: 'Merits' }, { label: '教育', title: 'Director Education' },
-      { label: '管理', title: 'Management' }, { label: '药瘾', title: 'Addiction' },
-      { label: '离', title: 'Inactivity' }, { label: '总效率', title: 'Total Effectiveness' },
-      { label: '工资' }, { label: '状态' }
+      { label: '岗位', className: 'head-basic' }, { label: '天', className: 'head-basic' },
+      { label: 'MAN', className: 'head-stats' }, { label: 'INT', className: 'head-stats' }, { label: 'END', className: 'head-stats' },
+      { label: '属', title: 'Working Stats', className: 'head-eff' }, { label: '估', title: 'Efficiency Prediction', className: 'head-eff' },
+      { label: '登', title: '最后活动', className: 'head-basic' }, { label: '名字', className: 'head-basic' },
+      { label: '天', title: 'Settled In', className: 'head-eff' }, { label: '点', title: 'Merits', className: 'head-eff' },
+      { label: '课', title: 'Director Education', className: 'head-eff' }, { label: '理', title: 'Management', className: 'head-eff' },
+      { label: '药', title: 'Addiction', className: 'head-eff' }, { label: '离', title: 'Inactivity', className: 'head-eff' },
+      { label: '总', title: 'Total Effectiveness', className: 'head-eff' },
+      { label: '薪', title: 'Wage', className: 'head-wage' }, { label: '参', title: 'Effectiveness', className: 'head-status' }
     ];
-    const employeeRows = details.employees.map(row => [
-      row.position, fmt(row.daysInCompany), fmt(row.manualLabor), fmt(row.intelligence), fmt(row.endurance),
-      fmt(row.workingStats), lastActionText(row), row.name, fmt(row.settledIn), fmt(row.merits),
-      fmt(row.directorEducation), fmt(row.management), fmt(row.addiction), fmt(row.inactivity),
-      fmt(row.total), money(row.wage), row.status
-    ]);
-    root.append(table(employeeHeaders, employeeRows.length ? employeeRows : [['暂无员工数据', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-']]));
+    const employeeRows = details.employees.map(row => {
+      const addictionClass = severityClass(row.addiction <= -10 ? 3 : row.addiction <= -5 ? 1 : 0);
+      const meritsClass = severityClass(row.merits <= 2 ? 3 : row.merits <= 4 ? 1 : 0);
+      return [
+        cell(row.position),
+        cell(fmt(row.daysInCompany), row.daysInCompany),
+        cell(fmt(row.manualLabor), row.manualLabor, row.statClasses?.[0]),
+        cell(fmt(row.intelligence), row.intelligence, row.statClasses?.[1]),
+        cell(fmt(row.endurance), row.endurance, row.statClasses?.[2]),
+        cell(fmt(row.workingStats), row.workingStats),
+        cell(row.predicted == null ? '-' : fmt(row.predicted), row.predicted ?? -1, row.predictedClass),
+        cell(lastActionText(row), row.lastActionAt || 0, severityClass(lastActionState(row))),
+        cell(row.name, undefined, severityClass(statusState(row))),
+        cell(fmt(row.settledIn), row.settledIn),
+        cell(fmt(row.merits), row.merits, meritsClass),
+        cell(fmt(row.directorEducation), row.directorEducation),
+        cell(fmt(row.management), row.management),
+        cell(fmt(row.addiction), row.addiction, addictionClass),
+        cell(fmt(row.inactivity), row.inactivity, severityClass(row.inactivity < 0 ? 3 : 0)),
+        cell(fmt(row.total), row.total),
+        cell(money(row.wage), row.wage),
+        cell(row.effectivenessRatio == null ? '-' : Math.round(row.effectivenessRatio * 100) + '%', row.effectivenessRatio ?? -1)
+      ];
+    });
+    root.append(table(
+      employeeHeaders,
+      employeeRows.length ? employeeRows : [['暂无员工数据', ...Array(17).fill('-')]],
+      true
+    ));
 
     if (details.news.length) {
       root.append(el('h3', '公司动态'));

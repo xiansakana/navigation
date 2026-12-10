@@ -15,8 +15,8 @@ const payload = {
   },
   company_employees: {
     123: {
-      name: '员工甲', position: 'Trainer', days_in_company: 100,
-      manual_labor: 1000, intelligence: 2000, endurance: 3000, wage: 800,
+      name: '员工甲', position: 'Driller', days_in_company: 100,
+      manual_labor: 330000, intelligence: 255000, endurance: 172000, wage: 800,
       last_action: { timestamp: 1700000000, relative: '5m ago' },
       status: { description: 'Okay' },
       effectiveness: {
@@ -27,13 +27,22 @@ const payload = {
     456: { name: '员工乙', position: 'Janitor', wage: 200, effectiveness: { total: 100 } }
   },
   news: {
-    1: { news: '公司报告', timestamp: 1700000000 },
+    1: { news: 'Mill Operator <a href = http://www.torn.com/profiles.php?XID=2843458>xenosync</a> has been trained by the director', timestamp: 1700000000 },
     2: { news: '员工加入', timestamp: 1699900000 }
   }
 };
 
+const positions = {
+  40: {
+    positions: {
+      Driller: { man_required: 28750, int_required: 0, end_required: 57500 },
+      Janitor: { man_required: 10000, int_required: 10000, end_required: 10000 }
+    }
+  }
+};
+
 test('normalizeCompanyDetails maps profile, stock, employees and summary', () => {
-  const details = normalizeCompanyDetails(payload, { watcherId: 'w1', watcherLabel: '账号 1' });
+  const details = normalizeCompanyDetails(payload, { watcherId: 'w1', watcherLabel: '账号 1', positions });
   assert.equal(details.name, '测试公司');
   assert.equal(details.companyType, 'Logistics Management');
   assert.equal(details.trainsAvailable, 12);
@@ -46,8 +55,13 @@ test('normalizeCompanyDetails maps profile, stock, employees and summary', () =>
   assert.equal(details.employees.length, 2);
   assert.equal(details.employees[0].name, '员工甲');
   assert.equal(details.employees[0].total, 450);
+  assert.equal(details.employees[0].statClasses[0], 'eff-green');
+  assert.equal(details.employees[0].statClasses[2], 'eff-green');
+  assert.ok(details.employees[0].predicted > 0);
+  assert.ok(details.employees[0].effectivenessRatio > 1.5);
   assert.equal(details.news.length, 2);
-  assert.equal(details.news[0].text, '公司报告');
+  assert.equal(details.news[0].text, 'Mill Operator xenosync has been trained by the director');
+  assert.ok(!details.news[0].text.includes('<a'));
 });
 
 test('normalizeCompanyDetails tolerates missing employee permission', () => {

@@ -59,7 +59,8 @@ export function createChainApiClient({ fetchImpl = fetch, spacingMs = 2000, befo
       const allowedCompanySelections = new Set(['profile', 'employees', 'stock', 'detailed', 'news']);
       const companyDetails = url.pathname === '/company/' && companySelections.includes('profile')
         && companySelections.every(selection => allowedCompanySelections.has(selection));
-      if (url.origin !== 'https://api.torn.com' || !v2 && !legacyReport && !companyApplications && !companyDetails) throw new Error('API 分页地址无效');
+      const tornCompanies = url.pathname === '/torn/' && url.searchParams.get('selections') === 'companies';
+      if (url.origin !== 'https://api.torn.com' || !v2 && !legacyReport && !companyApplications && !companyDetails && !tornCompanies) throw new Error('API 分页地址无效');
       url.searchParams.set('key', key); url.searchParams.set('comment', 'NavChain');
       const wait = Math.max(0, lastAt === null ? 0 : lastAt + spacing() - Date.now());
       onQueueWait?.(wait);

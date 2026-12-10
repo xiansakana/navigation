@@ -18,6 +18,95 @@ export const COMPANY_TYPE_NAMES = {
 
 const FULL_SELECTIONS = 'profile,employees,stock,detailed,news';
 const LIMITED_SELECTIONS = 'profile,stock,detailed,news';
+const POSITIONS_TTL_MS = 6 * 60 * 60 * 1000;
+let positionsCache = null;
+
+export async function fetchCompanyPositions(apiKey, options = {}) {
+  const request = options.request || (() => fetchJsonWithRetry(
+    'https://api.torn.com/torn/?selections=companies&key=' + encodeURIComponent(apiKey)
+  ));
+  const data = await request();
+  return data?.companies || {};
+}
+
+export async function loadCompanyPositions(apiKey, options = {}) {
+  if (options.cache !== false && positionsCache && Date.now() - positionsCache.at < POSITIONS_TTL_MS) {
+    return positionsCache.value;
+  }
+  const value = await fetchCompanyPositions(apiKey, options);
+  if (options.cache !== false) positionsCache = { at: Date.now(), value };
+  return value;
+}
+
+function decodeCodePoint(value) {
+  return Number.isInteger(value) && value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : '';
+}
+
+function toPlainText(value) {
+  return String(value ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => decodeCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => decodeCodePoint(Number(dec)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function largestIndex(required) {
+  return required[0] + required[1] < required[2] ? 2 : required[0] > required[1] ? 0 : 1;
+}
+
+function middleIndex(required) {
+  if ((required[0] - required[1]) * (required[1] - required[2]) > 0) return 1;
+  if ((required[0] - required[2]) * (required[2] - required[1]) > 0) return 2;
+  return 0;
+}
+
+function positiveIndex(required, index) {
+  if (required[index] > 0) return index;
+  const fallback = required.findIndex(value => value > 0);
+  return fallback === -1 ? index : fallback;
+}
+
+function efficiencyRatio(required, actual) {
+  if (!required || required <= 0) return 1;
+  return actual / required <= 1 ? actual / required : 1 + (actual - required) / required * 0.5;
+}
+
+function statClass(required, actual) {
+  if (!required) return '';
+  const ratio = 1.2 * actual / required;
+  return ratio < 1 ? 'eff-red' : ratio < 2 ? 'eff-yellow' : 'eff-green';
+}
+
+function predictionClass(ratio) {
+  return ratio < 1 ? 'eff-red' : ratio < 1.5 ? 'eff-yellow' : 'eff-green';
+}
+
+function predictEfficiency(required, actual) {
+  if (!required.some(value => value > 0)) return { value: null, ratio: null, className: '', statClasses: ['', '', ''] };
+  const bigIndex = positiveIndex(required, largestIndex(required));
+  const midIndex = positiveIndex(required, middleIndex(required));
+  const bigRequired = required[bigIndex], bigActual = actual[bigIndex];
+  const midRequired = required[midIndex], midActual = actual[midIndex];
+  const ratio = 0.67 * efficiencyRatio(bigRequired, bigActual) + 0.33 * efficiencyRatio(midRequired, midActual);
+  const bonus = (main, sub) => Math.floor(Math.max(0, 5 * Math.log2(1.2 * sub / main)));
+  const first = bigRequired ? Math.min(45, bigActual / bigRequired * 45 * 1.2) : 0;
+  const second = midRequired ? Math.min(45, midActual / midRequired * 45 * 1.2) : 0;
+  const value = Math.floor(first + Math.floor(second + bonus(bigRequired, bigActual) + bonus(midRequired, midActual)));
+  return {
+    value,
+    ratio,
+    className: predictionClass(ratio),
+    statClasses: required.map((req, index) => statClass(req, actual[index]))
+  };
+}
 
 export async function fetchCompanyDetails(apiKey, options = {}) {
   const request = options.request || (selections => fetchJsonWithRetry(
@@ -44,8 +133,13 @@ export function normalizeCompanyDetails(payload, meta = {}) {
     inStock: toNumber(row?.in_stock),
     cost: toNumber(row?.cost)
   }));
+  const positions = meta.positions?.[String(typeId)]?.positions || {};
   const employees = Object.entries(payload?.company_employees || {}).map(([userId, row]) => {
     const effectiveness = row?.effectiveness || {};
+    const requirements = positions[row?.position] || {};
+    const required = [toNumber(requirements.man_required), toNumber(requirements.int_required), toNumber(requirements.end_required)];
+    const actual = [toNumber(row?.manual_labor), toNumber(row?.intelligence), toNumber(row?.endurance)];
+    const predicted = predictEfficiency(required, actual);
     return {
       id: String(userId),
       name: row?.name || '未知员工',
@@ -65,11 +159,15 @@ export function normalizeCompanyDetails(payload, meta = {}) {
       addiction: toNumber(effectiveness.addiction),
       inactivity: toNumber(effectiveness.inactivity),
       total: toNumber(effectiveness.total),
-      wage: toNumber(row?.wage)
+      wage: toNumber(row?.wage),
+      predicted: predicted.value,
+      effectivenessRatio: predicted.ratio,
+      predictedClass: predicted.className,
+      statClasses: predicted.statClasses
     };
   });
   const news = Object.values(payload?.news || {})
-    .map(row => ({ timestamp: toNumber(row?.timestamp), text: String(row?.news || '') }))
+    .map(row => ({ timestamp: toNumber(row?.timestamp), text: toPlainText(row?.news) }))
     .filter(row => row.timestamp && row.text)
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, 8);
@@ -117,5 +215,8 @@ export function normalizeCompanyDetails(payload, meta = {}) {
 
 export async function loadCompanyDetails(apiKey, meta = {}, options = {}) {
   const result = await fetchCompanyDetails(apiKey, options);
-  return normalizeCompanyDetails(result.data, { ...meta, limitedPermissions: result.limitedPermissions });
+  let positions = {};
+  try { positions = await loadCompanyPositions(apiKey, options); }
+  catch (error) { console.error('[company-details] 岗位数据读取失败:', error.message); }
+  return normalizeCompanyDetails(result.data, { ...meta, limitedPermissions: result.limitedPermissions, positions });
 }

@@ -11,6 +11,8 @@
     --green: #3ddc84;
     --red: #ff6b6b;
     --warn: #ffb347;
+    --warn-bg: rgba(255, 179, 71, 0.14);
+    --green-bg: rgba(61, 220, 132, 0.12);
     --accent-text: #081018;
     --shadow: rgba(0, 0, 0, 0.4);
     --chip-bg: rgba(110, 176, 255, 0.15);
@@ -21,6 +23,11 @@
     --select-divider: rgba(255, 255, 255, 0.06);
     --danger-bg: rgba(255, 107, 107, 0.12);
     --danger-border: rgba(255, 107, 107, 0.35);
+    --head-basic: #033649;
+    --head-stats: #458994;
+    --head-eff: #757947;
+    --head-wage: #5a5a2b;
+    --head-status: #725334;
 }
 
 [data-theme="light"] {
@@ -36,6 +43,8 @@
     --green: #059669;
     --red: #dc2626;
     --warn: #d97706;
+    --warn-bg: rgba(217, 119, 6, 0.1);
+    --green-bg: rgba(5, 150, 105, 0.1);
     --accent-text: #ffffff;
     --shadow: rgba(15, 23, 42, 0.12);
     --chip-bg: rgba(37, 99, 235, 0.1);
@@ -152,6 +161,16 @@ input[type="text"], input[type="password"], input[type="number"], select {
 .detail-table th, .detail-table td { padding: 6px 8px; border: 1px solid var(--border); text-align: center; white-space: nowrap; }
 .detail-table th { background: var(--elevated); color: var(--muted); font-weight: 600; }
 .detail-table td { color: var(--text-soft); }
+.detail-table th.sortable { cursor: pointer; user-select: none; }
+.detail-table th.sortable:hover { color: var(--accent); }
+.detail-table th.head-basic { background: var(--head-basic); color: #fff; }
+.detail-table th.head-stats { background: var(--head-stats); color: #fff; }
+.detail-table th.head-eff { background: var(--head-eff); color: #fff; }
+.detail-table th.head-wage { background: var(--head-wage); color: #fff; }
+.detail-table th.head-status { background: var(--head-status); color: #fff; }
+.detail-table td.eff-red { background: var(--danger-bg); color: var(--red); font-weight: 600; }
+.detail-table td.eff-yellow { background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+.detail-table td.eff-green { background: var(--green-bg); color: var(--green); font-weight: 600; }
 .detail-news { margin: 6px 0; }
 @media (max-width: 720px) {
     .watcher-grid { grid-template-columns: 1fr; }
