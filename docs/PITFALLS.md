@@ -1,5 +1,27 @@
 # 踩坑记录
 
+## 2026-12-12 · 接口超时先区分代码问题与整机过载
+
+**现象**：用户反馈 `GET /api/bookkeeping/state?month=2020-12&billingDaily=1&...` 超时。本地未登录请求耗时 12 秒返 403；服务器日志显示多个 bookkeeping GET 请求 `durationMs` 约 73 秒并兜底成 400，同时段 ai POST 也耗时 46–60 秒，`portal-error.log` 刷屏 `RBAC_DB_UNAVAILABLE`、`[data-access-audit] write failed`、知识库 Gemini/IMPORT 队列异常。
+
+**根因**：ECS 整机 CPU/内存耗尽，并非记账接口代码问题。2 核实例 `load average` 达 36→39→42（核数 20 倍），可用内存仅 61MB，669 个进程堆积。表现：ping 正常（19ms）但 `healthz`/HTTP 全超时、SSH banner 交换超时、Workbench 免密 SSH 报连接失败、云监控图表全部「暂无数据」、VNC 里 login 响应慢到 10 秒级。Node 单线程事件循环被 CPU 饥饿拖死，所以不相关模块（bookkeeping、ai、RBAC）一起变慢。
+
+**诊断路径**（SSH 连不上时用 VNC 绕过）：阿里云 ECS 控制台 →「远程连接」→ Workbench「立即登录」（免密 SSH 在此场景也失败）→ 弹窗底部「通过VNC连接实例」→ VNC 显示 AlmaLinux `login:` 说明主机活着。VNC 里执行：
+
+```bash
+uptime; free -m; nproc; cat /proc/loadavg
+```
+
+读到 `nproc=2`、`loadavg=42.07 39.88 38.47 4/669 22044` 即可确认过载。注意该机 `ps`/`top`/`dmesg` 是精简版（`--sort`、`-bn1`、`-eo args` 均不支持），VNC 键盘映射还会打乱长命令里的 `|`/`>` 等字符，复杂诊断脚本输不进去；确认到负载数值就够定位，不必死磕进程排行。
+
+**修复**：ECS 控制台「重启」→ 不勾「强制重启实例」（走软重启）→ 确定 → 完成阿里云安全验证。恢复过程 `healthz` 依次 521（源站关闭）→ 502（服务启动中）→ 200；约 1.5 分钟恢复。重启后 `load average 6.10→1.91→0.66`、可用内存 460MB、5 个 pm2 服务全部 online，原 bookkeeping 接口从 73 秒降到 1.5 秒（403 为正常鉴权响应）。
+
+**教训**：
+1. 接口超时先看**是不是所有接口一起慢**：是则查整机负载（`uptime`/`free`/`nproc`），别钻进单个接口的 SQL 或算法。
+2. `ping 通 + HTTP/SSH 全超时 + 云监控无数据` 三连出现，基本可判系统级过载/假死，此时 SSH 工具一律失效，必须走 VNC（不依赖 sshd）。
+3. 重启前想保留现场要趁早抓 `uptime`/`free`/`loadavg`——重启会清空这些证据；本次因 VNC 命令输入受限未能定位到具体耗 CPU 进程，若复发需在云助手（不依赖 SSH/VNC 键盘）里抓进程排行。
+4. 2 核小规格机器跑多服务 + 知识库 AI 队列，要留意后台任务堆积把 CPU 打满的风险。
+
 ## 2026-11-28 · 本地启动 Portal 必须替换占位 sessionSecret
 
 **现象**：`cd portal && node src/server.js` 直接报错 `请配置至少32字符的独立随机 auth.sessionSecret`，进程起不来。
