@@ -16,6 +16,8 @@ uptime; free -m; nproc; cat /proc/loadavg
 
 **修复**：ECS 控制台「重启」→ 不勾「强制重启实例」（走软重启）→ 确定 → 完成阿里云安全验证。恢复过程 `healthz` 依次 521（源站关闭）→ 502（服务启动中）→ 200；约 1.5 分钟恢复。重启后 `load average 6.10→1.91→0.66`、可用内存 460MB、5 个 pm2 服务全部 online，原 bookkeeping 接口从 73 秒降到 1.5 秒（403 为正常鉴权响应）。
 
+事发前 5 分钟（UTC 12:15–12:20）的 access log 显示请求扎堆：`ai` namespace **123 个**、`page` **87 个**、`bookkeeping` 14 个，其中 12:16:04 单秒并发十几个 ai/notebook/page POST（各耗时 ~900ms）。全天 ai 请求 8595 个。呈浏览器批量调用/重试特征，是压垮 2 核机器的直接负载来源；但日志只记 namespace 不记 URL，无法锁定具体功能。知识库队列表 `knowledge_upload_queue` 事发时段无新增（349 条中 338 条为历史 submitted），`knowledge_codex_calls` 该时段为 0，故排除后台队列，指向前端批量 AI 请求。
+
 **教训**：
 1. 接口超时先看**是不是所有接口一起慢**：是则查整机负载（`uptime`/`free`/`nproc`），别钻进单个接口的 SQL 或算法。
 2. `ping 通 + HTTP/SSH 全超时 + 云监控无数据` 三连出现，基本可判系统级过载/假死，此时 SSH 工具一律失效，必须走 VNC（不依赖 sshd）。
