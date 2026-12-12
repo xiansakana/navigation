@@ -74,13 +74,11 @@ export function createMonitor({ store, quotes, onSnapshot, refreshFx, publish = 
   }
 
   async function suggestLeaps(evalResult) {
-    const expiries = evalResult.leaps?.expiries || [];
+    const window = evalResult.leaps?.expiryWindow;
     const band = evalResult.leaps?.medium;
-    if (!band || !expiries.length) return [];
-    const first = expiries[0];
-    const last = expiries[expiries.length - 1];
+    if (!band || !window?.from || !window?.to) return [];
     return quotes.searchLeapCalls('QQQ', evalResult.leaps?.shallow?.low || band.low,
-      evalResult.leaps?.deep?.high || band.high, first.expiry, last.expiry);
+      evalResult.leaps?.deep?.high || band.high, window.from, window.to);
   }
 
   async function tick(opts = {}) {

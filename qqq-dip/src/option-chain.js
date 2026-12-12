@@ -10,7 +10,10 @@ export function parseCboeCalls(data) {
     if (!match || !Number.isFinite(bid) || !Number.isFinite(ask) || bid < 0 || ask <= 0 || ask < bid) return [];
     return [{ ticker: 'O:' + row.option, underlying: 'QQQ',
       expiry: `20${match[1]}-${match[2]}-${match[3]}`, strike: Number(match[4]) / 1000,
-      sharesPerContract: 100, bid, ask, asOf, source: 'cboe-delayed', delayed: true }];
+      sharesPerContract: 100, bid, ask, asOf,
+      volume: Number.isFinite(Number(row.volume)) ? Number(row.volume) : null,
+      openInterest: Number.isFinite(Number(row.open_interest)) ? Number(row.open_interest) : null,
+      source: 'cboe-delayed', delayed: true }];
   });
 }
 
@@ -63,6 +66,9 @@ export function parseAlpacaOptions(data) {
       bid,
       ask,
       asOf,
+      volume: Number.isFinite(Number(snapshot?.dailyBar?.v)) ? Number(snapshot.dailyBar.v) : null,
+      openInterest: Number.isFinite(Number(snapshot?.openInterest ?? snapshot?.open_interest))
+        ? Number(snapshot.openInterest ?? snapshot.open_interest) : null,
       source: 'alpaca-indicative',
       indicative: true
     }];

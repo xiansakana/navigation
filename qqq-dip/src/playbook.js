@@ -201,21 +201,22 @@ export function monthsBetween(from, to) {
   return (to.getTime() - from.getTime()) / (30.4375 * 86400000);
 }
 
-export function januaryLeapExpiries(from = new Date()) {
-  const out = [];
-  const y0 = from.getUTCFullYear();
-  for (let y = y0; y <= y0 + 3; y++) {
-    const expiry = thirdFriday(y, 0);
-    const months = monthsBetween(from, expiry);
-    if (months >= 12 && months <= 21) {
-      out.push({
-        year: y,
-        expiry: expiry.toISOString().slice(0, 10),
-        months: Math.round(months * 10) / 10
-      });
-    }
-  }
-  return out;
+function addUtcMonths(date, months) {
+  const firstOfTargetMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
+  const year = firstOfTargetMonth.getUTCFullYear();
+  const month = firstOfTargetMonth.getUTCMonth();
+  const day = Math.min(date.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
+  return new Date(Date.UTC(year, month, day, date.getUTCHours(), date.getUTCMinutes(),
+    date.getUTCSeconds(), date.getUTCMilliseconds()));
+}
+
+export function optionExpiryWindow(from = new Date()) {
+  const start = from instanceof Date ? from : new Date(from);
+  if (!Number.isFinite(start.getTime())) return null;
+  return {
+    from: addUtcMonths(start, 12).toISOString().slice(0, 10),
+    to: addUtcMonths(start, 21).toISOString().slice(0, 10)
+  };
 }
 
 export function roundStrike(spot, mult, step = 5) {
@@ -342,12 +343,12 @@ export function emptyRound() {
   };
 }
 
-function allocationText(tier, vxnGate, spot, B, usd, pctB, variant = 'default') {
+function allocationText(tier, vxnGate, spot, B, usd, pctB, variant = 'default', now = new Date()) {
   const bandM = mediumOtmBand(spot);
   const bandD = deepOtmBand(spot);
   const bandS = shallowOtmBand(spot);
-  const leaps = januaryLeapExpiries();
-  const leapHint = leaps.length ? leaps.map((x) => x.expiry).join(' / ') : '下一期有量 1 月 LEAP';
+  const expiryWindow = optionExpiryWindow(now);
+  const expiryHint = expiryWindow ? `${expiryWindow.from} 至 ${expiryWindow.to} 内实际挂牌的到期日` : '剩余 12–21 个月';
   // Percent of B only — dollar amounts belong in the masked「金额」column.
   const budgetPct = `动用 ${formatPctB(pctB)}%B。`;
   const rightPct = formatPctB((BAG_RATIOS[variant] || BAG_RATIOS.default).right);
@@ -360,7 +361,7 @@ function allocationText(tier, vxnGate, spot, B, usd, pctB, variant = 'default') 
     T1: `只买正股（${cnyFirst}最多 20% 可换成 SPY）。禁止任何期权、TQQQ、SOXL。`,
     T2: vxnGate.blocked
       ? `全部改买正股（${cnyFirst}）。`
-      : `约 70–80% 正股 + 20–30% 中虚值 Call（12–21 个月、虚值 25–40%，行权价约 ${bandM?.low ?? '—'}–${bandM?.high ?? '—'}，到期 ${leapHint}）。${cnyFirst}禁止 50%+ 虚值、剩余不足 9 个月。`,
+      : `约 70–80% 正股 + 20–30% 中虚值 Call（剩余 12–21 个月、虚值 25–40%，行权价约 ${bandM?.low ?? '—'}–${bandM?.high ?? '—'}；从 ${expiryHint} 中筛选）。${cnyFirst}禁止 50%+ 虚值、剩余不足 9 个月。`,
     T3: vxnGate.blocked
       ? `全部改买正股（${cnyFirst}）。`
       : `约 50–60% 正股 + 30–40% 中虚值（${bandM?.low ?? '—'}–${bandM?.high ?? '—'}）+ 约 10% 深虚值（${bandD?.low ?? '—'}–${bandD?.high ?? '—'}，累计深虚值 ≤8%B）。${cnyFirst}禁止 All-in SOXL。`,
@@ -686,7 +687,7 @@ export function evaluate(input) {
       if (status === 'idle' || status === 'intraday') status = status === 'intraday' ? 'intraday' : 'locked';
     }
 
-    const rec = allocationText(id, vxnGate, qqq.price, B, usd, pctB, variant);
+    const rec = allocationText(id, vxnGate, qqq.price, B, usd, pctB, variant, input.now || new Date());
 
     if (status === 'confirmed') {
       alerts.push({
@@ -853,7 +854,7 @@ export function evaluate(input) {
   const usdCnyRate = Number(input.usdCnyRate) || 0;
   const cnyProxy = input.cnyProxy ? statsFromMarket(input.cnyProxy) : null;
   const leapsMeta = {
-    expiries: januaryLeapExpiries(input.now || new Date()),
+    expiryWindow: optionExpiryWindow(input.now || new Date()),
     medium: mediumOtmBand(qqq.price),
     deep: deepOtmBand(qqq.price),
     shallow: shallowOtmBand(qqq.price)
@@ -916,17 +917,6 @@ export function formatOccSymbol(underlying, expiry, strike, type = 'C') {
   return `${String(underlying).toUpperCase()}${yy}${mm}${dd}${type}${String(strikeInt).padStart(8, '0')}`;
 }
 
-function pickSuggestedContract(suggestedContracts, band) {
-  if (!Array.isArray(suggestedContracts) || !suggestedContracts.length || !band) return null;
-  const inBand = suggestedContracts.filter((c) => c.strike >= band.low && c.strike <= band.high);
-  const list = inBand;
-  const mid = (band.low + band.high) / 2;
-  return list.reduce((best, c) => {
-    if (!best) return c;
-    return Math.abs(c.strike - mid) < Math.abs(best.strike - mid) ? c : best;
-  }, null);
-}
-
 function equityLeg(symbol, usd, price, note, pct, extras = {}) {
   const px = Number(price);
   const budget = roundMoney(usd);
@@ -957,7 +947,7 @@ function equityLeg(symbol, usd, price, note, pct, extras = {}) {
 
 function callLeg({ underlying, expiry, strike, usd, spot, note, pct, otmClass, contract }) {
   const strikeNum = Number(strike);
-  const expiryDate = contract?.expiry || expiry;
+  const expiryDate = contract?.expiry || expiry || null;
   const occ = contract?.ticker || formatOccSymbol(underlying, expiryDate, strikeNum, 'C');
   return {
     kind: 'call',
@@ -989,9 +979,12 @@ function splitBudget(totalUsd, parts) {
   });
 }
 
-function defaultLeapExpiry(ev) {
-  const expiries = ev.leaps?.expiries || [];
-  return expiries[0]?.expiry || null;
+function callExpiryCriteria(leaps = {}) {
+  if (leaps.expiryWindow?.from && leaps.expiryWindow?.to) {
+    return { expiryWindow: leaps.expiryWindow };
+  }
+  // Continue accepting snapshots written by older service versions during rolling upgrades.
+  return { expiries: (leaps.expiries || []).map((row) => typeof row === 'string' ? row : row.expiry) };
 }
 
 function strikeFromBand(band, spot) {
@@ -1117,7 +1110,7 @@ function previewRemainingPlan(ev, tier, plan, suggestedContracts) {
       const band = leg.otmClass === 'deep' ? deepOtmBand(spot)
         : ['shallow', 'shallow-medium'].includes(leg.otmClass) ? shallowOtmBand(spot) : mediumOtmBand(spot);
       const reference = selectAffordableCall(quotes, {
-        band, expiries: (ev.leaps?.expiries || []).map((row) => row.expiry), budget: 0
+        band, ...callExpiryCriteria(ev.leaps), budget: 0
       });
       const reason = plan.inFlight ? '计划写入待核对' : tier.pendingClose ? '期权待收盘确认'
         : optionEntryBlock(tier, ev.qqq) || (leg.pendingOption ? '期权预算待用，等待计划更新' : '请在成交/计划核对最新卖价');
@@ -1173,12 +1166,6 @@ export function buildBuyPreview(ev, suggestedContracts = []) {
   const medium = leaps.medium || mediumOtmBand(spot);
   const deep = leaps.deep || deepOtmBand(spot);
   const shallow = leaps.shallow || shallowOtmBand(spot);
-  const leapExpiry = defaultLeapExpiry(ev);
-  const mediumContract = pickSuggestedContract(suggestedContracts, medium);
-  const deepContract = pickSuggestedContract(
-    suggestedContracts.filter((c) => c.strike >= deep.low && c.strike <= deep.high),
-    deep
-  ) || pickSuggestedContract(suggestedContracts, deep);
 
   const legs = [];
   const notes = [];
@@ -1233,20 +1220,19 @@ export function buildBuyPreview(ev, suggestedContracts = []) {
     } else {
       const parts = splitBudget(totalUsd, [
         { pct: 75, tag: 'equity', note: '约 75% 正股' },
-        { pct: 25, tag: 'call-medium', note: '约 25% 中虚值 LEAP Call' }
+        { pct: 25, tag: 'call-medium', note: '约 25% 中虚值长期 Call' }
       ]);
       finishEquityThenCalls(
         [{ usd: parts[0].usd, pct: 75, note: parts[0].note }],
         [{
           underlying: 'QQQ',
-          expiry: mediumContract?.expiry || leapExpiry,
-          strike: mediumContract?.strike || strikeFromBand(medium, spot),
+          expiry: null,
+          strike: strikeFromBand(medium, spot),
           usd: parts[1].usd,
           spot,
           note: parts[1].note,
           pct: 25,
-          otmClass: 'medium',
-          contract: mediumContract
+          otmClass: 'medium'
         }]
       );
     }
@@ -1264,44 +1250,41 @@ export function buildBuyPreview(ev, suggestedContracts = []) {
         [
           {
             underlying: 'QQQ',
-            expiry: mediumContract?.expiry || leapExpiry,
-            strike: mediumContract?.strike || strikeFromBand(medium, spot),
+            expiry: null,
+            strike: strikeFromBand(medium, spot),
             usd: parts[1].usd,
             spot,
             note: '约 35% 中虚值 Call',
             pct: 35,
-            otmClass: 'medium',
-            contract: mediumContract
+            otmClass: 'medium'
           },
           {
             underlying: 'QQQ',
-            expiry: deepContract?.expiry || leapExpiry,
-            strike: deepContract?.strike || strikeFromBand(deep, spot),
+            expiry: null,
+            strike: strikeFromBand(deep, spot),
             usd: parts[2].usd,
             spot,
             note: '约 10% 深虚值（累计深虚值 ≤8%B）',
             pct: 10,
-            otmClass: 'deep',
-            contract: deepContract
+            otmClass: 'deep'
           }
         ]
       );
     }
   } else if (id === 'T4') {
     const parts = splitBudget(totalUsd, [{ pct: 80 }, { pct: 20 }]);
-    if (!blocked && leapExpiry) {
+    if (!blocked) {
       finishEquityThenCalls(
         [{ usd: parts[0].usd, pct: 80, note: '补左侧：正股为主' }],
         [{
           underlying: 'QQQ',
-          expiry: mediumContract?.expiry || leapExpiry,
-          strike: mediumContract?.strike || strikeFromBand(medium, spot),
+          expiry: null,
+          strike: strikeFromBand(medium, spot),
           usd: parts[1].usd,
           spot,
           note: '停止再加同一张深虚值；可加中虚值',
           pct: 20,
-          otmClass: 'medium',
-          contract: mediumContract
+          otmClass: 'medium'
         }]
       );
     } else {
@@ -1317,19 +1300,18 @@ export function buildBuyPreview(ev, suggestedContracts = []) {
     finishEquityThenCalls([{ usd: totalUsd, pct: 100, note: '只加正股' }]);
   } else if (id === 'T6' || id === 'T7') {
     const parts = splitBudget(totalUsd, [{ pct: 70 }, { pct: 30 }]);
-    if (!blocked && leapExpiry) {
+    if (!blocked) {
       finishEquityThenCalls(
         [{ usd: parts[0].usd, pct: 70, note: '约 70% 正股' }],
         [{
           underlying: 'QQQ',
-          expiry: mediumContract?.expiry || leapExpiry,
-          strike: mediumContract?.strike || strikeFromBand(shallow, spot),
+          expiry: null,
+          strike: strikeFromBand(shallow, spot),
           usd: parts[1].usd,
           spot,
           note: '约 30% 按新现货的浅/中虚值 Call',
           pct: 30,
-          otmClass: 'shallow-medium',
-          contract: mediumContract
+          otmClass: 'shallow-medium'
         }]
       );
     } else {
@@ -1348,14 +1330,13 @@ export function buildBuyPreview(ev, suggestedContracts = []) {
         [{ usd: parts[0].usd, pct: 80, note: '正股为主' }],
         [{
           underlying: 'QQQ',
-          expiry: mediumContract?.expiry || leapExpiry,
-          strike: mediumContract?.strike || strikeFromBand(shallow, spot),
+          expiry: null,
+          strike: strikeFromBand(shallow, spot),
           usd: parts[1].usd,
           spot,
           note: '不超过本档一半的中浅虚值 Call',
           pct: 20,
-          otmClass: 'shallow',
-          contract: mediumContract
+          otmClass: 'shallow'
         }]
       );
     }
@@ -1369,7 +1350,7 @@ export function buildBuyPreview(ev, suggestedContracts = []) {
       : ['shallow', 'shallow-medium'].includes(leg.otmClass) ? shallow : medium;
     const waitReason = tier.pendingClose ? '期权待收盘确认，保留预算' : optionPriceBlock;
     const selection = waitReason ? { skipped: true, shares: 0, reason: waitReason } : selectAffordableCall(suggestedContracts, {
-      band, expiries: (leaps.expiries || []).map((e) => e.expiry), budget: Math.min(leg.usd, optionCash)
+      band, ...callExpiryCriteria(leaps), budget: Math.min(leg.usd, optionCash)
     });
     Object.assign(leg, selection);
     const plan = ev.round?.executionPlans?.[id];
@@ -1397,6 +1378,11 @@ export function buildBuyPreview(ev, suggestedContracts = []) {
         contractsHint: `${selection.shares}张（未含手续费）` });
       optionCash -= leg.usd;
     } else {
+      if (selection.referenceContract) {
+        leg.expiry = selection.referenceContract.expiry;
+        leg.strike = selection.referenceContract.strike;
+        leg.otmPct = otmPct(leg.strike, spot);
+      }
       leg.occSymbol = '';
       leg.contractsHint = selection.reason;
       notes.push(`${selection.reason}；本腿预算 $${leg.usd.toFixed(2)}${selection.minimumCost != null ? `，最低一张约 $${selection.minimumCost.toFixed(2)}` : ''}。不挪用其他预算，不放宽期限或虚值范围。`);

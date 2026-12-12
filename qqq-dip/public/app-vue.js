@@ -1,13 +1,13 @@
 const params = new URLSearchParams(location.search);
 
 function loadLegacy() {
-  return import('./app.js?v=indicative-options-1');
+  return import('./app.js?v=option-expiry-window-1');
 }
 
 if (params.get('legacy') === '1') {
   loadLegacy().catch((error) => console.error(error));
 } else {
-  import('./generated/dip-page.js?v=indicative-options-1')
+  import('./generated/dip-page.js?v=option-expiry-window-1')
     .then((module) => module.mountDipPage())
     .catch((error) => {
       console.error('Vue 抄底页加载失败，回退旧脚本', error);

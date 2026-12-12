@@ -7,7 +7,8 @@ function selectForLeg(ev, leg, budget, contracts = ev.suggestedContracts || []) 
     : ['shallow', 'shallow-medium'].includes(leg.otmClass) ? shallowOtmBand(ev.qqq?.price)
       : mediumOtmBand(ev.qqq?.price);
   return selectAffordableCall(contracts, { band,
-    expiries: (ev.leaps?.expiries || []).map((e) => e.expiry), budget });
+    expiryWindow: ev.leaps?.expiryWindow,
+    expiries: (ev.leaps?.expiries || []).map((e) => typeof e === 'string' ? e : e.expiry), budget });
 }
 
 function confirmedPlans(round, ev) {

@@ -778,8 +778,12 @@ function renderSymbols() {
   const leaps = ev.leaps;
   const contracts = (ev.suggestedContracts || []).slice(0, 6)
     .map((c) => `${c.expiry} ${fmtPrice(c.strike)}C`).join(' · ');
+  const expiries = [...new Set((ev.suggestedContracts || []).map((c) => c.expiry).filter(Boolean))].sort();
+  const window = leaps?.expiryWindow;
+  const range = window?.from && window?.to ? `${window.from}–${window.to}` : '—';
+  const listed = expiries.length ? `行情链返回到期日：${expiries.join(' / ')}` : '暂未取得期限内合约报价';
   $('#leap-hint').textContent = leaps?.medium
-    ? `中虚值行权价约 ${fmtPrice(leaps.medium.low)}–${fmtPrice(leaps.medium.high)}；1 月 LEAP：${(leaps.expiries || []).map((x) => x.expiry).join(' / ') || '—'}。${contracts ? `链上有量参考：${contracts}` : ''}`
+    ? `中虚值行权价约 ${fmtPrice(leaps.medium.low)}–${fmtPrice(leaps.medium.high)}；期限筛选 12–21 个月（${range}），只从行情链实际挂牌合约中选。${listed}${contracts ? `。报价参考：${contracts}` : ''}`
     : '';
 }
 

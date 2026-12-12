@@ -499,7 +499,7 @@ export function createQuoteService(config) {
     try {
       const rows = [];
       let next = url;
-      for (let page = 0; next && page < 3; page++) {
+      for (let page = 0; next && page < 12; page++) {
         const data = await requestMassive(next);
         rows.push(...(data.results || []));
         if (!data.next_url) break;
@@ -507,13 +507,17 @@ export function createQuoteService(config) {
         if (more.origin !== 'https://api.polygon.io' || more.username || more.password) throw new Error('期权链分页地址无效');
         more.searchParams.delete('apiKey');
         next = more.href;
+        if (page === 11) throw new Error('Polygon 期权链超过分页安全上限');
       }
       return rows.map((r) => {
         const c = r.details || {};
         const timestamp = Number(r.last_quote?.last_updated);
         return { ticker: c.ticker, strike: c.strike_price, expiry: c.expiration_date, source: 'polygon-option',
           underlying: u, sharesPerContract: c.shares_per_contract,
+          bid: Number(r.last_quote?.bid),
           ask: Number(r.last_quote?.ask),
+          volume: Number(r.day?.volume),
+          openInterest: Number(r.open_interest),
           asOf: timestamp > 0 && Number.isFinite(timestamp) ? new Date(timestamp / 1e6).toISOString() : null };
       });
     } catch (error) { throw error; }

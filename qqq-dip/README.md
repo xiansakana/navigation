@@ -33,7 +33,7 @@ Portal 反代路径：`/stock-manage/dip/`（持仓页顶部 Tab 进入）。
 | `server.port` | 默认 `5001` |
 | `dbPath` | 默认 `data/qqq-dip.db`（实际写入同名 `.json`，与持仓库隔离） |
 | `finnhubApiKey` | 股票/日线；VXN 当前为 FRED 日收盘优先、Yahoo 回退 |
-| `polygonApiKey` | 期权 snapshot 与 LEAP 合约列表 |
+| `polygonApiKey` | 期权 snapshot 与期限筛选范围内的 QQQ Call 合约链 |
 | `notify.qq.url` | 默认 `http://127.0.0.1:8787/notify` |
 
 页面 **B（B₀）** 为本轮固定预算，启动时按美元现金 + 人民币现金/汇率锁定；与当前现金余额分开。买入后不缩小后续档位预算，轮内回款/追加资金不扩大比例。轮次启动同时固定参考高点及策略比例；重置后重新计算。旧轮次按余额＋已登记投入估算迁移，存在出入金时须核对。
