@@ -44,7 +44,10 @@ export function stats(rets, nav){
 }
 export function backtest(LOW, HIGH, opt){
   opt=opt||{};
-  const init=opt.init||'cyb';
+  // 开局默认空仓（现金）：起点若比值落在阈值带内，说明策略没有发出任何买入信号，
+  // 此时应持币等待，而不是凭空假设满仓某个指数（那会白吃开局区间的涨跌，严重污染回测）。
+  // 仍可传 'cyb' / 'hl' 做「假设开局满仓」的敏感性对照。
+  const init=opt.init||'cash';
   const shift=(opt.shift==null)?1:opt.shift;
   const costBps=(opt.cost==null)?10:opt.cost;
   // 数据源：默认用内嵌历史数据，可用 opt.data 传入接口拉取的最新序列覆盖
@@ -77,7 +80,8 @@ export function backtest(LOW, HIGH, opt){
     if(tr && i>0) trades++;  // 首笔建仓不计入调仓次数以对齐Python turnover.sum()? Python首笔计入→下面单独处理
     turnover[i]=tr?1:0;
     const cost=(i===0||!tr)?0:cr;
-    const ar=(i===0)?0:(pos[i]==='cyb'?rcyb[i]:rhl[i]);
+    // 现金仓位当日收益为 0；只有 cyb/hl 参与涨跌
+    const ar=(i===0)?0:(pos[i]==='cyb'?rcyb[i]:pos[i]==='hl'?rhl[i]:0);
     const sr=ar-cost;
     if(i>0) sret.push(sr);
     vS*=(1+sr); vC*=(1+rcyb[i]); vH*=(1+rhl[i]); vF*=(1+0.5*rcyb[i]+0.5*rhl[i]);

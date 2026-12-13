@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { DATA } from '../public/backtest/data.js';
 import { backtest, stdArr, stats, calcHoldSegments, calcDrawdowns, mergeSeries } from '../public/backtest/engine.js';
 
-const DEFAULT_OPT = { cost: 10, shift: 1, init: 'cyb' };
+// 与 Claw 原版对照：显式「开局满仓创业板」，用于验证数值计算与参考实现一致。
+const CLAW_OPT = { cost: 10, shift: 1, init: 'cyb' };
+// 策略正确默认：开局空仓，由阈值首次触发才建仓（不传 init 即走引擎默认）。
+const DEFAULT_OPT = { cost: 10, shift: 1 };
 
 test('内嵌历史数据完整且已对齐', () => {
   assert.equal(DATA.dates.length, 3385);
@@ -15,8 +18,8 @@ test('内嵌历史数据完整且已对齐', () => {
   assert.ok(DATA.hl.every((x) => Number.isFinite(x) && x > 0));
 });
 
-test('原始参数 0.19/0.34 的结果与 Claw 计算器一致', () => {
-  const r = backtest(0.19, 0.34, DEFAULT_OPT);
+test('原始参数 0.19/0.34 在「开局满仓创业板」假设下与 Claw 计算器一致', () => {
+  const r = backtest(0.19, 0.34, CLAW_OPT);
   assert.deepEqual(r.stats.strategy, {
     total: 1947.49, cagr: 25.2, vol: 26.62, sharpe: 0.978,
     sortino: 1.344, mdd: -44.7, calmar: 0.564
@@ -28,21 +31,43 @@ test('原始参数 0.19/0.34 的结果与 Claw 计算器一致', () => {
   assert.equal(r.exposure, 53.29);
 });
 
-test('默认参数 0.16/0.37 优于原始 0.19/0.34', () => {
+test('默认开局为现金：首个持仓段是空仓且收益为 0', () => {
+  const r = backtest(0.16, 0.37, DEFAULT_OPT);
+  assert.equal(r.pos[0], 'cash', '带内起步时应空仓，不能凭空满仓某个指数');
+  assert.equal(r.holdSegments[0].asset, 'cash');
+  assert.equal(r.holdSegments[0].ret, 0, '空仓段收益必须为 0');
+  assert.equal(r.holdSegments[0].start, '2013-01-04');
+  assert.equal(r.holdSegments[0].end, '2014-01-27', '首次触发在 2014-01-27（比值突破 0.37）');
+  assert.equal(r.holdSegments[1].asset, 'hl', '首次信号为转红利低波');
+});
+
+test('空仓开局不会凭空吃到起点区间涨幅，年化低于「满仓创业板」假设', () => {
+  const cash = backtest(0.16, 0.37, DEFAULT_OPT);
+  const fullCyb = backtest(0.16, 0.37, CLAW_OPT);
+  assert.equal(cash.stats.strategy.cagr, 23.75);
+  assert.ok(
+    cash.stats.strategy.cagr < fullCyb.stats.strategy.cagr,
+    '2013-2014 空仓期错过的创业板涨幅，正是旧默认值虚高的来源'
+  );
+});
+
+test('默认参数 0.16/0.37 相对原始 0.19/0.34 是风险调整更优，而非收益更高', () => {
   const best = backtest(0.16, 0.37, DEFAULT_OPT);
   const origin = backtest(0.19, 0.34, DEFAULT_OPT);
-  assert.equal(best.stats.strategy.cagr, 30.76);
-  assert.ok(best.stats.strategy.cagr > origin.stats.strategy.cagr);
+  // 修正开局假设后，0.16/0.37 的年化并不更高（23.75 < 25.19），
+  // 但回撤更小、夏普与卡玛更高 —— 这才是它作为默认值的真实理由。
   assert.ok(best.stats.strategy.mdd > origin.stats.strategy.mdd, '最大回撤应更小');
+  assert.ok(best.stats.strategy.sharpe > origin.stats.strategy.sharpe, '夏普应更高');
+  assert.ok(best.stats.strategy.calmar > origin.stats.strategy.calmar, '卡玛应更高');
 });
 
 test('细扫最优 0.15/0.38 的年化高于默认 0.16/0.37', () => {
   const tuned = backtest(0.15, 0.38, DEFAULT_OPT);
   const preset = backtest(0.16, 0.37, DEFAULT_OPT);
-  assert.equal(tuned.stats.strategy.cagr, 32.22);
+  assert.equal(tuned.stats.strategy.cagr, 24.8);
   assert.ok(tuned.stats.strategy.cagr > preset.stats.strategy.cagr);
   // 0.383 起参数断崖，验证 0.38 是最优边界
-  assert.ok(backtest(0.15, 0.383, DEFAULT_OPT).stats.strategy.cagr < 25);
+  assert.ok(backtest(0.15, 0.383, DEFAULT_OPT).stats.strategy.cagr < 20);
 });
 
 test('回测结果带出切片后的点位序列，供交易明细表使用', () => {
@@ -65,7 +90,7 @@ test('持仓段连续、首尾覆盖全区间，且切换次数与交易数一�
     assert.equal(r.holdSegments[i].si, r.holdSegments[i - 1].ei + 1);
     assert.notEqual(r.holdSegments[i].asset, r.holdSegments[i - 1].asset);
   }
-  assert.ok(r.holdSegments.every((s) => ['cyb', 'hl'].includes(s.asset) && s.bars > 0));
+  assert.ok(r.holdSegments.every((s) => ['cyb', 'hl', 'cash'].includes(s.asset) && s.bars > 0));
 });
 
 test('回撤区间均为真实水下段，按跌幅降序且跌幅不超过 5%', () => {
@@ -106,17 +131,32 @@ test('执行延迟改变信号时机，进而改变调仓结果', () => {
 });
 
 test('初始持仓决定首段，且切换后序列仍连续完整', () => {
+  const fromCash = backtest(0.15, 0.37, { ...DEFAULT_OPT, init: 'cash' });
   const fromCyb = backtest(0.15, 0.37, { ...DEFAULT_OPT, init: 'cyb' });
   const fromHl = backtest(0.15, 0.37, { ...DEFAULT_OPT, init: 'hl' });
+  assert.equal(fromCash.holdSegments[0].asset, 'cash');
   assert.equal(fromCyb.holdSegments[0].asset, 'cyb');
   assert.equal(fromHl.holdSegments[0].asset, 'hl');
-  for (const r of [fromCyb, fromHl]) {
+  assert.equal(fromCash.holdSegments[0].ret, 0, '空仓首段收益为 0');
+  for (const r of [fromCash, fromCyb, fromHl]) {
     assert.equal(r.holdSegments[0].si, 0);
     assert.equal(r.holdSegments[r.holdSegments.length - 1].ei, r.dates.length - 1);
     for (let i = 1; i < r.holdSegments.length; i++) {
       assert.equal(r.holdSegments[i].si, r.holdSegments[i - 1].ei + 1);
     }
   }
+});
+
+test('空仓期间净值不变，建仓后才开始跟随所选指数', () => {
+  const r = backtest(0.16, 0.37, DEFAULT_OPT);
+  const firstNonCash = r.pos.findIndex((p) => p !== 'cash');
+  assert.ok(firstNonCash > 0, '应存在一段空仓期');
+  // 空仓期到 pos[firstNonCash-1] 为止；pos[firstNonCash] 已是建仓首日（T 日信号、T+1 执行）
+  for (let i = 0; i < firstNonCash; i++) {
+    assert.equal(r.navS[i], 1, `第 ${i} 个交易日仍空仓，净值应保持 1`);
+  }
+  // 建仓后净值开始变动
+  assert.notEqual(r.navS[firstNonCash + 2], r.navS[firstNonCash]);
 });
 
 test('参数网格在每个组合上都产出有限年化收益', () => {

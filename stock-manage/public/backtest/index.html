@@ -61,8 +61,8 @@
           <div class="bt-seg" id="shiftSeg"><button type="button" data-v="0">0</button><button type="button" data-v="1" class="on">1</button><button type="button" data-v="2">2</button></div>
         </div>
         <div class="bt-field">
-          <span class="bt-field-label">回测起点持仓（仅第一天，尚无交易时）</span>
-          <div class="bt-seg" id="initSeg"><button type="button" data-v="cyb" class="on">创业板</button><button type="button" data-v="hl">红利低波</button></div>
+          <span class="bt-field-label">开局状态（带内无信号时；后两项仅作对照）</span>
+          <div class="bt-seg" id="initSeg"><button type="button" data-v="cash" class="on">空仓等信号</button><button type="button" data-v="cyb">满仓创业板</button><button type="button" data-v="hl">满仓红利</button></div>
         </div>
       </div>
       <div class="bt-rule" id="ruleNote"></div>
@@ -87,7 +87,7 @@
         <div class="bt-kpi"><div class="bt-kpi-v" id="kSharpe">—</div><div class="bt-kpi-l">夏普比率</div></div>
         <div class="bt-kpi"><div class="bt-kpi-v" id="kCalmar">—</div><div class="bt-kpi-l">卡玛比率</div></div>
         <div class="bt-kpi"><div class="bt-kpi-v" id="kTrade">—</div><div class="bt-kpi-l">调仓次数</div></div>
-        <div class="bt-kpi"><div class="bt-kpi-v" id="kExpo">—</div><div class="bt-kpi-l">持有创业板时间</div></div>
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kExpo">—</div><div class="bt-kpi-l">空仓时间</div></div>
       </div>
     </section>
 
@@ -151,6 +151,6 @@
 
   <script src="/skeleton/skeleton.js?v=1"></script>
   <script src="../vendor/echarts.min.js"></script>
-  <script type="module" src="./app.js?v=backtest-persist2-20261213"></script>
+  <script type="module" src="./app.js?v=backtest-cash-init-20261213"></script>
 </body>
 </html>

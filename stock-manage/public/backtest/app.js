@@ -12,7 +12,7 @@ const ddChart = echarts.init($('ddchart'));
 
 const START = DATA.dates[0];
 const END = DATA.dates[DATA.dates.length - 1];
-const cur = { low: 0.16, high: 0.37, cost: 10, shift: 1, init: 'cyb', start: START, end: END, data: null };
+const cur = { low: 0.16, high: 0.37, cost: 10, shift: 1, init: 'cash', start: START, end: END, data: null };
 
 // 从 CSS 变量取当前主题颜色；red=涨 green=跌（A 股习惯），与股票管理主题一致。
 function themeColors() {
@@ -61,7 +61,8 @@ function render() {
   $('kSharpe').textContent = s.sharpe;
   $('kCalmar').textContent = s.calmar == null ? '—' : s.calmar;
   $('kTrade').textContent = r.tradeIdx.length;
-  $('kExpo').textContent = r.exposure + '%';
+  // 空仓时间占比：策略躺到场外的比例，比"创业板暴露度"更能说明轮动特性
+  $('kExpo').textContent = (r.pos.filter((p) => p === 'cash').length / r.pos.length * 100).toFixed(1) + '%';
 
   const idx = step(r.dates);
   const dts = idx.map((i) => r.dates[i]);
@@ -76,7 +77,9 @@ function render() {
     let b = dt2cat[seg.end];
     if (a == null) a = idx.reduce((best, v, k) => Math.abs(v - seg.si) < Math.abs(idx[best] - seg.si) ? k : best, 0);
     if (b == null) b = idx.reduce((best, v, k) => Math.abs(v - seg.ei) < Math.abs(idx[best] - seg.ei) ? k : best, 0);
-    const col = seg.asset === 'cyb' ? rgba(C.red, 0.13) : rgba(C.green, 0.13);
+    const col = seg.asset === 'cyb' ? rgba(C.red, 0.13)
+      : seg.asset === 'hl' ? rgba(C.green, 0.13)
+      : rgba('#787878', 0.06); // 空仓段极浅中性灰，避免与两个指数混淆
     holdAreas.push([{ xAxis: dts[a], itemStyle: { color: col }, label: { show: false } }, { xAxis: dts[b] }]);
   });
   navChart.setOption({
@@ -132,8 +135,12 @@ function render() {
   // 持仓段表
   let ht = '<tr><th>#</th><th>起</th><th>止</th><th>持仓</th><th>交易日</th><th>区间收益%</th></tr>';
   r.holdSegments.forEach((g, i) => {
-    const pl = g.asset === 'cyb' ? '<span class="bt-pill cyb">创业板</span>' : '<span class="bt-pill hl">红利低波</span>';
-    ht += `<tr><td>${i + 1}</td><td>${g.start}</td><td>${g.end}</td><td>${pl}</td><td>${g.bars}</td><td class="${g.ret > 0 ? 'bt-up' : 'bt-down'}">${fmtPct(g.ret)}</td></tr>`;
+    const pl = g.asset === 'cyb' ? '<span class="bt-pill cyb">创业板</span>'
+      : g.asset === 'hl' ? '<span class="bt-pill hl">红利低波</span>'
+      : '<span class="bt-pill cash">空仓</span>';
+    // 空仓段收益恒为 0，用中性色，不要误标成"下跌"色
+    const retCls = g.ret > 0 ? 'bt-up' : g.ret < 0 ? 'bt-down' : '';
+    ht += `<tr><td>${i + 1}</td><td>${g.start}</td><td>${g.end}</td><td>${pl}</td><td>${g.bars}</td><td class="${retCls}">${fmtPct(g.ret)}</td></tr>`;
   });
   $('holdTable').innerHTML = ht;
 
@@ -141,8 +148,9 @@ function render() {
   let dt = '<tr><th>#</th><th>高点日</th><th>谷底日</th><th>回撤%</th><th>交易日</th><th>高点持仓</th><th>谷底持仓</th><th>恢复新高?</th></tr>';
   r.drawdowns.forEach((d, i) => {
     const days = d.troughI - d.peakI + 1;
-    const pa = d.holdAtPeak === 'cyb' ? '创业板' : '红利低波';
-    const pb = d.holdAtTrough === 'cyb' ? '创业板' : '红利低波';
+    const label = (a) => a === 'cyb' ? '创业板' : a === 'hl' ? '红利低波' : '空仓';
+    const pa = label(d.holdAtPeak);
+    const pb = label(d.holdAtTrough);
     dt += `<tr><td>${i + 1}</td><td>${d.peakDate}</td><td>${d.troughDate}</td><td class="bt-down"><b>${d.ddPct}%</b></td><td>${days}</td><td>${pa}</td><td>${pb}</td><td>${d.recovered ? '是' : '否'}</td></tr>`;
   });
   $('ddTable').innerHTML = dt;
@@ -169,8 +177,8 @@ function render() {
           { yAxis: cur.high, label: { formatter: '上沿 ' + cur.high, color: C.green } }
         ] } },
       { name: '切换点', type: 'scatter', data: trigPts, symbolSize: 9, z: 10,
-        itemStyle: { color: (p) => p.data.asset === 'cyb' ? C.red : C.green, borderColor: '#fff', borderWidth: 1.5 },
-        tooltip: { formatter: (p) => `${p.data.value[0]}<br/>信号日比值 ${p.data.value[1]}<br/>→ 切换至 ${p.data.asset === 'cyb' ? '创业板' : '红利低波'}` } }
+        itemStyle: { color: (p) => p.data.asset === 'cyb' ? C.red : p.data.asset === 'hl' ? C.green : '#787878', borderColor: '#fff', borderWidth: 1.5 },
+        tooltip: { formatter: (p) => `${p.data.value[0]}<br/>信号日比值 ${p.data.value[1]}<br/>→ 切换至 ${p.data.asset === 'cyb' ? '创业板' : p.data.asset === 'hl' ? '红利低波' : '空仓'}` } }
     ]
   }, true);
 
@@ -202,7 +210,10 @@ function render() {
   let t = '<tr><th>执行日</th><th>触发比值(信号日)</th><th>切换后持仓</th><th>创业板点位</th><th>红利低波点位</th></tr>';
   r.tradeIdx.forEach((i) => {
     const sigRatio = i > 0 ? r.ratio[i - 1] : null;
-    const pill = r.pos[i] === 'cyb' ? '<span class="bt-pill cyb">创业板</span>' : '<span class="bt-pill hl">红利低波</span>';
+    const pillOf = (a) => a === 'cyb' ? '<span class="bt-pill cyb">创业板</span>'
+      : a === 'hl' ? '<span class="bt-pill hl">红利低波</span>'
+      : '<span class="bt-pill cash">空仓</span>';
+    const pill = pillOf(r.pos[i]);
     t += `<tr><td>${r.dates[i]}</td><td>${sigRatio == null ? '—' : sigRatio.toFixed(4)}</td><td>${pill}</td><td>${r.cyb[i].toFixed(1)}</td><td>${r.hl[i].toFixed(1)}</td></tr>`;
   });
   $('tradeTable').innerHTML = t;
@@ -306,7 +317,8 @@ function validate() {
 function updateRuleNote() {
   $('ruleNote').innerHTML =
     `<b>持仓规则</b>：比值 &lt; ${cur.low.toFixed(3)} → 全仓创业板；比值 &gt; ${cur.high.toFixed(3)} → 全仓红利低波；` +
-    '介于两者之间 → <b>维持上次持仓不变（不触发交易就不动）</b>。上方"回测起点持仓"仅决定第一天尚无交易时的初始状态，此后不再手动指定。';
+    '介于两者之间 → <b>维持上次持仓不变（不触发交易就不动）</b>。' +
+    '开局若比值落在带内、策略尚未发出任何信号，则<b>空仓等待</b>，直到首次触发阈值才建仓。';
 }
 
 // 图表尺寸跟随容器：全宽布局、窗口缩放、骨架屏收起都会改变容器宽度。
