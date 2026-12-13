@@ -88,3 +88,19 @@ test('目录不可写时降级为内存缓存，不抛错', () => {
   assert.deepEqual(loaded.dates, ['2026-01-05']);
   assert.equal(store.stat().rows, 1);
 });
+
+test('markChecked 只推进检查时间，不改动数据与 source', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-store-'));
+  const file = path.join(dir, 's.json');
+  const store = createBacktestSeriesStore(file);
+  store.seedIfEmpty({ dates: ['2026-01-05'], cyb: [100], hl: [200] }, { source: 'embedded-seed' });
+
+  const after = store.markChecked('2026-12-13T00:00:00.000Z');
+  assert.deepEqual(after.dates, ['2026-01-05'], '数据不能变');
+  assert.deepEqual(after.cyb, [100]);
+  assert.equal(after.source, 'embedded-seed', 'source 不能被改成 incremental');
+  assert.equal(after.lastCheckedAt, '2026-12-13T00:00:00.000Z');
+
+  assert.equal(store.load().lastCheckedAt, '2026-12-13T00:00:00.000Z', '应落盘');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

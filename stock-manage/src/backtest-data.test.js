@@ -102,3 +102,59 @@ test('loader 全量失败时回退内嵌种子并落库', async () => {
   assert.equal(d.stale, true);
   assert.ok(seeded, '应把内嵌数据 seed 落库');
 });
+
+test('增量更新失败时记录日志，且不影响本次返回本地数据', async () => {
+  const now = Date.parse('2026-12-13T00:00:00Z');
+  const logs = [];
+  const store = {
+    _data: {
+      dates: ['2026-12-10'], cyb: [1], hl: [2],
+      updatedAt: new Date(now - 7 * 3600 * 1000).toISOString(), source: 'local'
+    },
+    load() { return this._data; },
+    mergeIn() { throw new Error('不应落库'); },
+    seedIfEmpty() {},
+    stat() { return { rows: 1 }; }
+  };
+  const loader = createBacktestDataLoader(
+    async () => { throw new Error('network down'); },
+    () => now,
+    { store, logger: { warn: (m) => logs.push(m), info: (m) => logs.push(m) }, sleep: async () => {} }
+  );
+  const d = await loader.getData();
+  assert.deepEqual(d.dates, ['2026-12-10'], '失败时应照常返回本地数据');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(logs.some((m) => m.includes('增量更新失败')), '失败必须记录日志，不能静默');
+});
+
+test('无新交易日时推进检查时间，避免每轮检查都重复请求数据源', async () => {
+  let clock = Date.parse('2026-12-13T00:00:00Z');
+  const store = {
+    _data: {
+      dates: ['2026-12-11'], cyb: [1], hl: [2],
+      updatedAt: new Date(clock - 7 * 3600 * 1000).toISOString(), source: 'local'
+    },
+    load() { return this._data; },
+    mergeIn() { throw new Error('无新数据不应落库'); },
+    markChecked() { this._data.lastCheckedAt = new Date(clock).toISOString(); },
+    seedIfEmpty() {},
+    stat() { return { rows: 1 }; }
+  };
+  // 数据源返回的最后日期与本地相同 -> 无新增
+  const loader = createBacktestDataLoader(fakeFetchJson({
+    cybDays: [['2026-12-11', '1', '2', '2', '2']],
+    hlRows: [{ tradeDate: '20261211', close: 2 }]
+  }), () => clock, { store, sleep: async () => {} });
+
+  // 首轮：数据过期，应尝试请求
+  await loader.getData();
+  await new Promise((r) => setTimeout(r, 120));
+  assert.ok(store._data.lastCheckedAt, '无新数据时应推进检查时间');
+
+  // 1 小时后：仍在 TTL 内，不应再触发请求
+  const snapshot = JSON.stringify(store._data);
+  clock += 60 * 60 * 1000;
+  await loader.getData();
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(JSON.stringify(store._data), snapshot, 'TTL 内不应再改动或请求');
+});

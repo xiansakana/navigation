@@ -76,6 +76,17 @@ export function createBacktestSeriesStore(filePath) {
     return save(merged, meta);
   }
 
+  /**
+   * 只刷新「最近一次检查时间」，不动数据与 source。
+   * 用途：本轮增量没拉到新交易日（周末/盘中/数据源未发布）时也必须推进 TTL 基准，
+   * 否则 age 永远超阈值，定时器每轮都真的发请求，容易触发数据源限流。
+   */
+  function markChecked(at = new Date().toISOString()) {
+    const existing = load() || memory;
+    if (!existing) return null;
+    return save(existing, { source: existing.source, lastCheckedAt: at });
+  }
+
   function stat() {
     const data = load() || memory;
     if (!data) return null;
@@ -88,5 +99,5 @@ export function createBacktestSeriesStore(filePath) {
     };
   }
 
-  return { load, save, seedIfEmpty, mergeIn, stat, filePath };
+  return { load, save, seedIfEmpty, mergeIn, markChecked, stat, filePath };
 }

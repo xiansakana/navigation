@@ -885,7 +885,7 @@ const backtestSeriesStore = createBacktestSeriesStore(path.join(backtestCacheDir
 const backtestData = createBacktestDataLoader(
   (url, headers) => fetchQuoteResource(url, { headers }),
   Date.now,
-  { store: backtestSeriesStore, seedSeries: BACKTEST_SEED }
+  { store: backtestSeriesStore, seedSeries: BACKTEST_SEED, logger: console }
 );
 app.get('/api/backtest/series', async (req, res) => {
   if (!hasStockPermission(req, 'tab-backtest', 'view')) {
@@ -1093,8 +1093,11 @@ app.listen(port, host, () => {
 if (preflightPort === undefined) {
   setTimeout(() => { void refreshQuotesInBackground(); }, 15000).unref();
   setInterval(refreshQuotesInBackground, QUOTE_REFRESH_INTERVAL_MS).unref();
-  // 回测序列每日增量刷新：启动后错开一段时间首刷，之后每 6 小时尝试一次（仅补新交易日）。
-  const BACKTEST_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+  // 回测序列增量刷新：每小时「检查」一次，但本地数据不满 6 小时（CACHE_TTL_MS）时
+  // 只读文件、不发请求，所以实际请求频率仍是约 6 小时一次。
+  // 检查间隔必须明显小于 TTL：两者相等时，定时器周期与 updatedAt 的毫秒级偏差会让
+  // `age < TTL` 命中而整轮跳过，最坏把更新周期拖成 12 小时（漏掉当天收盘数据）。
+  const BACKTEST_CHECK_INTERVAL_MS = 60 * 60 * 1000;
   setTimeout(() => { void backtestData.getData().catch(() => {}); }, 60000).unref();
-  setInterval(() => { void backtestData.getData().catch(() => {}); }, BACKTEST_REFRESH_INTERVAL_MS).unref();
+  setInterval(() => { void backtestData.getData().catch(() => {}); }, BACKTEST_CHECK_INTERVAL_MS).unref();
 }

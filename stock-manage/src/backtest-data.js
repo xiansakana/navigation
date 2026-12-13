@@ -123,7 +123,8 @@ async function fetchHl(fetchJson, fromYear, toYear, sleep = (ms) => new Promise(
 export function createBacktestDataLoader(fetchJson, now = Date.now, deps = {}) {
   const {
     store = null, seedSeries = null, range = { fromYear: 2019, start: '2019-01-01' },
-    sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    logger = null
   } = deps;
   let inflight = null;
 
@@ -155,18 +156,32 @@ export function createBacktestDataLoader(fetchJson, now = Date.now, deps = {}) {
     // 1) 优先读本地持久化
     const local = store?.load?.();
     if (local && local.dates.length) {
-      const age = now() - Date.parse(local.updatedAt || 0);
+      // TTL 基准取「最近一次检查时间」，其次才是数据写入时间：
+      // 否则周末/盘中没新数据时 updatedAt 不变，age 永远超阈值，每轮检查都会真发请求。
+      const age = now() - Date.parse(local.lastCheckedAt || local.updatedAt || 0);
       if (age < CACHE_TTL_MS) {
         return { dates: local.dates, cyb: local.cyb, hl: local.hl, source: local.source || 'local-cache', updatedAt: local.updatedAt, cached: true };
       }
-      // 过期：在后台尝试增量更新，失败不影响返回
+      // 过期：在后台尝试增量更新，失败不影响本次返回
       if (!inflight) {
         inflight = (async () => {
           const last = local.dates[local.dates.length - 1];
           const part = (await incrementalFetch(last))._full;
           const merged = mergeByDate(local, part);
-          if (merged.dates.length > local.dates.length) store.mergeIn(merged, { source: 'incremental' });
-        })().catch(() => {}).finally(() => { inflight = null; });
+          if (merged.dates.length > local.dates.length) {
+            store.mergeIn(merged, { source: 'incremental' });
+            logger?.info?.(`[backtest] 增量更新成功：新增 ${merged.dates.length - local.dates.length} 个交易日，最新 ${merged.dates[merged.dates.length - 1]}`);
+          } else {
+            store.markChecked?.();
+            logger?.info?.(`[backtest] 增量检查完成：无新交易日（最新仍为 ${last}）`);
+          }
+        })()
+          .catch((error) => {
+            // 失败也要推进检查时间，避免每轮都重试把数据源打到限流
+            store.markChecked?.();
+            logger?.warn?.(`[backtest] 增量更新失败：${error?.message || error}（继续使用本地数据，最新 ${local.dates[local.dates.length - 1]}）`);
+          })
+          .finally(() => { inflight = null; });
       }
       return { dates: local.dates, cyb: local.cyb, hl: local.hl, source: local.source || 'local-cache', updatedAt: local.updatedAt, cached: true };
     }
