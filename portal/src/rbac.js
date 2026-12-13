@@ -157,6 +157,13 @@ function ensureGuestAccess(data, config) {
         guestRole.permissions = Array.from(new Set((guestRole.permissions || []).concat('torn-factions:view')));
         data.guestFactionBrowsingVersion = 1;
     }
+    // Grant the backtest calculator tab to pre-existing guests once; revocations stay effective.
+    if (!data.guestBacktestBrowsingVersion) {
+        guestRole.permissions = Array.from(new Set((guestRole.permissions || []).concat(
+            stockManageFeaturePermissionId('tab-backtest', 'view')
+        )));
+        data.guestBacktestBrowsingVersion = 1;
+    }
     if (!data.guestCashPermissionsMigrated) guestRole.permissions = (guestRole.permissions || []).filter(function(permission) {
         return permission !== stockManageFeaturePermissionId('cash', 'view')
             && permission !== stockManageFeaturePermissionId('cash', 'edit');

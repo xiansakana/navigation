@@ -35,6 +35,22 @@ test('guest default browse grants are narrow, persistent and revocable', () => {
   assert.ok(!data.roles[0].permissions.includes('knowledge:view'));
 });
 
+test('pre-existing guests gain backtest tab access once, and revocation stays effective', () => {
+  const backtestPerm = 'service:stock-manage:tab-backtest:view';
+  const data = { users: [], roles: [{ id: 'role_guest', permissions: ['service:stock-manage:view'] }] };
+  ensureGuestAccess(data, { services: [] });
+  assert.ok(data.roles[0].permissions.includes(backtestPerm));
+  assert.equal(data.guestBacktestBrowsingVersion, 1);
+  // 管理员撤销后，重复迁移不得把权限加回来
+  data.roles[0].permissions = data.roles[0].permissions.filter(id => id !== backtestPerm);
+  ensureGuestAccess(data, { services: [] });
+  assert.ok(!data.roles[0].permissions.includes(backtestPerm));
+  // 全新游客默认即带该权限
+  const fresh = { users: [], roles: [] };
+  ensureGuestAccess(fresh, { services: [] });
+  assert.ok(fresh.roles[0].permissions.includes(backtestPerm));
+});
+
 test('Codex public surface never invokes account, session or configuration readers', async () => {
   const fail = () => { throw new Error('PRIVATE-CREDENTIAL'); };
   const dependencies = { setup: fail, status: fail, usage: fail, store: { settings: fail } };
