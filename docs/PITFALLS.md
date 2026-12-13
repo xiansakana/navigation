@@ -329,6 +329,28 @@ ssh navigation 'cd /opt/navigation && docker exec -i navigation-postgres-postgre
 
 **教训**：① 收紧按集合精确匹配的权限检查时，代码和数据必须同批推进——先撤销多余授权、再部署、最后删表；② 清理脚本不要顺手提升 `navigation_schema_migrations` 版本，否则滚动部署期间旧进程会因版本不在白名单而全部不就绪；③ 删表前用 `pg_dump -Fc -t` 单独备份并做好保留路径记录。
 
+## 2026-12-13 · Vue 页面会重绘 nav，只在 index.html 加静态 Tab 是无效的
+
+**现象**：上一条修完 HTML 缓存后，服务端 HTML 已含第 4 个 Tab、缓存头也已是 no-store，但 admin 在浏览器里仍只看到 3 个 Tab（持仓/抄底监控/量化分析）。用 `agent-browser eval` 观察到一个决定性细节：页面刚加载完 DOM 里有 4 个 `.sm-feature-tab`，但 `sleep` 几秒后再查只剩 3 个——说明不是缓存，而是**前端 JS 在挂载后把 nav 重绘成了 3 个**。
+
+**根因**：股票管理三个页面（持仓 / 量化 / 抄底）的 nav 实际由 Vue 组件渲染，不是 index.html 里的静态 HTML。`src/client/HoldingsPage.vue`、`QuantPage.vue`、`DipPage.vue` 各自有一段 `<nav class="sm-feature-tabs">` 模板，只写了 3 个 tab（按 `can('tab-quant')`、`canDip('tab-monitor')` 等权限条件渲染）。Vue mount 时整段替换了 index.html 的静态 nav，所以之前在 index.html / quant/index.html 里加的静态 `<a>` 全被覆盖。我之前只改了 legacy 路径 `qqq-dip/public/app.js`，而真实页面走的是 Vue 产物 `generated/dip-page.js`，完全没生效。
+
+**修复**：
+1. 三个 Vue 组件各加 `showBacktestTab = can('tab-backtest')` 计算属性 + `<a v-if="showBacktestTab" href="/stock-manage/backtest/">回测计算器</a>`（QuantPage/DipPage 用 `canP('tab-backtest')`）。
+2. `npm run build` 重建三个 `generated/*.js`（产物被 .gitignore，靠 ECS 部署时 `deploy-ecs.sh` 的 `npm run build` 生成）。
+3. 同时 bump 入口版本号：`app-vue.js?v=backtest-tab-20261213`、`generated/holdings-page.js?v=...`、`quant-page.js?v=...`、`dip-page.js?v=...`，否则浏览器仍用旧 bundle。
+
+**验证（必须浏览器级）**：
+```bash
+# 部署后用 agent-browser 打开三个页面，eval 读取 tab 文本
+agent-browser eval "Array.from(document.querySelectorAll('.sm-feature-tab')).map(a=>a.textContent.trim())"
+# 三个页面都应返回 [持仓, 抄底监控, 量化分析, 回测计算器]，且等待加载完成后仍为 4 个
+```
+最终确认：持仓/量化/抄底三页均显示 4 个 Tab；回测页 3 个 canvas 渲染、KPI 31.83%、4 Tab 齐全。
+
+**教训**：① 改「页面顶部 Tab / 导航」这类全局 UI，先确认它是静态 HTML 还是 Vue/框架渲染——本项目 stock-manage 的 nav 由 Vue 组件重建，改 index.html 是白改；② 判断「为什么线上不显示」不能只看服务端 HTML，要看**加载稳定后的真实 DOM**（区分初始 DOM 和挂载后 DOM：等 2-3 秒再查一次）；③ 版本号必须跟着 bundle 一起 bump，Vue 产物文件内容变了但入口 `?v=` 没变，浏览器照样用旧代码；④ 别把 legacy 脚本当成真实路径，先看 index.html 到底 import 哪个 entry。
+**记住**：每次工作收尾必须用 agent-browser 打开生产页面截图确认，不能只靠 curl / 单测 / jsdom（用户 2026-12-13 明确要求）。
+
 ## 2026-12-13 · stock-manage HTML 被浏览器缓存，新加的 Tab 线上不显示
 
 **现象**：回测计算器 Tab 已上线，服务端 curl 拿到的 HTML 明明有 4 个 Tab，但用户（含 admin）浏览器里股票管理持仓页始终只显示 3 个，没有「回测计算器」。带随机 query 绕缓存、硬刷新都没用；可是用 `fetch(location.href, {cache:'no-store'})` 拿同一 URL 又返回含 4 个 Tab 的新 HTML。
