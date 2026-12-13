@@ -878,9 +878,10 @@ app.get('/api/instruments/resolve', async (req, res) => {
 // 回测计算器：返回创业板指(399006)与红利低波100(930955)对齐后的日线序列。
 // 必须注册在 /api/stock/:symbol 之前，否则会被 :symbol 通配吞掉。
 // 数据落 data/backtest-series.json 持久化：优先读本地，缺失用内嵌数据 seed，每日增量更新。
-const backtestSeriesStore = createBacktestSeriesStore(
-  path.join(path.dirname(resolveDbPath(config.dbPath)), 'backtest-series.json')
-);
+// 缓存文件放进程账号可写的 stock-manage/data/backtest-cache/（见 deploy-ecs.sh 授权）。
+// 目录不可写时（如本地开发或未授权），退化为纯内存/内嵌数据，不影响功能。
+const backtestCacheDir = path.join(__dirname, '..', 'data', 'backtest-cache');
+const backtestSeriesStore = createBacktestSeriesStore(path.join(backtestCacheDir, 'backtest-series.json'));
 const backtestData = createBacktestDataLoader(
   (url, headers) => fetchQuoteResource(url, { headers }),
   Date.now,

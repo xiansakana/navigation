@@ -37,9 +37,12 @@ export function createBacktestSeriesStore(filePath) {
       if (Array.isArray(data?.dates) && data.dates.length && Array.isArray(data.cyb) && Array.isArray(data.hl)) {
         return data;
       }
-    } catch { /* 文件不存在或损坏 -> null */ }
-    return null;
+    } catch { /* 文件不存在或损坏 -> 回退内存 */ }
+    return memory;
   }
+
+  // 内存兜底：目录不可写时至少在同一进程内保留数据，不阻断页面。
+  let memory = null;
 
   function save(series, meta = {}) {
     const payload = {
@@ -49,14 +52,17 @@ export function createBacktestSeriesStore(filePath) {
       updatedAt: new Date().toISOString(),
       ...meta
     };
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const tmp = filePath + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(payload), 'utf8');
-    fs.renameSync(tmp, filePath); // 原子替换，避免读到半截文件
+    memory = payload;
+    try {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const tmp = filePath + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(payload), 'utf8');
+      fs.renameSync(tmp, filePath); // 原子替换，避免读到半截文件
+    } catch { /* 目录不可写时降级为内存缓存，不抛错 */ }
     return payload;
   }
 
-  /** 用种子数据初始化（仅在文件不存在时）。 */
+  /** 用种子数据初始化（仅在还没有任何数据时）。 */
   function seedIfEmpty(seedSeries, meta = {}) {
     const existing = load();
     if (existing) return existing;
@@ -71,7 +77,7 @@ export function createBacktestSeriesStore(filePath) {
   }
 
   function stat() {
-    const data = load();
+    const data = load() || memory;
     if (!data) return null;
     return {
       rows: data.dates.length,
