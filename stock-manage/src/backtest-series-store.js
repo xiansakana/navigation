@@ -84,7 +84,13 @@ export function createBacktestSeriesStore(filePath) {
   function markChecked(at = new Date().toISOString()) {
     const existing = load() || memory;
     if (!existing) return null;
-    return save(existing, { source: existing.source, lastCheckedAt: at });
+    // 显式带回原 updatedAt：save() 默认会把它写成 now，那样 updatedAt 就变成了
+    // 「检查时间」，再也看不出数据是哪天真正写入的。
+    return save(existing, {
+      source: existing.source,
+      updatedAt: existing.updatedAt,
+      lastCheckedAt: at
+    });
   }
 
   function stat() {

@@ -95,11 +95,13 @@ test('markChecked 只推进检查时间，不改动数据与 source', () => {
   const store = createBacktestSeriesStore(file);
   store.seedIfEmpty({ dates: ['2026-01-05'], cyb: [100], hl: [200] }, { source: 'embedded-seed' });
 
+  const before = store.load();
   const after = store.markChecked('2026-12-13T00:00:00.000Z');
   assert.deepEqual(after.dates, ['2026-01-05'], '数据不能变');
   assert.deepEqual(after.cyb, [100]);
   assert.equal(after.source, 'embedded-seed', 'source 不能被改成 incremental');
   assert.equal(after.lastCheckedAt, '2026-12-13T00:00:00.000Z');
+  assert.equal(after.updatedAt, before.updatedAt, 'updatedAt 应保持数据实际写入时间，不能被检查动作覆盖');
 
   assert.equal(store.load().lastCheckedAt, '2026-12-13T00:00:00.000Z', '应落盘');
   fs.rmSync(dir, { recursive: true, force: true });
