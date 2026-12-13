@@ -343,7 +343,7 @@ window.navigationSkeleton?.finish('page');
 // 异步拉取服务端最新日线（东财，带服务端缓存与每日刷新）；成功则替换数据源并重算。
 async function loadLiveSeries() {
   try {
-    const res = await fetch('../api/stock/backtest-series', { headers: { Accept: 'application/json' } });
+    const res = await fetch('../api/backtest/series', { headers: { Accept: 'application/json' } });
     if (!res.ok) return;
     const data = await res.json();
     if (!data || !Array.isArray(data.dates) || data.dates.length < 60) return;

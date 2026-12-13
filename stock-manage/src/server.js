@@ -872,20 +872,11 @@ app.get('/api/instruments/resolve', async (req, res) => {
   }
 });
 
-app.get('/api/stock/:symbol', async (req, res) => {
-  try {
-    res.json(await quotes.getStock(req.params.symbol));
-  } catch (e) {
-    res.status(502).json({ error: e.message });
-  }
-});
-
-registerQuantRoutes(app, { config, store, quotes, quantUserId, requireQuantPermission, database: quantDatabase });
-
 // 回测计算器：返回创业板指(399006)与红利低波100(930955)对齐后的日线序列。
-// 带内存缓存与每日刷新；东财失败时回退上次成功结果。
+// 必须注册在 /api/stock/:symbol 之前，否则会被 :symbol 通配吞掉。
+// 带内存缓存；东财失败时回退上次成功结果。
 const backtestData = createBacktestDataLoader((url, headers) => fetchQuoteResource(url, { headers }));
-app.get('/api/stock/backtest-series', async (req, res) => {
+app.get('/api/backtest/series', async (req, res) => {
   if (!hasStockPermission(req, 'tab-backtest', 'view')) {
     res.status(403).json({ error: '无权访问回测计算器' });
     return;
@@ -898,7 +889,7 @@ app.get('/api/stock/backtest-series', async (req, res) => {
     res.status(502).json({ error: error.message || '获取回测行情失败' });
   }
 });
-app.get('/api/stock/backtest-refresh', async (req, res) => {
+app.get('/api/backtest/refresh', async (req, res) => {
   if (!hasStockPermission(req, 'tab-backtest', 'view')) {
     res.status(403).json({ error: '无权访问回测计算器' });
     return;
@@ -910,6 +901,16 @@ app.get('/api/stock/backtest-refresh', async (req, res) => {
     res.status(502).json({ error: error.message || '刷新回测行情失败' });
   }
 });
+
+app.get('/api/stock/:symbol', async (req, res) => {
+  try {
+    res.json(await quotes.getStock(req.params.symbol));
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+registerQuantRoutes(app, { config, store, quotes, quantUserId, requireQuantPermission, database: quantDatabase });
 
 app.get('/api/option/:symbol', async (req, res) => {
   try {
