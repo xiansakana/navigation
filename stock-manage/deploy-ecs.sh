@@ -52,11 +52,15 @@ if [[ -f "$postgres_env" && "${NAVIGATION_DATABASE_ENGINE:-}" == postgres ]]; th
     identities="$(bash "$APP_DIR/../scripts/configure-market-service-user.sh" stock-manage)"
     read -r NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID <<< "$identities"
     export NAVIGATION_STOCK_UID NAVIGATION_STOCK_GID
-    # 回测序列等本地缓存需要进程账号可写；policy 模式下进程以 navigation-stock 运行。
+    # 回测序列缓存需进程账号可写；父目录 data/ 是可穿越的 /opt/navigation/data。
+    # 用 ACL 只授予 navigation-stock 对该子目录的读写，不改整体权限。
     if [[ -n "${NAVIGATION_STOCK_UID:-}" ]]; then
-        mkdir -p "$APP_DIR/data/backtest-cache"
-        chown "$NAVIGATION_STOCK_UID:$NAVIGATION_STOCK_GID" "$APP_DIR/data/backtest-cache"
-        chmod 750 "$APP_DIR/data/backtest-cache"
+        cache_dir="$APP_DIR/../data/backtest-cache"
+        mkdir -p "$cache_dir"
+        chgrp "$NAVIGATION_STOCK_GID" "$cache_dir" 2>/dev/null || true
+        chmod 770 "$cache_dir"
+        setfacl -m "u:${NAVIGATION_STOCK_UID}:rwx,d:u:${NAVIGATION_STOCK_UID}:rwx" "$cache_dir" 2>/dev/null \
+            || chown "$NAVIGATION_STOCK_UID:$NAVIGATION_STOCK_GID" "$cache_dir"
     fi
 fi
 if [[ "${NAVIGATION_STOCK_POSTGRES_ROLE:-}" == 1 ]]; then
