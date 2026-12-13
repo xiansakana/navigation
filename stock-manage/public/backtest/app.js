@@ -308,11 +308,28 @@ function updateRuleNote() {
     '介于两者之间 → <b>维持上次持仓不变（不触发交易就不动）</b>。上方"回测起点持仓"仅决定第一天尚无交易时的初始状态，此后不再手动指定。';
 }
 
-window.addEventListener('resize', () => {
-  navChart.resize();
-  ratioChart.resize();
-  ddChart.resize();
-});
+// 图表尺寸跟随容器：全宽布局、窗口缩放、骨架屏收起都会改变容器宽度。
+// 仅监听 window resize 不够——layout.js 切全宽只发 portal-layout-change，不触发 resize。
+const chartMap = new Map([
+  [$('navchart'), navChart],
+  [$('ratiochart'), ratioChart],
+  [$('ddchart'), ddChart]
+]);
+function resizeCharts() {
+  chartMap.forEach((chart) => chart.resize());
+}
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const chart = chartMap.get(entry.target);
+      if (chart) chart.resize();
+    }
+  });
+  chartMap.forEach((_, el) => el && ro.observe(el));
+} else {
+  window.addEventListener('resize', resizeCharts);
+}
+window.addEventListener('portal-layout-change', resizeCharts);
 // 主题切换后重绘，使图表配色跟随明/暗主题
 if (window.MutationObserver) {
   new MutationObserver(() => render()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
