@@ -329,6 +329,24 @@ ssh navigation 'cd /opt/navigation && docker exec -i navigation-postgres-postgre
 
 **教训**：① 收紧按集合精确匹配的权限检查时，代码和数据必须同批推进——先撤销多余授权、再部署、最后删表；② 清理脚本不要顺手提升 `navigation_schema_migrations` 版本，否则滚动部署期间旧进程会因版本不在白名单而全部不就绪；③ 删表前用 `pg_dump -Fc -t` 单独备份并做好保留路径记录。
 
+## 2026-12-13 · ECharts 只监听 window resize，切全宽后图表仍占半屏
+
+**现象**：回测计算器在普通宽度下图表正常铺满，但用户切到「全宽布局」后，卡片背景铺满全宽、ECharts 画布却仍停在旧宽度（约半屏），右边大片留白。
+
+**根因**：`public/backtest/app.js` 只绑了 `window.addEventListener('resize', ...)` 来 `chart.resize()`。而全宽布局由 `portal/public/layout.js` 通过给容器加 `sm-app--full` 类实现——容器宽度变了，但**窗口尺寸没变，不触发 `resize` 事件**，ECharts 画布自然不跟随。实测：切全宽后容器 1180px、canvas 仍 1110px。
+
+**修复**：改用 `ResizeObserver` 监听每个图表容器（navchart/ratiochart/ddchart），容器尺寸一变就 `chart.resize()`；同时保留 `portal-layout-change` 事件兜底，无 ResizeObserver 时退回 window resize。这样全宽切换、窗口缩放、骨架屏收起导致的宽度变化都能覆盖。
+
+**验证（浏览器级）**：
+```bash
+agent-browser eval "(()=>{window.portalLayout?.set(true);return 'on'})()"
+sleep 2
+agent-browser eval "(()=>['navchart','ratiochart','ddchart'].map(id=>{const el=document.getElementById(id);const cv=el?.querySelector('canvas');return {id,containerW:el?.clientWidth,canvasStyleW:cv?.style.width}}))()"
+# 期望 containerW === canvasStyleW（修复后均 1180px）
+```
+
+**教训**：① 图表库的 resize 不能只靠 window resize——凡是容器尺寸可能被「布局切换类」改动的场景（全宽、侧栏折叠、标签页显隐），都要用 `ResizeObserver` 盯容器本身；② 复现「图表只有半屏」先量 `container.clientWidth` vs `canvas.style.width`，一眼看出是 canvas 没跟上而不是容器没铺满；③ 改完仍要用浏览器实测一遍——这次就是上一轮的截图里已经露馅，但只看 DOM 结构没量宽度漏掉了。
+
 ## 2026-12-13 · Vue 页面会重绘 nav，只在 index.html 加静态 Tab 是无效的
 
 **现象**：上一条修完 HTML 缓存后，服务端 HTML 已含第 4 个 Tab、缓存头也已是 no-store，但 admin 在浏览器里仍只看到 3 个 Tab（持仓/抄底监控/量化分析）。用 `agent-browser eval` 观察到一个决定性细节：页面刚加载完 DOM 里有 4 个 `.sm-feature-tab`，但 `sleep` 几秒后再查只剩 3 个——说明不是缓存，而是**前端 JS 在挂载后把 nav 重绘成了 3 个**。
