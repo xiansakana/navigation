@@ -1,37 +1,62 @@
 // 回测计算器行情数据：创业板指(399006) 与 红利低波100(930955) 的完整日线。
-// 数据源为东方财富 push2his 指数日线，带内存缓存与每日刷新，失败时回退上次成功结果。
-// 东财 secid：深市指数 399006 -> 0.399006；中证指数 930955 -> 2.930955。
+// 数据源：
+//   399006（创业板指，深交所）-> 腾讯 web.ifzq.gtimg.cn 日线（一次可取全区间）
+//   930955（红利低波100，中证指数）-> 中证指数官网 csindex index-perf（分年拉取，单次跨度约 2 年上限）
+// 带内存缓存与每日刷新；任一源失败时回退上次成功结果，全部失败才抛错。
+
+import { mergeByDate } from './backtest-series-store.js';
 
 export const BACKTEST_SERIES = [
-  { key: 'cyb', name: '创业板指', code: '399006', secid: '0.399006' },
-  { key: 'hl', name: '红利低波100', code: '930955', secid: '2.930955' }
+  { key: 'cyb', name: '创业板指', code: '399006', source: 'tencent' },
+  { key: 'hl', name: '红利低波100', code: '930955', source: 'csindex' }
 ];
 
-const KLINE_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 小时内直接复用，避免频繁打东财
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const TENCENT_URL = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get';
+const CSINDEX_URL = 'https://www.csindex.com.cn/csindex-home/perf/index-perf';
+const UA = { 'User-Agent': 'Mozilla/5.0' };
 
-/**
- * 解析东财 klines 字符串数组。格式：`日期,开盘,收盘,最高,最低,...`
- * 回测用的是收盘价，取第 3 个字段（index 2）。
- */
-export function parseKlines(klines) {
-  if (!Array.isArray(klines)) return [];
-  const out = [];
-  for (const line of klines) {
-    if (typeof line !== 'string') continue;
-    const parts = line.split(',');
-    if (parts.length < 3) continue;
-    const date = parts[0];
-    const close = Number(parts[2]);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(close) || close <= 0) continue;
-    out.push({ date, close });
-  }
-  // 日期升序，保证前端对齐时的顺序稳定
-  out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return out;
+/** 把 `YYYYMMDD` 规范成 `YYYY-MM-DD`。 */
+function ymdDot(raw) {
+  const s = String(raw || '');
+  return /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : '';
 }
 
-/** 把两条序列按日期取交集对齐，返回 { dates, cyb, hl }。 */
+/** 解析腾讯 day 数组：["日期",开,收,高,低,量]，取收盘价 index 2。 */
+export function parseTencentDays(days) {
+  if (!Array.isArray(days)) return [];
+  const out = [];
+  for (const row of days) {
+    if (!Array.isArray(row) || row.length < 3) continue;
+    const date = ymdDot(String(row[0] || '').replace(/-/g, ''));
+    const close = Number(row[2]);
+    if (!date || !Number.isFinite(close) || close <= 0) continue;
+    out.push({ date, close });
+  }
+  return dedupeSort(out);
+}
+
+/** 解析中证官网 index-perf 的 data 数组：{tradeDate:"20261201", close}。 */
+export function parseCsindexRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue;
+    const date = ymdDot(item.tradeDate);
+    const close = Number(item.close);
+    if (!date || !Number.isFinite(close) || close <= 0) continue;
+    out.push({ date, close });
+  }
+  return dedupeSort(out);
+}
+
+function dedupeSort(rows) {
+  const map = new Map();
+  for (const r of rows) map.set(r.date, r.close);
+  return [...map.keys()].sort().map((date) => ({ date, close: map.get(date) }));
+}
+
+/** 两条序列按日期取交集对齐，返回 { dates, cyb, hl }，收盘价保留两位小数。 */
 export function alignSeries(cybRows, hlRows) {
   const hlMap = new Map(hlRows.map((r) => [r.date, r.close]));
   const dates = [];
@@ -46,65 +71,135 @@ export function alignSeries(cybRows, hlRows) {
   return { dates, cyb, hl };
 }
 
-function klineQuery(secid, beg = '20050101') {
-  const fields1 = 'f1,f2,f3,f4,f5,f6';
-  const fields2 = 'f51,f52,f53,f54,f55,f56,f57';
-  const params = new URLSearchParams({
-    secid, fields1, fields2, klt: '101', fqt: '0', beg, end: '20500101', lmt: '100000'
-  });
-  return `${KLINE_URL}?${params.toString()}`;
+// 腾讯：一次拉全区间。实测 lmt=2000 可用、3000 起返回空；2019 至今约 1900 个交易日，取 2000 足够。
+// 注意：param 的逗号不能被编码成 %2C，腾讯不接受，必须原样拼接。
+function tencentQuery(code, start, end) {
+  return `${TENCENT_URL}?param=sz${code},day,${start},${end},2000,qfq`;
 }
 
-async function fetchSeries(fetchJson, series) {
-  const data = await fetchJson(klineQuery(series.secid), {
-    'User-Agent': 'Mozilla/5.0',
-    Referer: 'https://quote.eastmoney.com/'
-  });
-  const klines = data?.data?.klines;
-  const rows = parseKlines(klines);
-  if (!rows.length) throw new Error(`${series.name} 无历史数据`);
+// 中证官网：按年分段，规避单次跨度上限（约 2 年）
+function csindexYearQueries(code, fromYear, toYear) {
+  const urls = [];
+  for (let y = fromYear; y <= toYear; y++) {
+    const params = new URLSearchParams({
+      indexCode: code, startDate: `${y}0101`, endDate: `${y}1231`, pageNum: '1', pageSize: '1000'
+    });
+    urls.push(`${CSINDEX_URL}?${params.toString()}`);
+  }
+  return urls;
+}
+
+async function fetchCyb(fetchJson, start, end) {
+  const data = await fetchJson(tencentQuery('399006', start, end), UA);
+  const days = data?.data?.sz399006?.day || data?.data?.sz399006?.qfqday || [];
+  const rows = parseTencentDays(days);
+  if (!rows.length) throw new Error('创业板指无历史数据');
   return rows;
 }
 
+// 中证官网有频率限制，连续快速请求会 403：按年串行 + 间隔，单年失败重试一次。
+async function fetchHl(fetchJson, fromYear, toYear, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const headers = { ...UA, Referer: 'https://www.csindex.com.cn/', Accept: 'application/json' };
+  let rows = [];
+  for (const url of csindexYearQueries('930955', fromYear, toYear)) {
+    let got = null;
+    for (let attempt = 0; attempt < 2 && !got; attempt++) {
+      try { got = await fetchJson(url, headers); }
+      catch { await sleep(800); }
+    }
+    if (got?.data?.length) rows = rows.concat(parseCsindexRows(got.data));
+    await sleep(350); // 每年之间留间隔，规避 403
+  }
+  if (!rows.length) throw new Error('红利低波100无历史数据');
+  return dedupeSort(rows);
+}
+
 /**
- * 创建一个带缓存的回测数据加载器。
- * @param {Function} fetchJson 注入的 JSON 请求函数，便于测试替换
- * @param {Function} now 注入的时钟，便于测试
+ * 创建回测数据加载器：优先读本地持久化文件（store），缺失或过期时拉取并落库。
+ * @param {Function} fetchJson 注入的 JSON 请求函数 (url, headers) => data
+ * @param {Function} now 注入时钟，便于测试
+ * @param {Object} deps store（可选，createBacktestSeriesStore 实例）、seedSeries（可选，内嵌兜底数据）、range
  */
-export function createBacktestDataLoader(fetchJson, now = Date.now) {
-  let cache = null; // { data, fetchedAt, source }
+export function createBacktestDataLoader(fetchJson, now = Date.now, deps = {}) {
+  const {
+    store = null, seedSeries = null, range = { fromYear: 2019, start: '2019-01-01' },
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  } = deps;
   let inflight = null;
 
-  async function refresh() {
+  async function fullFetch() {
+    const toYear = new Date(now()).getUTCFullYear();
+    const end = `${toYear}-12-31`;
     const [cybRows, hlRows] = await Promise.all([
-      fetchSeries(fetchJson, BACKTEST_SERIES[0]),
-      fetchSeries(fetchJson, BACKTEST_SERIES[1])
+      fetchCyb(fetchJson, range.start, end),
+      fetchHl(fetchJson, range.fromYear, toYear, sleep)
     ]);
     const data = alignSeries(cybRows, hlRows);
     if (!data.dates.length) throw new Error('两序列无重叠交易日');
-    cache = { data, fetchedAt: now(), source: 'eastmoney' };
-    return cache.data;
+    return data;
   }
 
-  /** 读取数据：缓存新鲜则直接用，否则尝试刷新；刷新失败回退旧缓存。 */
+  // 增量：只拉现有最后日期之后的交易日（从最后日期所在年份开始，省请求）
+  async function incrementalFetch(afterDate) {
+    const toYear = new Date(now()).getUTCFullYear();
+    const startYear = Number(String(afterDate).slice(0, 4)) || range.fromYear;
+    const [cybRows, hlRows] = await Promise.all([
+      fetchCyb(fetchJson, afterDate, `${toYear}-12-31`),
+      fetchHl(fetchJson, startYear, toYear, sleep)
+    ]);
+    const data = alignSeries(cybRows, hlRows);
+    return { dates: data.dates.filter((d) => d > afterDate), cyb: [], hl: [], _full: data };
+  }
+
   async function getData() {
-    const fresh = cache && now() - cache.fetchedAt < CACHE_TTL_MS;
-    if (fresh) return { ...cache.data, fetchedAt: cache.fetchedAt, source: cache.source, cached: true };
-    if (!inflight) inflight = refresh().finally(() => { inflight = null; });
+    // 1) 优先读本地持久化
+    const local = store?.load?.();
+    if (local && local.dates.length) {
+      const age = now() - Date.parse(local.updatedAt || 0);
+      if (age < CACHE_TTL_MS) {
+        return { dates: local.dates, cyb: local.cyb, hl: local.hl, source: local.source || 'local-cache', updatedAt: local.updatedAt, cached: true };
+      }
+      // 过期：在后台尝试增量更新，失败不影响返回
+      if (!inflight) {
+        inflight = (async () => {
+          const last = local.dates[local.dates.length - 1];
+          const part = (await incrementalFetch(last))._full;
+          const merged = mergeByDate(local, part);
+          if (merged.dates.length > local.dates.length) store.mergeIn(merged, { source: 'incremental' });
+        })().catch(() => {}).finally(() => { inflight = null; });
+      }
+      return { dates: local.dates, cyb: local.cyb, hl: local.hl, source: local.source || 'local-cache', updatedAt: local.updatedAt, cached: true };
+    }
+
+    // 2) 本地无数据：全量拉取并落库；失败回退内嵌种子
+    if (!inflight) {
+      inflight = (async () => {
+        const data = await fullFetch();
+        if (store) store.mergeIn(data, { source: 'full-fetch' });
+        return data;
+      })().finally(() => { inflight = null; });
+    }
     try {
       const data = await inflight;
-      return { ...data, fetchedAt: cache.fetchedAt, source: cache.source, cached: false };
+      return { ...data, source: 'full-fetch', cached: false };
     } catch (error) {
-      if (cache) return { ...cache.data, fetchedAt: cache.fetchedAt, source: cache.source, cached: true, stale: true };
+      if (seedSeries && seedSeries.dates?.length) {
+        if (store) store.seedIfEmpty(seedSeries, { source: 'embedded-seed' });
+        return { ...seedSeries, source: 'embedded-seed', cached: true, stale: true };
+      }
       throw error;
     }
   }
 
-  function stats() {
-    return cache
-      ? { fetchedAt: cache.fetchedAt, rows: cache.data.dates.length, first: cache.data.dates[0], last: cache.data.dates[cache.data.dates.length - 1] }
-      : null;
+  async function refresh() {
+    const data = await fullFetch();
+    if (store) store.mergeIn(data, { source: 'manual-refresh' });
+    return data;
   }
 
-  return { getData, refresh, stats };
+  function stats() {
+    return store?.stat?.() || null;
+  }
+
+  return { getData, refresh, stats, fullFetch };
 }

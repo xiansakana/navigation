@@ -31,7 +31,10 @@ import { gzip } from 'node:zlib';
 import { loadConfig } from './storage.js';
 import { createQuoteService } from './quotes.js';
 import { createBacktestDataLoader } from './backtest-data.js';
+import { createBacktestSeriesStore } from './backtest-series-store.js';
 import { fetchQuoteResource } from '../../shared/quote-network.js';
+import { resolveDbPath } from '../../shared/db/path.js';
+import { DATA as BACKTEST_SEED } from '../public/backtest/data.js';
 import { knownTradeNames, normalizeNamedTrade } from './trade-name.js';
 import { computeTradeReview } from './trade-review.js';
 import { applyHoldingBudgets, budgetKey, budgetPrefix, normalizeBudgetLevels } from './holding-budgets.js';
@@ -874,8 +877,15 @@ app.get('/api/instruments/resolve', async (req, res) => {
 
 // 回测计算器：返回创业板指(399006)与红利低波100(930955)对齐后的日线序列。
 // 必须注册在 /api/stock/:symbol 之前，否则会被 :symbol 通配吞掉。
-// 带内存缓存；东财失败时回退上次成功结果。
-const backtestData = createBacktestDataLoader((url, headers) => fetchQuoteResource(url, { headers }));
+// 数据落 data/backtest-series.json 持久化：优先读本地，缺失用内嵌数据 seed，每日增量更新。
+const backtestSeriesStore = createBacktestSeriesStore(
+  path.join(path.dirname(resolveDbPath(config.dbPath)), 'backtest-series.json')
+);
+const backtestData = createBacktestDataLoader(
+  (url, headers) => fetchQuoteResource(url, { headers }),
+  Date.now,
+  { store: backtestSeriesStore, seedSeries: BACKTEST_SEED }
+);
 app.get('/api/backtest/series', async (req, res) => {
   if (!hasStockPermission(req, 'tab-backtest', 'view')) {
     res.status(403).json({ error: '无权访问回测计算器' });
@@ -1082,4 +1092,8 @@ app.listen(port, host, () => {
 if (preflightPort === undefined) {
   setTimeout(() => { void refreshQuotesInBackground(); }, 15000).unref();
   setInterval(refreshQuotesInBackground, QUOTE_REFRESH_INTERVAL_MS).unref();
+  // 回测序列每日增量刷新：启动后错开一段时间首刷，之后每 6 小时尝试一次（仅补新交易日）。
+  const BACKTEST_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+  setTimeout(() => { void backtestData.getData().catch(() => {}); }, 60000).unref();
+  setInterval(() => { void backtestData.getData().catch(() => {}); }, BACKTEST_REFRESH_INTERVAL_MS).unref();
 }

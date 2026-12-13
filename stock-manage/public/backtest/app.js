@@ -340,13 +340,13 @@ if (window.MutationObserver) {
 render();
 window.navigationSkeleton?.finish('page');
 
-// 异步拉取服务端最新日线（东财，带服务端缓存与每日刷新）；成功则替换数据源并重算。
+// 异步拉取服务端最新日线（东财，带服务端缓存与每日刷新）；成功则合并重算，失败回退内嵌数据。
 async function loadLiveSeries() {
   try {
     const res = await fetch('../api/backtest/series', { headers: { Accept: 'application/json' } });
-    if (!res.ok) return;
+    if (!res.ok) throw new Error('接口返回 ' + res.status);
     const live = await res.json();
-    if (!live || !Array.isArray(live.dates) || live.dates.length < 60) return;
+    if (!live || !Array.isArray(live.dates) || live.dates.length < 60) throw new Error('数据不足');
     // 合并：内嵌数据补 2013 起的早期历史，接口数据覆盖同日并补齐最新交易日
     const merged = mergeSeries(DATA, live);
     cur.data = merged;
@@ -357,7 +357,11 @@ async function loadLiveSeries() {
     sd.value = cur.start; ed.value = cur.end;
     render();
     updateDataNote(live, merged);
-  } catch { /* 接口失败静默回退内嵌数据 */ }
+  } catch {
+    // 接口不可达时不阻塞：继续用内嵌数据，并明确告知数据截止日
+    const note = document.getElementById('dataNote');
+    if (note) note.textContent = `数据源：内嵌历史日线 · ${DATA.dates[0]} ~ ${DATA.dates[DATA.dates.length - 1]}（实时接口暂不可用，可稍后刷新页面重试）`;
+  }
 }
 
 function updateDataNote(live, merged) {

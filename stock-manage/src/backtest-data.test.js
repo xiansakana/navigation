@@ -1,24 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseKlines, alignSeries, createBacktestDataLoader, BACKTEST_SERIES } from './backtest-data.js';
+import { parseTencentDays, parseCsindexRows, alignSeries, createBacktestDataLoader, BACKTEST_SERIES } from './backtest-data.js';
 
-test('parseKlines 只保留合法日期与正收盘价，并按日期升序', () => {
-  const rows = parseKlines([
-    '2026-01-06,1,120.5,121,119,0,0',
-    'bad,1,2,3,4',
-    '2026-01-05,1,120.0,121,119,0,0',
-    '2026-01-07,1,0,121,119,0,0',
-    '2026-01-08,1,abc,121,119,0,0'
+test('parseTencentDays 取收盘价(index2)、规范日期并升序去重', () => {
+  const rows = parseTencentDays([
+    ['2026-01-06', '1', '120.5', '121', '119', '100'],
+    ['bad', '1', '2', '3', '4'],
+    ['2026-01-05', '1', '120.0', '121', '119', '100'],
+    ['2026-01-06', '1', '120.6', '121', '119', '100'] // 同日去重，后值覆盖
   ]);
   assert.deepEqual(rows, [
     { date: '2026-01-05', close: 120 },
-    { date: '2026-01-06', close: 120.5 }
+    { date: '2026-01-06', close: 120.6 }
   ]);
 });
 
-test('parseKlines 对非数组返回空', () => {
-  assert.deepEqual(parseKlines(undefined), []);
-  assert.deepEqual(parseKlines('x'), []);
+test('parseCsindexRows 解析 tradeDate 与 close，过滤非法行', () => {
+  const rows = parseCsindexRows([
+    { tradeDate: '20261201', close: 11736.35 },
+    { tradeDate: '20261202', close: 0 },
+    { tradeDate: '', close: 100 },
+    { tradeDate: '20261201', close: 11740 } // 同日覆盖
+  ]);
+  assert.deepEqual(rows, [{ date: '2026-12-01', close: 11740 }]);
 });
 
 test('alignSeries 按日期取交集并保留两位小数', () => {
@@ -30,24 +34,25 @@ test('alignSeries 按日期取交集并保留两位小数', () => {
   assert.deepEqual(out.hl, [50.56, 51]);
 });
 
-test('BACKTEST_SERIES secid 正确（深市 0.，中证 2.）', () => {
-  assert.equal(BACKTEST_SERIES.find((s) => s.key === 'cyb').secid, '0.399006');
-  assert.equal(BACKTEST_SERIES.find((s) => s.key === 'hl').secid, '2.930955');
+test('两个序列的数据源标记正确', () => {
+  assert.equal(BACKTEST_SERIES.find((s) => s.key === 'cyb').source, 'tencent');
+  assert.equal(BACKTEST_SERIES.find((s) => s.key === 'hl').source, 'csindex');
 });
 
-function fakeFetchJson(klinesBySecid) {
+// 桩：按 URL 判断腾讯/中证，模拟返回
+function fakeFetchJson({ cybDays, hlRows }) {
   return async (url) => {
-    const secid = new URL(url).searchParams.get('secid');
-    return { data: { klines: klinesBySecid[secid] || [] } };
+    if (url.includes('gtimg.cn')) return { data: { sz399006: { day: cybDays } } };
+    if (url.includes('csindex.com.cn')) return { data: hlRows };
+    throw new Error('unexpected url');
   };
 }
 
-test('loader 首次拉取并对齐两条序列', async () => {
-  let clock = 1000;
+test('loader 拉取并合并两个来源', async () => {
   const loader = createBacktestDataLoader(fakeFetchJson({
-    '0.399006': ['2026-01-05,1,100,100,100', '2026-01-06,1,101,101,101'],
-    '2.930955': ['2026-01-05,1,200,200,200', '2026-01-06,1,202,202,202']
-  }), () => clock);
+    cybDays: [['2026-01-05', '1', '100', '100', '100'], ['2026-01-06', '1', '101', '101', '101']],
+    hlRows: [{ tradeDate: '20260105', close: 200 }, { tradeDate: '20260106', close: 202 }]
+  }), () => Date.parse('2026-12-13T00:00:00Z'), { sleep: async () => {} });
   const data = await loader.getData();
   assert.deepEqual(data.dates, ['2026-01-05', '2026-01-06']);
   assert.deepEqual(data.cyb, [100, 101]);
@@ -55,52 +60,45 @@ test('loader 首次拉取并对齐两条序列', async () => {
   assert.equal(data.cached, false);
 });
 
-test('loader 在 TTL 内复用缓存，不重复请求', async () => {
-  let clock = 1000;
-  let calls = 0;
-  const loader = createBacktestDataLoader(async (url) => {
-    calls++;
-    const secid = new URL(url).searchParams.get('secid');
-    return { data: { klines: secid === '0.399006' ? ['2026-01-05,1,100,100,100'] : ['2026-01-05,1,200,200,200'] } };
-  }, () => clock);
-  await loader.getData();
-  const firstCalls = calls;
-  clock += 60 * 1000;
-  const again = await loader.getData();
-  assert.equal(calls, firstCalls, 'TTL 内不应新增请求');
-  assert.equal(again.cached, true);
+
+test('loader 优先读本地持久化文件，命中新鲜缓存不再请求', async () => {
+  const now = Date.parse('2026-12-13T00:00:00Z');
+  const store = {
+    _data: { dates: ['2026-12-10', '2026-12-11'], cyb: [1, 2], hl: [3, 4], source: 'local-cache', updatedAt: new Date(now - 1000).toISOString() },
+    load() { return this._data; },
+    mergeIn() { throw new Error('不应触发落库'); },
+    seedIfEmpty() {}, stat() { return { rows: 2 }; }
+  };
+  let called = 0;
+  const loader = createBacktestDataLoader(async () => { called++; throw new Error('不应请求'); }, () => now, { store, sleep: async () => {} });
+  const d = await loader.getData();
+  assert.equal(called, 0, '本地新鲜时不请求外部');
+  assert.deepEqual(d.dates, ['2026-12-10', '2026-12-11']);
+  assert.equal(d.cached, true);
 });
 
-test('loader 刷新失败时回退旧缓存并标记 stale', async () => {
-  let clock = 1000;
-  let fail = false;
-  const loader = createBacktestDataLoader(async (url) => {
-    if (fail) throw new Error('network down');
-    const secid = new URL(url).searchParams.get('secid');
-    return { data: { klines: secid === '0.399006' ? ['2026-01-05,1,100,100,100'] : ['2026-01-05,1,200,200,200'] } };
-  }, () => clock);
-  await loader.getData();
-  clock += 7 * 60 * 60 * 1000; // 超过 TTL
-  fail = true;
-  const stale = await loader.getData();
-  assert.equal(stale.stale, true);
-  assert.deepEqual(stale.cyb, [100]);
-});
-
-test('loader 无缓存且失败时抛出', async () => {
-  const loader = createBacktestDataLoader(async () => { throw new Error('boom'); }, () => 1000);
-  await assert.rejects(() => loader.getData(), /boom/);
-});
-
-test('stats 返回缓存区间信息', async () => {
+test('loader 本地无数据时全量拉取并落库', async () => {
+  const now = Date.parse('2026-12-13T00:00:00Z');
+  let merged = null;
+  const store = { load() { return null; }, mergeIn(d) { merged = d; }, seedIfEmpty() {}, stat() { return null; } };
   const loader = createBacktestDataLoader(fakeFetchJson({
-    '0.399006': ['2026-01-05,1,100,100,100', '2026-01-06,1,101,101,101'],
-    '2.930955': ['2026-01-05,1,200,200,200', '2026-01-06,1,202,202,202']
-  }), () => 1000);
-  assert.equal(loader.stats(), null);
-  await loader.getData();
-  const s = loader.stats();
-  assert.equal(s.rows, 2);
-  assert.equal(s.first, '2026-01-05');
-  assert.equal(s.last, '2026-01-06');
+    cybDays: [['2026-01-05', '1', '100', '1', '1'], ['2026-01-06', '1', '101', '1', '1']],
+    hlRows: [{ tradeDate: '20260105', close: 200 }, { tradeDate: '20260106', close: 202 }]
+  }), () => now, { store, sleep: async () => {} });
+  const d = await loader.getData();
+  assert.deepEqual(d.dates, ['2026-01-05', '2026-01-06']);
+  assert.equal(d.source, 'full-fetch');
+  assert.deepEqual(merged.dates, ['2026-01-05', '2026-01-06'], '拉取后应落库');
+});
+
+test('loader 全量失败时回退内嵌种子并落库', async () => {
+  const now = Date.parse('2026-12-13T00:00:00Z');
+  let seeded = null;
+  const store = { load() { return null; }, mergeIn() {}, seedIfEmpty(s, m) { seeded = { s, m }; }, stat() { return null; } };
+  const seed = { dates: ['2013-01-04', '2013-01-07'], cyb: [700, 710], hl: [1, 2] };
+  const loader = createBacktestDataLoader(async () => { throw new Error('down'); }, () => now, { store, seedSeries: seed, sleep: async () => {} });
+  const d = await loader.getData();
+  assert.equal(d.source, 'embedded-seed');
+  assert.equal(d.stale, true);
+  assert.ok(seeded, '应把内嵌数据 seed 落库');
 });
