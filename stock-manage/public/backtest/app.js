@@ -364,12 +364,21 @@ async function loadLiveSeries() {
   }
 }
 
+const SOURCE_LABEL = {
+  'embedded-seed': '本地持久化（首次由内嵌历史初始化）',
+  'local-cache': '本地持久化缓存',
+  'full-fetch': '实时行情（腾讯+中证指数官网）',
+  'incremental': '实时行情增量',
+  'manual-refresh': '手动刷新',
+  'csindex+tencent': '实时行情（腾讯+中证指数官网）'
+};
+
 function updateDataNote(live, merged) {
   const note = document.getElementById('dataNote');
   if (!note) return;
   const stale = live.stale ? '（服务端刷新失败，使用上次缓存）' : '';
-  const src = live.source === 'eastmoney' ? '东方财富实时日线' : (live.source || '接口');
-  note.textContent = `数据源：内嵌历史 + ${src} · ${merged.dates[0]} ~ ${merged.dates[merged.dates.length - 1]}（${merged.dates.length}个交易日，截至 ${live.dates[live.dates.length - 1]}）${stale}`;
+  const src = SOURCE_LABEL[live.source] || live.source || '接口';
+  note.textContent = `数据源：${src} · ${merged.dates[0]} ~ ${merged.dates[merged.dates.length - 1]}（${merged.dates.length}个交易日）${stale}`;
 }
 
 void loadLiveSeries();
