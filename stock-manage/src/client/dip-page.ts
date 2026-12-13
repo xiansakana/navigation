@@ -1,11 +1,12 @@
 import { createApp } from 'vue';
 import DipPage from './DipPage.vue';
+import { createMountHost } from './mount-host';
 
 export function mountDipPage() {
   const root = document.getElementById('app');
   if (!root) return null;
-  root.innerHTML = '';
+  const host = createMountHost(root);
   const app = createApp(DipPage);
-  app.mount(root);
+  app.mount(host);
   return app;
 }

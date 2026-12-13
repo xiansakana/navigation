@@ -30,6 +30,8 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { loadConfig } from './storage.js';
 import { createQuoteService } from './quotes.js';
+import { createBacktestDataLoader } from './backtest-data.js';
+import { fetchQuoteResource } from '../../shared/quote-network.js';
 import { knownTradeNames, normalizeNamedTrade } from './trade-name.js';
 import { computeTradeReview } from './trade-review.js';
 import { applyHoldingBudgets, budgetKey, budgetPrefix, normalizeBudgetLevels } from './holding-budgets.js';
@@ -879,6 +881,35 @@ app.get('/api/stock/:symbol', async (req, res) => {
 });
 
 registerQuantRoutes(app, { config, store, quotes, quantUserId, requireQuantPermission, database: quantDatabase });
+
+// 回测计算器：返回创业板指(399006)与红利低波100(930955)对齐后的日线序列。
+// 带内存缓存与每日刷新；东财失败时回退上次成功结果。
+const backtestData = createBacktestDataLoader((url, headers) => fetchQuoteResource(url, { headers }));
+app.get('/api/stock/backtest-series', async (req, res) => {
+  if (!hasStockPermission(req, 'tab-backtest', 'view')) {
+    res.status(403).json({ error: '无权访问回测计算器' });
+    return;
+  }
+  try {
+    const data = await backtestData.getData();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(data);
+  } catch (error) {
+    res.status(502).json({ error: error.message || '获取回测行情失败' });
+  }
+});
+app.get('/api/stock/backtest-refresh', async (req, res) => {
+  if (!hasStockPermission(req, 'tab-backtest', 'view')) {
+    res.status(403).json({ error: '无权访问回测计算器' });
+    return;
+  }
+  try {
+    await backtestData.refresh();
+    res.json({ ok: true, ...backtestData.stats() });
+  } catch (error) {
+    res.status(502).json({ error: error.message || '刷新回测行情失败' });
+  }
+});
 
 app.get('/api/option/:symbol', async (req, res) => {
   try {

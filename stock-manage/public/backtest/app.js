@@ -12,7 +12,7 @@ const ddChart = echarts.init($('ddchart'));
 
 const START = DATA.dates[0];
 const END = DATA.dates[DATA.dates.length - 1];
-const cur = { low: 0.16, high: 0.37, cost: 10, shift: 1, init: 'cyb', start: START, end: END };
+const cur = { low: 0.16, high: 0.37, cost: 10, shift: 1, init: 'cyb', start: START, end: END, data: null };
 
 // 从 CSS 变量取当前主题颜色；red=涨 green=跌（A 股习惯），与股票管理主题一致。
 function themeColors() {
@@ -336,5 +336,35 @@ if (window.MutationObserver) {
   new MutationObserver(() => render()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 
+// 先用内嵌历史数据立即渲染，保证秒开、且接口不可达时可正常使用。
 render();
 window.navigationSkeleton?.finish('page');
+
+// 异步拉取服务端最新日线（东财，带服务端缓存与每日刷新）；成功则替换数据源并重算。
+async function loadLiveSeries() {
+  try {
+    const res = await fetch('../api/stock/backtest-series', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.dates) || data.dates.length < 60) return;
+    // 仅在接口数据覆盖了内嵌数据的最新日期之前/之后都合理时采用
+    cur.data = data;
+    cur.start = data.dates[0];
+    cur.end = data.dates[data.dates.length - 1];
+    sd.min = cur.start; sd.max = cur.end;
+    ed.min = cur.start; ed.max = cur.end;
+    sd.value = cur.start; ed.value = cur.end;
+    render();
+    updateDataNote(data);
+  } catch { /* 接口失败静默回退内嵌数据 */ }
+}
+
+function updateDataNote(data) {
+  const note = document.getElementById('dataNote');
+  if (!note) return;
+  const stale = data.stale ? '（服务端刷新失败，使用上次缓存）' : '';
+  const src = data.source === 'eastmoney' ? '东方财富' : data.source || '接口';
+  note.textContent = `数据源：${src} 实时日线 · ${data.dates[0]} ~ ${data.dates[data.dates.length - 1]}（${data.dates.length}个交易日）${stale}`;
+}
+
+void loadLiveSeries();

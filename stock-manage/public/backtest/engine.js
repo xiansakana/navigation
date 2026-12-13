@@ -34,12 +34,14 @@ export function backtest(LOW, HIGH, opt){
   const init=opt.init||'cyb';
   const shift=(opt.shift==null)?1:opt.shift;
   const costBps=(opt.cost==null)?10:opt.cost;
+  // 数据源：默认用内嵌历史数据，可用 opt.data 传入接口拉取的最新序列覆盖
+  const SRC=(opt.data&&Array.isArray(opt.data.dates)&&opt.data.dates.length)?opt.data:DATA;
   // 按起止日期切片（字符串 YYYY-MM-DD 可直接比较）
-  let i0=0, i1=DATA.dates.length-1;
-  if(opt.start){const t=opt.start; i0=DATA.dates.findIndex(d=>d>=t); if(i0<0)i0=DATA.dates.length;}
-  if(opt.end){const t=opt.end; let found=-1; for(let i=0;i<DATA.dates.length;i++){if(DATA.dates[i]<=t)found=i;} i1=found;}
-  if(i0>i1){i0=0;i1=DATA.dates.length-1;} // 非法区间则回退全量
-  const cyb=DATA.cyb.slice(i0,i1+1), hl=DATA.hl.slice(i0,i1+1), dates=DATA.dates.slice(i0,i1+1);
+  let i0=0, i1=SRC.dates.length-1;
+  if(opt.start){const t=opt.start; i0=SRC.dates.findIndex(d=>d>=t); if(i0<0)i0=SRC.dates.length;}
+  if(opt.end){const t=opt.end; let found=-1; for(let i=0;i<SRC.dates.length;i++){if(SRC.dates[i]<=t)found=i;} i1=found;}
+  if(i0>i1){i0=0;i1=SRC.dates.length-1;} // 非法区间则回退全量
+  const cyb=SRC.cyb.slice(i0,i1+1), hl=SRC.hl.slice(i0,i1+1), dates=SRC.dates.slice(i0,i1+1);
   const n=dates.length;
   const ratio=new Array(n);
   for(let i=0;i<n;i++) ratio[i]=cyb[i]/hl[i];
