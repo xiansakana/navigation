@@ -20,6 +20,7 @@ import { createPortfolioBackend } from '../../shared/db/portfolio-runtime.js';
 import { getBookkeepingBackend } from '../../portal/src/bookkeeping-runtime.js';
 import { configureQuoteNetwork } from '../../shared/quote-network.js';
 import express from 'express';
+import { staticSetHeaders } from './static-cache.js';
 import Database from 'better-sqlite3';
 import pg from 'pg';
 import path from 'node:path';
@@ -1034,8 +1035,9 @@ app.get('/js/dividend-tax.js', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', '..', 'shared', 'dividend-tax.js'));
 });
 app.all(/^\/(?:api\/)?yolo(?:\/|$)/i, (_req, res) => res.sendStatus(404));
-app.use(express.static(PUBLIC));
+app.use(express.static(PUBLIC, { setHeaders: staticSetHeaders }));
 app.get('*', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.sendFile(path.join(PUBLIC, 'index.html'));
 });
 
