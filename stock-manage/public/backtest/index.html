@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>回测计算器 · 股票管理</title>
+  <link rel="stylesheet" href="../style.css?v=backtest-20261213">
+  <link rel="stylesheet" href="./style.css?v=backtest-20261213">
+  <link rel="stylesheet" href="/skeleton/skeleton.css?v=2">
+  <script src="/ui/input-guard.js?v=20261011-2"></script>
+  <script defer src="/ui/back-to-top.js?v=1"></script>
+</head>
+<body>
+  <main class="sm-app bt-app" data-layout-container data-skeleton="dashboard" data-skeleton-key="page">
+    <nav class="sm-feature-tabs" aria-label="股票功能">
+      <a class="sm-feature-tab" href="/stock-manage/">持仓</a>
+      <a class="sm-feature-tab" href="/stock-manage/dip/">抄底监控</a>
+      <a class="sm-feature-tab" href="/stock-manage/quant/">量化分析</a>
+      <a class="sm-feature-tab active" href="/stock-manage/backtest/" data-permission="tab-backtest">回测计算器</a>
+    </nav>
+
+    <header class="bt-head">
+      <h1>创业板 / 红利低波 比值轮动 · 交互式回测计算器</h1>
+      <p class="bt-sub">拖动参数即时重算全部结果 ｜ 数据：创业板指(399006)、红利低波100(930955, 中证指数官网) ｜ 信号T日收盘、T+1执行</p>
+    </header>
+
+    <section class="bt-card bt-ctrl">
+      <h2>参数控制台 <span class="bt-badge">改动即时生效</span></h2>
+      <div class="bt-daterow">
+        <label for="startDate">回测区间</label>
+        <input type="date" id="startDate">
+        <span>至</span>
+        <input type="date" id="endDate">
+        <span class="bt-daterange" id="dateRangeNote"></span>
+      </div>
+      <div class="bt-ctrl-grid">
+        <div class="bt-field">
+          <label for="lowNum">下限（低于 → 全仓创业板）</label>
+          <div class="bt-row">
+            <input type="number" id="lowNum" step="0.005" min="0.08" max="0.40" value="0.150">
+            <input type="range" id="lowRng" step="0.005" min="0.08" max="0.40" value="0.150">
+          </div>
+        </div>
+        <div class="bt-field">
+          <label for="highNum">上限（高于 → 全仓红利低波）</label>
+          <div class="bt-row">
+            <input type="number" id="highNum" step="0.005" min="0.20" max="0.55" value="0.370">
+            <input type="range" id="highRng" step="0.005" min="0.20" max="0.55" value="0.370">
+          </div>
+        </div>
+        <div class="bt-field">
+          <label for="costNum">单边交易成本（bps）</label>
+          <div class="bt-row">
+            <input type="number" id="costNum" step="1" min="0" max="50" value="10">
+            <input type="range" id="costRng" step="1" min="0" max="50" value="10">
+          </div>
+        </div>
+        <div class="bt-field">
+          <span class="bt-field-label">信号执行延迟（交易日）</span>
+          <div class="bt-seg" id="shiftSeg"><button type="button" data-v="0">0</button><button type="button" data-v="1" class="on">1</button><button type="button" data-v="2">2</button></div>
+        </div>
+        <div class="bt-field">
+          <span class="bt-field-label">回测起点持仓（仅第一天，尚无交易时）</span>
+          <div class="bt-seg" id="initSeg"><button type="button" data-v="cyb" class="on">创业板</button><button type="button" data-v="hl">红利低波</button></div>
+        </div>
+      </div>
+      <div class="bt-rule" id="ruleNote"></div>
+      <div class="bt-presets">
+        <span class="bt-presets-label">快捷预设：</span>
+        <button type="button" data-low="0.19" data-high="0.34">原始 0.19 / 0.34</button>
+        <button type="button" data-low="0.15" data-high="0.37" class="bt-preset-active">★ 网格最优 0.15 / 0.37（默认）</button>
+        <button type="button" data-low="0.17" data-high="0.34">0.17 / 0.34</button>
+        <button type="button" data-low="0.19" data-high="0.37">0.19 / 0.37</button>
+        <button type="button" data-low="0.21" data-high="0.31">窄带 0.21 / 0.31</button>
+      </div>
+      <div class="bt-warn" id="warn">⚠ 下限必须小于上限，请调整。</div>
+    </section>
+
+    <section class="bt-card">
+      <h2>核心指标（随参数实时更新）</h2>
+      <div class="bt-kpis">
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kCagr">—</div><div class="bt-kpi-l">策略年化收益</div></div>
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kTot">—</div><div class="bt-kpi-l">累计收益</div></div>
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kMdd">—</div><div class="bt-kpi-l">最大回撤</div></div>
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kSharpe">—</div><div class="bt-kpi-l">夏普比率</div></div>
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kCalmar">—</div><div class="bt-kpi-l">卡玛比率</div></div>
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kTrade">—</div><div class="bt-kpi-l">调仓次数</div></div>
+        <div class="bt-kpi"><div class="bt-kpi-v" id="kExpo">—</div><div class="bt-kpi-l">持有创业板时间</div></div>
+      </div>
+    </section>
+
+    <section class="bt-card">
+      <h2>比值与阈值带</h2>
+      <div id="ratiochart" class="bt-chart" style="height:280px"></div>
+      <p class="bt-note" id="ratioNote">蓝色阴影为当前缓冲带；跌破下沿买创业板、突破上沿买红利低波，带内维持原持仓。圆点为实际触发切换的信号日（红=买入创业板，绿=买入红利低波）。</p>
+    </section>
+
+    <section class="bt-card">
+      <h2>净值曲线（背景色带 = 当前持仓）</h2>
+      <p class="bt-legend"><span class="bt-sw bt-sw-cyb"></span>持有创业板　<span class="bt-sw bt-sw-hl"></span>持有红利低波</p>
+      <div id="navchart" class="bt-chart"></div>
+      <p class="bt-note" id="navNote"></p>
+    </section>
+
+    <section class="bt-card">
+      <h2>回撤水下曲线（每次从历史高点的回落）</h2>
+      <div id="ddchart" class="bt-chart" style="height:320px"></div>
+      <p class="bt-note" id="ddNote"></p>
+    </section>
+
+    <section class="bt-card">
+      <h2>持仓区间明细（每段持仓、起止与区间收益）</h2>
+      <div class="bt-table-wrap"><table id="holdTable" class="bt-table"></table></div>
+      <p class="bt-note">区间收益为该持仓段内的实际净值变化；切换在信号次日执行。</p>
+    </section>
+
+    <section class="bt-card">
+      <h2>主要回撤区间（跌幅 ≥ 5%，按幅度排序）</h2>
+      <div class="bt-table-wrap"><table id="ddTable" class="bt-table"></table></div>
+      <p class="bt-note">"峰→谷"为回撤最深的一段；"恢复?"表示净值是否之后创出新高。持仓列显示区间起点与最深处分别持有哪个指数。</p>
+    </section>
+
+    <section class="bt-card">
+      <h2>绩效对比</h2>
+      <div class="bt-table-wrap"><table id="perfTable" class="bt-table"></table></div>
+    </section>
+
+    <section class="bt-card">
+      <h2>分年度收益</h2>
+      <div class="bt-table-wrap"><table id="yearTable" class="bt-table"></table></div>
+    </section>
+
+    <section class="bt-card">
+      <h2>参数网格（年化收益 %，黑框为当前参数）</h2>
+      <div id="heatmap"></div>
+      <p class="bt-note">网格基于当前成本/延迟/初始持仓重算。可据此判断参数是否稳健、当前参数是否接近最优。</p>
+    </section>
+
+    <section class="bt-card">
+      <h2>交易明细</h2>
+      <div class="bt-table-wrap"><table id="tradeTable" class="bt-table"></table></div>
+      <p class="bt-note">触发比值为信号日(T)收盘值，T+1执行。首行为初始建仓。</p>
+    </section>
+
+    <p class="bt-disc">
+      <b>免责声明</b>：以上内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益。
+    </p>
+  </main>
+
+  <script src="/skeleton/skeleton.js?v=1"></script>
+  <script src="../vendor/echarts.min.js"></script>
+  <script type="module" src="./app.js?v=backtest-20261213"></script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+/* 回测计算器：沿用股票管理的主题变量，深浅色自动适配 */
+.bt-app h1, .bt-app h2, .bt-app p { margin: 0; }
+
+.bt-head { margin-bottom: 20px; }
+.bt-head h1 { font-size: 24px; font-weight: 800; letter-spacing: -.5px; }
+.bt-sub { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+
+.bt-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .04);
+}
+.bt-card h2 { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
+
+.bt-ctrl {
+  background: linear-gradient(135deg, var(--card), color-mix(in srgb, var(--accent) 8%, var(--card)));
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.bt-badge {
+  font-size: 11px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  border-radius: 5px;
+  padding: 2px 7px;
+  margin-left: 6px;
+}
+.bt-daterow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 15px;
+  padding-bottom: 13px;
+  border-bottom: 1px dashed var(--border);
+}
+.bt-daterow label { font-weight: 600; }
+.bt-daterow input[type=date] {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--input-bg, var(--bg));
+  color-scheme: dark;
+}
+[data-theme="light"] .bt-daterow input[type=date] { color-scheme: light; }
+.bt-daterange { margin-left: auto; color: var(--accent); font-weight: 600; }
+
+.bt-ctrl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+.bt-field label, .bt-field-label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+.bt-row { display: flex; align-items: center; gap: 9px; }
+.bt-field input[type=number] {
+  width: 88px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--input-bg, var(--bg));
+}
+.bt-field input[type=range] { flex: 1; accent-color: var(--accent); }
+.bt-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.bt-seg button {
+  padding: 6px 13px;
+  border: none;
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+}
+.bt-seg button.on { background: var(--accent); color: var(--card); font-weight: 600; }
+.bt-rule {
+  font-size: 12px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: 7px;
+  padding: 7px 11px;
+  margin-top: 13px;
+  line-height: 1.7;
+}
+.bt-rule b { color: var(--accent); }
+.bt-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.bt-presets-label { font-size: 12px; color: var(--muted); align-self: center; }
+.bt-presets button {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 16px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bt-presets button:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.bt-presets button.bt-preset-active { font-weight: 700; border-color: var(--accent); }
+.bt-warn { color: var(--red); font-size: 12px; margin-top: 8px; display: none; }
+
+.bt-kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.bt-kpi {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 11px 9px;
+  text-align: center;
+}
+.bt-kpi-v { font-size: 18px; font-weight: 800; letter-spacing: -.5px; white-space: nowrap; }
+.bt-kpi-l { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.bt-up { color: var(--red); }
+.bt-down { color: var(--green); }
+.bt-kpi .bt-kpi-v.bt-neg { color: var(--green); }
+.bt-kpi .bt-kpi-v.bt-pos { color: var(--red); }
+
+.bt-table-wrap { width: 100%; overflow-x: auto; }
+.bt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bt-table th, .bt-table td { padding: 7px 9px; text-align: right; border-bottom: 1px solid var(--border); }
+.bt-table th { background: var(--bg); color: var(--muted); font-weight: 600; text-align: right; }
+.bt-table th:first-child, .bt-table td:first-child { text-align: left; }
+
+.bt-chart { width: 100%; height: 400px; }
+.bt-note { font-size: 12px; color: var(--muted); margin-top: 9px; line-height: 1.6; }
+.bt-legend { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.bt-sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+.bt-sw-cyb { background: color-mix(in srgb, var(--red) 16%, transparent); border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); }
+.bt-sw-hl { background: color-mix(in srgb, var(--green) 16%, transparent); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); }
+
+.bt-pill { display: inline-block; padding: 1px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.bt-pill.cyb { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+.bt-pill.hl { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+
+.bt-heat td { text-align: center; color: #fff; font-weight: 600; font-size: 11px; border-radius: 3px; }
+.bt-heat th { text-align: center; background: transparent; border: none; }
+.bt-heat td.bt-heat-cur { outline: 3px solid var(--text) !important; outline-offset: -3px; }
+
+.bt-disc {
+  background: color-mix(in srgb, #eab308 10%, var(--card));
+  border: 1px solid color-mix(in srgb, #eab308 35%, var(--border));
+  border-radius: 10px;
+  padding: 13px 17px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 26px;
+  line-height: 1.7;
+}
+.bt-disc b { color: #eab308; }
+
+@media (max-width: 900px) {
+  .bt-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .bt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -129,6 +129,11 @@ function quantHref() {
   return 'http://127.0.0.1:5000/quant/';
 }
 
+function backtestHref() {
+  if (location.pathname.includes('/stock-manage')) return '/stock-manage/backtest/';
+  return 'http://127.0.0.1:5000/backtest/';
+}
+
 function dipHref(tab) {
   const underPortal = location.pathname.includes('/stock-manage/dip');
   const base = underPortal ? '/stock-manage/dip/' : './';
@@ -150,6 +155,9 @@ function renderTabs() {
   }
   if (canStock('tab-quant')) {
     tabsHtml += `<a class="sm-feature-tab" href="${quantHref()}">量化分析</a>`;
+  }
+  if (canStock('tab-backtest')) {
+    tabsHtml += `<a class="sm-feature-tab" href="${backtestHref()}">回测计算器</a>`;
   }
   $('#feature-tabs').innerHTML = tabsHtml;
   if (!showMonitor && !showQq) {

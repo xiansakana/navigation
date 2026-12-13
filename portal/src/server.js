@@ -544,6 +544,16 @@ async function handleProxyRouteAsync(req, res, presetCtx) {
             });
             return true;
         }
+        if (ctx.service.id === 'stock-manage'
+            && browserUrl.pathname.startsWith('/stock-manage/backtest')
+            && !hasStockManageFeature(proxySession.permissions, 'tab-backtest', 'view')) {
+            sendError(req, res, new URL(req.url, 'http://127.0.0.1'), 403, '无权访问回测计算器', {
+                title: '无权访问回测计算器',
+                message: '您没有回测计算器菜单权限',
+                hint: '请联系管理员分配「回测计算器 Tab」权限。'
+            });
+            return true;
+        }
         var canWriteProxy = ctx.service.id === 'piclist'
             ? canEditService(proxySession.permissions, 'notes')
             : canWriteService(proxySession.permissions, ctx.service.id);

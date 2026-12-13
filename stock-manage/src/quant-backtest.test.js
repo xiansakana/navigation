@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DATA } from '../public/backtest/data.js';
+import { backtest, stdArr, stats, calcHoldSegments, calcDrawdowns } from '../public/backtest/engine.js';
+
+const DEFAULT_OPT = { cost: 10, shift: 1, init: 'cyb' };
+
+test('内嵌历史数据完整且已对齐', () => {
+  assert.equal(DATA.dates.length, 3385);
+  assert.equal(DATA.cyb.length, DATA.dates.length);
+  assert.equal(DATA.hl.length, DATA.dates.length);
+  assert.equal(DATA.dates[0], '2013-01-04');
+  assert.equal(DATA.dates[DATA.dates.length - 1], '2026-12-11');
+  assert.ok(DATA.cyb.every((x) => Number.isFinite(x) && x > 0));
+  assert.ok(DATA.hl.every((x) => Number.isFinite(x) && x > 0));
+});
+
+test('原始参数 0.19/0.34 的结果与 Claw 计算器一致', () => {
+  const r = backtest(0.19, 0.34, DEFAULT_OPT);
+  assert.deepEqual(r.stats.strategy, {
+    total: 1947.49, cagr: 25.2, vol: 26.62, sharpe: 0.978,
+    sortino: 1.344, mdd: -44.7, calmar: 0.564
+  });
+  assert.equal(r.stats.cyb.cagr, 9.26);
+  assert.equal(r.stats.hl.cagr, 8.44);
+  assert.equal(r.stats.f5050.cagr, 9.82);
+  assert.equal(r.tradeIdx.length, 7);
+  assert.equal(r.exposure, 53.29);
+});
+
+test('默认网格最优参数 0.15/0.37 优于原始参数', () => {
+  const best = backtest(0.15, 0.37, DEFAULT_OPT);
+  const origin = backtest(0.19, 0.34, DEFAULT_OPT);
+  assert.equal(best.stats.strategy.cagr, 31.83);
+  assert.ok(best.stats.strategy.cagr > origin.stats.strategy.cagr);
+  assert.ok(best.stats.strategy.mdd > origin.stats.strategy.mdd, '最大回撤应更小');
+});
+
+test('回测结果带出切片后的点位序列，供交易明细表使用', () => {
+  const r = backtest(0.15, 0.37, DEFAULT_OPT);
+  assert.equal(r.cyb.length, r.dates.length);
+  assert.equal(r.hl.length, r.dates.length);
+  assert.ok(r.cyb.every((x) => Number.isFinite(x)));
+  assert.ok(r.hl.every((x) => Number.isFinite(x)));
+  const sliced = backtest(0.15, 0.37, { ...DEFAULT_OPT, start: '2020-01-01', end: '2023-12-31' });
+  assert.equal(sliced.cyb.length, sliced.dates.length);
+  assert.ok(sliced.tradeIdx.every((i) => Number.isFinite(sliced.cyb[i]) && Number.isFinite(sliced.hl[i])));
+});
+
+test('持仓段连续、首尾覆盖全区间，且切换次数与交易数一致', () => {
+  const r = backtest(0.15, 0.37, DEFAULT_OPT);
+  assert.equal(r.holdSegments.length, r.tradeIdx.length);
+  assert.equal(r.holdSegments[0].si, 0);
+  assert.equal(r.holdSegments[r.holdSegments.length - 1].ei, r.dates.length - 1);
+  for (let i = 1; i < r.holdSegments.length; i++) {
+    assert.equal(r.holdSegments[i].si, r.holdSegments[i - 1].ei + 1);
+    assert.notEqual(r.holdSegments[i].asset, r.holdSegments[i - 1].asset);
+  }
+  assert.ok(r.holdSegments.every((s) => ['cyb', 'hl'].includes(s.asset) && s.bars > 0));
+});
+
+test('回撤区间均为真实水下段，按跌幅降序且跌幅不超过 5%', () => {
+  const r = backtest(0.19, 0.34, DEFAULT_OPT);
+  assert.ok(r.drawdowns.length > 0);
+  assert.ok(r.drawdowns.every((d) => d.ddPct <= -5));
+  for (let i = 1; i < r.drawdowns.length; i++) {
+    assert.ok(r.drawdowns[i - 1].dd <= r.drawdowns[i].dd);
+  }
+  assert.ok(r.drawdowns.every((d) => d.troughI >= d.peakI));
+  assert.equal(r.drawdowns[0].ddPct, Number((r.stats.strategy.mdd).toFixed(2)));
+});
+
+test('回测区间切片只使用起止日期之间的交易日', () => {
+  const r = backtest(0.15, 0.37, { ...DEFAULT_OPT, start: '2020-01-01', end: '2023-12-31' });
+  assert.equal(r.dates[0], '2020-01-02');
+  assert.equal(r.dates[r.dates.length - 1], '2023-12-29');
+  assert.ok(r.dates.every((d) => d >= '2020-01-01' && d <= '2023-12-31'));
+});
+
+test('非法区间回退到全量数据', () => {
+  const r = backtest(0.15, 0.37, { ...DEFAULT_OPT, start: '2030-01-01', end: '2020-01-01' });
+  assert.equal(r.dates.length, DATA.dates.length);
+});
+
+test('同等执行时机下，交易成本越高策略收益越低', () => {
+  const cheap = backtest(0.15, 0.37, { ...DEFAULT_OPT, cost: 0, shift: 1 });
+  const costly = backtest(0.15, 0.37, { ...DEFAULT_OPT, cost: 40, shift: 1 });
+  assert.ok(costly.stats.strategy.cagr < cheap.stats.strategy.cagr);
+  assert.ok(costly.stats.strategy.total < cheap.stats.strategy.total);
+});
+
+test('执行延迟改变信号时机，进而改变调仓结果', () => {
+  const immediate = backtest(0.15, 0.37, { ...DEFAULT_OPT, shift: 0 });
+  const delayed = backtest(0.15, 0.37, { ...DEFAULT_OPT, shift: 2 });
+  assert.notEqual(immediate.stats.strategy.cagr, delayed.stats.strategy.cagr);
+  assert.notDeepEqual(immediate.tradeIdx, delayed.tradeIdx);
+});
+
+test('初始持仓决定首段，且切换后序列仍连续完整', () => {
+  const fromCyb = backtest(0.15, 0.37, { ...DEFAULT_OPT, init: 'cyb' });
+  const fromHl = backtest(0.15, 0.37, { ...DEFAULT_OPT, init: 'hl' });
+  assert.equal(fromCyb.holdSegments[0].asset, 'cyb');
+  assert.equal(fromHl.holdSegments[0].asset, 'hl');
+  for (const r of [fromCyb, fromHl]) {
+    assert.equal(r.holdSegments[0].si, 0);
+    assert.equal(r.holdSegments[r.holdSegments.length - 1].ei, r.dates.length - 1);
+    for (let i = 1; i < r.holdSegments.length; i++) {
+      assert.equal(r.holdSegments[i].si, r.holdSegments[i - 1].ei + 1);
+    }
+  }
+});
+
+test('参数网格在每个组合上都产出有限年化收益', () => {
+  for (const lo of [0.15, 0.17, 0.19, 0.21, 0.23]) {
+    for (const hi of [0.28, 0.31, 0.34, 0.37, 0.40]) {
+      const cagr = backtest(lo, hi, DEFAULT_OPT).stats.strategy.cagr;
+      assert.ok(Number.isFinite(cagr), `${lo}/${hi} 年化应为有限数`);
+    }
+  }
+});
+
+test('统计基元：样本标准差、夏普与净值序列一致', () => {
+  assert.equal(stdArr([1, 2, 3, 4], 1), Math.sqrt(5 / 3));
+  const nav = [1, 1.1, 1.05, 1.2];
+  const rets = [0.1, -0.0454545, 0.1428571];
+  const s = stats(rets, nav);
+  assert.equal(s.total, 20);
+  assert.ok(s.mdd < 0);
+  assert.ok(Number.isFinite(s.sharpe));
+  assert.ok(Number.isFinite(s.vol));
+});
+
+test('持仓段与回撤基元可独立调用', () => {
+  const pos = ['cyb', 'cyb', 'hl', 'hl'];
+  const dates = ['2020-01-01', '2020-01-02', '2020-01-03', '2020-01-06'];
+  const nav = [1, 1.02, 1.01, 1.04];
+  const segs = calcHoldSegments(pos, dates, nav);
+  assert.equal(segs.length, 2);
+  assert.equal(segs[0].asset, 'cyb');
+  assert.equal(segs[1].asset, 'hl');
+  assert.deepEqual(calcDrawdowns(nav, dates, pos), [], '浅回撤不应进入主要回撤列表');
+});

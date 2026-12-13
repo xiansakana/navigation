@@ -23,6 +23,7 @@ export const STOCK_MANAGE_HOLDINGS_COLUMNS = [
 
 export const STOCK_MANAGE_FEATURES = [
     { feature: 'tab-quant', name: '进入量化分析', action: 'view', permissionPath: ['量化分析'] },
+    { feature: 'tab-backtest', name: '进入回测计算器', action: 'view', permissionPath: ['回测计算器'] },
     { feature: 'quant-settings', name: '读取用户量化设置', action: 'view', permissionPath: ['量化分析', '通用数据'] },
     { feature: 'quant-history', name: '查看 K 线', action: 'view', permissionPath: ['量化分析', '通用数据'] },
     { feature: 'quant-analogs', name: '查看历史相似走势', action: 'view', permissionPath: ['量化分析', '通用数据'] },
