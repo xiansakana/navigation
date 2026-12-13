@@ -329,6 +329,28 @@ ssh navigation 'cd /opt/navigation && docker exec -i navigation-postgres-postgre
 
 **教训**：① 收紧按集合精确匹配的权限检查时，代码和数据必须同批推进——先撤销多余授权、再部署、最后删表；② 清理脚本不要顺手提升 `navigation_schema_migrations` 版本，否则滚动部署期间旧进程会因版本不在白名单而全部不就绪；③ 删表前用 `pg_dump -Fc -t` 单独备份并做好保留路径记录。
 
+## 2026-12-13 · Vue 挂载清空 #app 会删掉骨架屏，但 data-skeleton-active 仍在 → 黑屏空窗
+
+**现象**：所有页面加载时，骨架屏消失后会有一段黑屏/白屏，才显示内容。
+
+**根因**：skeleton.js 把 `.nav-skeleton` overlay 插在 `#app` 内，`#app` 带 `data-skeleton-active`（CSS：`[data-skeleton-active] > :not(.nav-skeleton){visibility:hidden}`）。Vue 挂载函数执行 `root.innerHTML=''`，把 overlay 删了，但 `data-skeleton-active` 属性还在 → 内容被隐藏、骨架又没了 → 露出纯背景色（深色=黑、浅色=白）。直到 `await loadPortfolio()` 后 `finish()` 才解除。
+
+**修复**：新增 `src/client/mount-host.ts` 的 `createMountHost(root)`：清空 `#app` 时**保留 `.nav-skeleton`**，Vue 挂到内部的 `.app-mount` 容器；三个 `mountXxxPage` 改用它。骨架屏一直保留到数据就绪 `finish()`，中间不再有空窗。
+
+**验证**：浏览器 reload 采样状态，修复前会出现 `sk=false,act=true,rows=0`（黑屏态），修复后直接 `sk=true→sk=false,act=false,rows=34`（骨架→内容，无中间态）。
+
+**教训**：骨架屏/loading 这类覆盖层要和「清空容器的框架挂载」解耦——覆盖层不能放在会被框架清空的容器里，或清空时显式保留；判断「白屏」要采样 DOM 状态连续性，而不是只看首尾两帧。
+
+## 2026-12-13 · 用 pkill 中断 ecs-update.sh 会漏掉 ACL 授权，导致 portal 起不来
+
+**现象**：`ss` 卡住时用 `pkill -f "ecs-update.sh ..."` 强杀，结果 portal 重启失败、80 端口返回 000/502。
+
+**根因**：部署脚本在后半段会给 `data/portal-portfolio.key` 补 `navigation-portal` 读权限（ACL）。pkill 打断在了授权之前，portal 以 `navigation-portal` 账号读不到该文件（`EACCES`）→ 启动即崩。同理 stock-manage 的 `data/backtest-cache` 目录也需要部署时授权 navigation-stock 可写。
+
+**修复**：`setfacl -m u:navigation-portal:r-- /opt/navigation/data/portal-portfolio.key` 后 `pm2 restart portal`；新增的回测缓存目录在 `stock-manage/deploy-ecs.sh` 里 `mkdir + setfacl` 授权 navigation-stock。
+
+**教训**：① 绝不要 pkill 部署脚本，宁可等或让 `timeout` 兜底，中途强杀会留下「半部署」状态（权限、ACL、迁移都可能只做了一半）；② 服务进程以专用账号运行时，任何需要落盘/读盘的路径都要显式授权，父目录必须可穿越（`drwx--x--x` 以上），否则子目录 777 也没用；③ 落盘失败要让代码降级（内存兜底）而不是崩。
+
 ## 2026-12-13 · ECharts 只监听 window resize，切全宽后图表仍占半屏
 
 **现象**：回测计算器在普通宽度下图表正常铺满，但用户切到「全宽布局」后，卡片背景铺满全宽、ECharts 画布却仍停在旧宽度（约半屏），右边大片留白。
