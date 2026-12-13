@@ -9,26 +9,27 @@ const CLAW_OPT = { cost: 10, shift: 1, init: 'cyb' };
 const DEFAULT_OPT = { cost: 10, shift: 1 };
 
 test('内嵌历史数据完整且已对齐', () => {
-  assert.equal(DATA.dates.length, 3385);
+  assert.equal(DATA.dates.length, 4013);
   assert.equal(DATA.cyb.length, DATA.dates.length);
   assert.equal(DATA.hl.length, DATA.dates.length);
-  assert.equal(DATA.dates[0], '2013-01-04');
+  // 创业板指 2010-06 发布，两个指数的交集最早到 2010-06-02
+  assert.equal(DATA.dates[0], '2010-06-02');
   assert.equal(DATA.dates[DATA.dates.length - 1], '2026-12-11');
   assert.ok(DATA.cyb.every((x) => Number.isFinite(x) && x > 0));
   assert.ok(DATA.hl.every((x) => Number.isFinite(x) && x > 0));
 });
 
-test('原始参数 0.19/0.34 在「开局满仓创业板」假设下与 Claw 计算器一致', () => {
+test('原始参数 0.19/0.34 在「开局满仓创业板」假设下的基准值', () => {
   const r = backtest(0.19, 0.34, CLAW_OPT);
   assert.deepEqual(r.stats.strategy, {
-    total: 1947.49, cagr: 25.2, vol: 26.62, sharpe: 0.978,
-    sortino: 1.344, mdd: -44.7, calmar: 0.564
+    total: 1348.35, cagr: 18.28, vol: 27.17, sharpe: 0.754,
+    sortino: 1.037, mdd: -51.85, calmar: 0.352
   });
-  assert.equal(r.stats.cyb.cagr, 9.26);
-  assert.equal(r.stats.hl.cagr, 8.44);
-  assert.equal(r.stats.f5050.cagr, 9.82);
+  assert.equal(r.stats.cyb.cagr, 5.44);
+  assert.equal(r.stats.hl.cagr, 6.5);
+  assert.equal(r.stats.f5050.cagr, 6.86);
   assert.equal(r.tradeIdx.length, 7);
-  assert.equal(r.exposure, 53.29);
+  assert.equal(r.exposure, 60.6);
 });
 
 test('默认开局为现金：首个持仓段是空仓且收益为 0', () => {
@@ -36,38 +37,37 @@ test('默认开局为现金：首个持仓段是空仓且收益为 0', () => {
   assert.equal(r.pos[0], 'cash', '带内起步时应空仓，不能凭空满仓某个指数');
   assert.equal(r.holdSegments[0].asset, 'cash');
   assert.equal(r.holdSegments[0].ret, 0, '空仓段收益必须为 0');
-  assert.equal(r.holdSegments[0].start, '2013-01-04');
-  assert.equal(r.holdSegments[0].end, '2014-01-27', '首次触发在 2014-01-27（比值突破 0.37）');
-  assert.equal(r.holdSegments[1].asset, 'hl', '首次信号为转红利低波');
+  assert.equal(r.holdSegments[0].start, '2010-06-02');
+  assert.equal(r.holdSegments[0].end, '2012-01-18', '首次触发在 2012-01-18（比值突破 0.37）');
+  assert.equal(r.holdSegments[1].asset, 'cyb', '首次信号为转创业板');
 });
 
-test('空仓开局不会凭空吃到起点区间涨幅，年化低于「满仓创业板」假设', () => {
+test('空仓开局不吃起点区间涨跌：新数据下反而优于满仓创业板（2010-2012 创业板下跌）', () => {
   const cash = backtest(0.16, 0.37, DEFAULT_OPT);
   const fullCyb = backtest(0.16, 0.37, CLAW_OPT);
-  assert.equal(cash.stats.strategy.cagr, 23.75);
-  assert.ok(
-    cash.stats.strategy.cagr < fullCyb.stats.strategy.cagr,
-    '2013-2014 空仓期错过的创业板涨幅，正是旧默认值虚高的来源'
-  );
+  assert.equal(cash.stats.strategy.cagr, 26.33);
+  // 起点提前到 2010-06 后，空仓期覆盖了创业板的一段下跌，
+  // 因此这里空仓反而收益更高 —— 说明「默认满仓」的偏差方向取决于起点区间行情。
+  assert.ok(cash.stats.strategy.cagr > fullCyb.stats.strategy.cagr);
 });
 
-test('默认参数 0.16/0.37 相对原始 0.19/0.34 是风险调整更优，而非收益更高', () => {
+test('默认参数 0.16/0.37 相对原始 0.19/0.34 收益与风险都更优', () => {
   const best = backtest(0.16, 0.37, DEFAULT_OPT);
   const origin = backtest(0.19, 0.34, DEFAULT_OPT);
-  // 修正开局假设后，0.16/0.37 的年化并不更高（23.75 < 25.19），
-  // 但回撤更小、夏普与卡玛更高 —— 这才是它作为默认值的真实理由。
+  assert.equal(best.stats.strategy.cagr, 26.33);
+  assert.ok(best.stats.strategy.cagr > origin.stats.strategy.cagr);
   assert.ok(best.stats.strategy.mdd > origin.stats.strategy.mdd, '最大回撤应更小');
   assert.ok(best.stats.strategy.sharpe > origin.stats.strategy.sharpe, '夏普应更高');
   assert.ok(best.stats.strategy.calmar > origin.stats.strategy.calmar, '卡玛应更高');
 });
 
-test('细扫最优 0.15/0.38 的年化高于默认 0.16/0.37', () => {
-  const tuned = backtest(0.15, 0.38, DEFAULT_OPT);
+test('细扫最优 0.16/0.38 的年化高于默认 0.16/0.37', () => {
+  const tuned = backtest(0.16, 0.38, DEFAULT_OPT);
   const preset = backtest(0.16, 0.37, DEFAULT_OPT);
-  assert.equal(tuned.stats.strategy.cagr, 24.8);
+  assert.equal(tuned.stats.strategy.cagr, 26.65);
   assert.ok(tuned.stats.strategy.cagr > preset.stats.strategy.cagr);
-  // 0.383 起参数断崖，验证 0.38 是最优边界
-  assert.ok(backtest(0.15, 0.383, DEFAULT_OPT).stats.strategy.cagr < 20);
+  // 0.383 起参数断崖（回撤恶化到 -69.74%），验证 0.38 是最优边界
+  assert.ok(backtest(0.16, 0.383, DEFAULT_OPT).stats.strategy.cagr < 21);
 });
 
 test('回测结果带出切片后的点位序列，供交易明细表使用', () => {

@@ -1,6 +1,6 @@
 // 比值轮动回测引擎：与 Claw 的 backtest_engine.py 严格对齐
 // 数据来自 data.js；策略为创业板指/红利低波100 比值阈值轮动
-import { DATA } from './data.js';
+import { DATA } from './data.js?v=2010-history-20261213';
 
 
 // 合并数据：以内嵌历史(base, 覆盖更早年份)为底，用接口数据(live)覆盖同日收盘价、

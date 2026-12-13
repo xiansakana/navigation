@@ -1,6 +1,7 @@
 // 回测计算器渲染层：数据与引擎在 data.js / engine.js，图表用本地 ECharts。
 // 逻辑与 Claw 的「回测计算器.html」保持一致，仅改为读取主题变量配色。
-import { DATA } from './data.js';
+// data.js 带版本号：浏览器会缓存模块脚本，数据文件更新后必须 bump 才能生效
+import { DATA } from './data.js?v=2010-history-20261213';
 import { backtest, mergeSeries } from './engine.js';
 
 const fmtPct = (x) => (x > 0 ? '+' : '') + x.toFixed(2) + '%';
@@ -359,7 +360,7 @@ async function loadLiveSeries() {
     if (!res.ok) throw new Error('接口返回 ' + res.status);
     const live = await res.json();
     if (!live || !Array.isArray(live.dates) || live.dates.length < 60) throw new Error('数据不足');
-    // 合并：内嵌数据补 2013 起的早期历史，接口数据覆盖同日并补齐最新交易日
+    // 合并：内嵌数据补 2010-06 起的早期历史，接口数据覆盖同日并补齐最新交易日
     const merged = mergeSeries(DATA, live);
     cur.data = merged;
     cur.start = merged.dates[0];

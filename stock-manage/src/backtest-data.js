@@ -122,7 +122,8 @@ async function fetchHl(fetchJson, fromYear, toYear, sleep = (ms) => new Promise(
  */
 export function createBacktestDataLoader(fetchJson, now = Date.now, deps = {}) {
   const {
-    store = null, seedSeries = null, range = { fromYear: 2019, start: '2019-01-01' },
+    // 创业板指 2010-06 发布，两个指数的交集最早到 2010-06-02
+    store = null, seedSeries = null, range = { fromYear: 2010, start: '2010-06-02' },
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
     logger = null
   } = deps;
