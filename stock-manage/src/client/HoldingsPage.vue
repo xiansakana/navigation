@@ -76,6 +76,7 @@ const showAdd = computed(() => { ctxTick.value; return can('trade', 'edit'); });
 const showRefresh = computed(() => { ctxTick.value; return can('refresh', 'edit'); });
 const showColumns = computed(() => { ctxTick.value; return can('columns'); });
 const showQuantTab = computed(() => { ctxTick.value; return can('tab-quant'); });
+const showBacktestTab = computed(() => { ctxTick.value; return can('tab-backtest'); });
 const showDipTab = computed(() => { ctxTick.value; return canDip('tab-monitor'); });
 const cashVisible = computed(() => { ctxTick.value; return can('cash') && state.value.cashVisible !== false; });
 const tagFilterActive = computed(() => selectedTags.size > 0);
@@ -792,6 +793,7 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
     <a class="sm-feature-tab active" href="/stock-manage/">持仓</a>
     <a v-if="showDipTab" class="sm-feature-tab" href="/stock-manage/dip/">抄底监控</a>
     <a v-if="showQuantTab" class="sm-feature-tab" href="/stock-manage/quant/">量化分析</a>
+    <a v-if="showBacktestTab" class="sm-feature-tab" href="/stock-manage/backtest/">回测计算器</a>
   </nav>
 
   <p v-if="error" class="sm-error" role="alert">{{ error }}</p>

@@ -7,7 +7,7 @@ function loadLegacy() {
 if (params.get('legacy') === '1') {
   loadLegacy().catch((error) => console.error(error));
 } else {
-  import('./generated/dip-page.js?v=option-expiry-window-1')
+  import('./generated/dip-page.js?v=backtest-tab-20261213')
     .then((module) => module.mountDipPage())
     .catch((error) => {
       console.error('Vue 抄底页加载失败，回退旧脚本', error);

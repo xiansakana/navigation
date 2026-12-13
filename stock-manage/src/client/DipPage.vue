@@ -636,6 +636,7 @@ function toggleSetting(key: string, event: any) {
     <a class="sm-feature-tab" href="/stock-manage/">持仓</a>
     <a v-if="showMonitor" class="sm-feature-tab active" href="/stock-manage/dip/">抄底监控</a>
     <a v-if="canP('tab-quant')" class="sm-feature-tab" href="/stock-manage/quant/">量化分析</a>
+    <a v-if="canP('tab-backtest')" class="sm-feature-tab" href="/stock-manage/backtest/">回测计算器</a>
   </nav>
 
   <section v-if="noAccess" class="sm-panel">
