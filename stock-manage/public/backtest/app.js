@@ -1,7 +1,7 @@
 // 回测计算器渲染层：数据与引擎在 data.js / engine.js，图表用本地 ECharts。
 // 逻辑与 Claw 的「回测计算器.html」保持一致，仅改为读取主题变量配色。
 import { DATA } from './data.js';
-import { backtest } from './engine.js';
+import { backtest, mergeSeries } from './engine.js';
 
 const fmtPct = (x) => (x > 0 ? '+' : '') + x.toFixed(2) + '%';
 const $ = (id) => document.getElementById(id);
@@ -345,26 +345,27 @@ async function loadLiveSeries() {
   try {
     const res = await fetch('../api/backtest/series', { headers: { Accept: 'application/json' } });
     if (!res.ok) return;
-    const data = await res.json();
-    if (!data || !Array.isArray(data.dates) || data.dates.length < 60) return;
-    // 仅在接口数据覆盖了内嵌数据的最新日期之前/之后都合理时采用
-    cur.data = data;
-    cur.start = data.dates[0];
-    cur.end = data.dates[data.dates.length - 1];
+    const live = await res.json();
+    if (!live || !Array.isArray(live.dates) || live.dates.length < 60) return;
+    // 合并：内嵌数据补 2013 起的早期历史，接口数据覆盖同日并补齐最新交易日
+    const merged = mergeSeries(DATA, live);
+    cur.data = merged;
+    cur.start = merged.dates[0];
+    cur.end = merged.dates[merged.dates.length - 1];
     sd.min = cur.start; sd.max = cur.end;
     ed.min = cur.start; ed.max = cur.end;
     sd.value = cur.start; ed.value = cur.end;
     render();
-    updateDataNote(data);
+    updateDataNote(live, merged);
   } catch { /* 接口失败静默回退内嵌数据 */ }
 }
 
-function updateDataNote(data) {
+function updateDataNote(live, merged) {
   const note = document.getElementById('dataNote');
   if (!note) return;
-  const stale = data.stale ? '（服务端刷新失败，使用上次缓存）' : '';
-  const src = data.source === 'eastmoney' ? '东方财富' : data.source || '接口';
-  note.textContent = `数据源：${src} 实时日线 · ${data.dates[0]} ~ ${data.dates[data.dates.length - 1]}（${data.dates.length}个交易日）${stale}`;
+  const stale = live.stale ? '（服务端刷新失败，使用上次缓存）' : '';
+  const src = live.source === 'eastmoney' ? '东方财富实时日线' : (live.source || '接口');
+  note.textContent = `数据源：内嵌历史 + ${src} · ${merged.dates[0]} ~ ${merged.dates[merged.dates.length - 1]}（${merged.dates.length}个交易日，截至 ${live.dates[live.dates.length - 1]}）${stale}`;
 }
 
 void loadLiveSeries();

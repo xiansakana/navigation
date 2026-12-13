@@ -3,6 +3,19 @@
 import { DATA } from './data.js';
 
 
+// 合并数据：以内嵌历史(base, 覆盖更早年份)为底，用接口数据(live)覆盖同日收盘价、
+// 并追加 base 之后的新交易日。解决 930955 早于 2020 无数据导致接口序列更短的问题。
+export function mergeSeries(base, live){
+  if(!live || !Array.isArray(live.dates) || !live.dates.length) return base;
+  if(!base || !Array.isArray(base.dates) || !base.dates.length) return live;
+  const map=new Map();
+  for(let i=0;i<base.dates.length;i++) map.set(base.dates[i],{cyb:base.cyb[i],hl:base.hl[i]});
+  for(let i=0;i<live.dates.length;i++) map.set(live.dates[i],{cyb:live.cyb[i],hl:live.hl[i]});
+  const dates=[...map.keys()].sort();
+  const cyb=dates.map(d=>map.get(d).cyb), hl=dates.map(d=>map.get(d).hl);
+  return {dates,cyb,hl};
+}
+
 export function stdArr(a, ddof){
   if(a.length<=ddof) return 0;
   const m=a.reduce((s,x)=>s+x,0)/a.length;

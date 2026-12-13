@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DATA } from '../public/backtest/data.js';
-import { backtest, stdArr, stats, calcHoldSegments, calcDrawdowns } from '../public/backtest/engine.js';
+import { backtest, stdArr, stats, calcHoldSegments, calcDrawdowns, mergeSeries } from '../public/backtest/engine.js';
 
 const DEFAULT_OPT = { cost: 10, shift: 1, init: 'cyb' };
 
@@ -148,4 +148,33 @@ test('持仓段与回撤基元可独立调用', () => {
   assert.equal(segs[0].asset, 'cyb');
   assert.equal(segs[1].asset, 'hl');
   assert.deepEqual(calcDrawdowns(nav, dates, pos), [], '浅回撤不应进入主要回撤列表');
+});
+
+test('mergeSeries 保留内嵌早期历史、接口覆盖同日并追加新日期', () => {
+  const base = {
+    dates: ['2013-01-04', '2020-02-10', '2026-12-11'],
+    cyb: [705.34, 2042.18, 3000],
+    hl: [0, 8265.17, 12000]
+  };
+  const live = {
+    dates: ['2020-02-10', '2026-12-11', '2026-12-14'],
+    cyb: [2042.5, 3001, 3010],
+    hl: [8266, 12001, 12100]
+  };
+  const m = mergeSeries(base, live);
+  assert.deepEqual(m.dates, ['2013-01-04', '2020-02-10', '2026-12-11', '2026-12-14']);
+  assert.equal(m.cyb[0], 705.34, '早于接口的日期保留内嵌值');
+  assert.equal(m.cyb[1], 2042.5, '同日被接口覆盖');
+  assert.equal(m.hl[2], 12001, '同日被接口覆盖');
+  assert.equal(m.cyb[3], 3010, '追加接口新增日期');
+  assert.equal(m.dates.length, m.cyb.length);
+  assert.equal(m.dates.length, m.hl.length);
+});
+
+test('mergeSeries 对空输入回退到另一端', () => {
+  const base = { dates: ['2020-01-02'], cyb: [1], hl: [2] };
+  assert.equal(mergeSeries(base, { dates: [] }), base);
+  assert.equal(mergeSeries(base, null), base);
+  const live = { dates: ['2020-01-02'], cyb: [1], hl: [2] };
+  assert.equal(mergeSeries(null, live), live);
 });
