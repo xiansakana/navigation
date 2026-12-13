@@ -12,7 +12,7 @@ const ddChart = echarts.init($('ddchart'));
 
 const START = DATA.dates[0];
 const END = DATA.dates[DATA.dates.length - 1];
-const cur = { low: 0.15, high: 0.37, cost: 10, shift: 1, init: 'cyb', start: START, end: END };
+const cur = { low: 0.16, high: 0.37, cost: 10, shift: 1, init: 'cyb', start: START, end: END };
 
 // 从 CSS 变量取当前主题颜色；red=涨 green=跌（A 股习惯），与股票管理主题一致。
 function themeColors() {
@@ -211,8 +211,9 @@ function render() {
 }
 
 function renderHeat() {
-  const lows = [0.15, 0.17, 0.19, 0.21, 0.23];
-  const highs = [0.28, 0.31, 0.34, 0.37, 0.40];
+  // 网格覆盖默认 0.16/0.37、细扫最优 0.15/0.38 与 0.39 断崖，便于判断参数稳健性。
+  const lows = [0.15, 0.16, 0.17, 0.19, 0.21];
+  const highs = [0.34, 0.37, 0.38, 0.39, 0.40];
   const vals = [];
   const map = {};
   lows.forEach((lo) => highs.forEach((hi) => {

@@ -37,8 +37,8 @@
         <div class="bt-field">
           <label for="lowNum">下限（低于 → 全仓创业板）</label>
           <div class="bt-row">
-            <input type="number" id="lowNum" step="0.005" min="0.08" max="0.40" value="0.150">
-            <input type="range" id="lowRng" step="0.005" min="0.08" max="0.40" value="0.150">
+            <input type="number" id="lowNum" step="0.005" min="0.08" max="0.40" value="0.160">
+            <input type="range" id="lowRng" step="0.005" min="0.08" max="0.40" value="0.160">
           </div>
         </div>
         <div class="bt-field">
@@ -68,7 +68,8 @@
       <div class="bt-presets">
         <span class="bt-presets-label">快捷预设：</span>
         <button type="button" data-low="0.19" data-high="0.34">原始 0.19 / 0.34</button>
-        <button type="button" data-low="0.15" data-high="0.37" class="bt-preset-active">★ 网格最优 0.15 / 0.37（默认）</button>
+        <button type="button" data-low="0.16" data-high="0.37" class="bt-preset-active">★ 默认 0.16 / 0.37</button>
+        <button type="button" data-low="0.15" data-high="0.38">细扫最优 0.15 / 0.38</button>
         <button type="button" data-low="0.17" data-high="0.34">0.17 / 0.34</button>
         <button type="button" data-low="0.19" data-high="0.37">0.19 / 0.37</button>
         <button type="button" data-low="0.21" data-high="0.31">窄带 0.21 / 0.31</button>
@@ -149,6 +150,6 @@
 
   <script src="/skeleton/skeleton.js?v=1"></script>
   <script src="../vendor/echarts.min.js"></script>
-  <script type="module" src="./app.js?v=backtest-chart-resize-20261213"></script>
+  <script type="module" src="./app.js?v=backtest-default-016-20261213"></script>
 </body>
 </html>

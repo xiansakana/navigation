@@ -28,12 +28,21 @@ test('原始参数 0.19/0.34 的结果与 Claw 计算器一致', () => {
   assert.equal(r.exposure, 53.29);
 });
 
-test('默认网格最优参数 0.15/0.37 优于原始参数', () => {
-  const best = backtest(0.15, 0.37, DEFAULT_OPT);
+test('默认参数 0.16/0.37 优于原始 0.19/0.34', () => {
+  const best = backtest(0.16, 0.37, DEFAULT_OPT);
   const origin = backtest(0.19, 0.34, DEFAULT_OPT);
-  assert.equal(best.stats.strategy.cagr, 31.83);
+  assert.equal(best.stats.strategy.cagr, 30.76);
   assert.ok(best.stats.strategy.cagr > origin.stats.strategy.cagr);
   assert.ok(best.stats.strategy.mdd > origin.stats.strategy.mdd, '最大回撤应更小');
+});
+
+test('细扫最优 0.15/0.38 的年化高于默认 0.16/0.37', () => {
+  const tuned = backtest(0.15, 0.38, DEFAULT_OPT);
+  const preset = backtest(0.16, 0.37, DEFAULT_OPT);
+  assert.equal(tuned.stats.strategy.cagr, 32.22);
+  assert.ok(tuned.stats.strategy.cagr > preset.stats.strategy.cagr);
+  // 0.383 起参数断崖，验证 0.38 是最优边界
+  assert.ok(backtest(0.15, 0.383, DEFAULT_OPT).stats.strategy.cagr < 25);
 });
 
 test('回测结果带出切片后的点位序列，供交易明细表使用', () => {
