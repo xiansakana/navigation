@@ -328,3 +328,19 @@ ssh navigation 'cd /opt/navigation && docker exec -i navigation-postgres-postgre
 ```
 
 **教训**：① 收紧按集合精确匹配的权限检查时，代码和数据必须同批推进——先撤销多余授权、再部署、最后删表；② 清理脚本不要顺手提升 `navigation_schema_migrations` 版本，否则滚动部署期间旧进程会因版本不在白名单而全部不就绪；③ 删表前用 `pg_dump -Fc -t` 单独备份并做好保留路径记录。
+
+## 2026-12-13 · 从生成器提取 JS 引擎时必须核对 return 字段，否则渲染期才崩
+
+**现象**：把 Claw 的比值轮动回测计算器移植到 `stock-manage/public/backtest/` 后，引擎单测 14 项全过、curl 静态资源全 200、portal 注入也正常，但 jsdom 真实渲染验证时抛 `TypeError: Cannot read properties of undefined (reading '0')`，指向交易明细表的 `r.cyb[i]`。
+
+**根因**：渲染脚本沿用 Claw 原版写法，交易明细表读 `r.cyb[i]` / `r.hl[i]` 取当日点位；但 `gen_calculator.py` 里 `ENGINE_JS` 的 `backtest()` 返回值只带了 `rcyb/rhl`（收益率序列），**从未返回 `cyb/hl` 点位序列**。Claw 原版 HTML 本身这里就是坏的，只是没人触发单步检查到。我只做了「提取引擎→跑数值断言」，没做「引擎输出喂给渲染层」的联调，所以单测全绿却漏了这个字段缺失。
+
+**修复**：在 `public/backtest/engine.js` 的 return 里补上 `cyb,hl`，并新增测试断言 `r.cyb.length === r.dates.length`、切片区间内 `tradeIdx` 对应的点位均为有限数；再用 jsdom 加载真实 `index.html` + `app.js`（ECharts stub）跑完整渲染，确认 7 张表、3 个图表、KPI 和骨架屏收起全部正常。
+
+**验证命令**：
+```bash
+cd D:/code/navigation && node --test stock-manage/src/quant-backtest.test.js
+# 浏览器级：登录 portal 后访问 https://saoyu.fun/stock-manage/backtest/，截图核对图表与表格
+```
+
+**教训**：① 移植「生成器内嵌脚本」这类产物时，先用真实渲染层（jsdom 或浏览器）跑一遍端到端，别只测纯函数——纯函数的断言覆盖不到「返回值字段缺失但函数本身算对了」这类问题；② 引擎的 return 字段要和渲染层的字段引用做一次对照清单，尤其点位序列 vs 收益率序列这种易混字段；③ 参考项目里没被触发的路径不代表是对的，照搬时要验证而不是默认正确。
