@@ -329,6 +329,23 @@ ssh navigation 'cd /opt/navigation && docker exec -i navigation-postgres-postgre
 
 **教训**：① 收紧按集合精确匹配的权限检查时，代码和数据必须同批推进——先撤销多余授权、再部署、最后删表；② 清理脚本不要顺手提升 `navigation_schema_migrations` 版本，否则滚动部署期间旧进程会因版本不在白名单而全部不就绪；③ 删表前用 `pg_dump -Fc -t` 单独备份并做好保留路径记录。
 
+## 2026-12-13 · stock-manage HTML 被浏览器缓存，新加的 Tab 线上不显示
+
+**现象**：回测计算器 Tab 已上线，服务端 curl 拿到的 HTML 明明有 4 个 Tab，但用户（含 admin）浏览器里股票管理持仓页始终只显示 3 个，没有「回测计算器」。带随机 query 绕缓存、硬刷新都没用；可是用 `fetch(location.href, {cache:'no-store'})` 拿同一 URL 又返回含 4 个 Tab 的新 HTML。
+
+**根因**：`stock-manage/src/server.js` 用 `app.use(express.static(PUBLIC))` 直接托管 HTML，express 默认给 `Cache-Control: public, max-age=0` + ETag。浏览器缓存了部署前的旧 HTML，条件请求协商时复用了旧 body，导致 DOM 里压根没有新的 `<a>` 节点（不是 CSS 隐藏，`document.querySelectorAll('.sm-feature-tab')` 只有 3 个）。这和 2026-12-10 公司详情 Tab 那次是同一类坑，只是换到了 stock-manage 服务——当时只对 torn-toolbox 的 `createStaticHandler` 加了 no-store，没覆盖到这个服务。
+
+**修复**：新建 `stock-manage/src/static-cache.js`，`express.static(PUBLIC, { setHeaders: staticSetHeaders })` 对 `.html` 设 `Cache-Control: no-store`（JS/CSS 保留默认可缓存），兜底 `app.get('*')` 的 `sendFile` 也设 no-store。加 `static-cache.test.js` 断言 HTML 被设为 no-store、静态资源不受影响。
+
+**验证命令**：
+```bash
+cd D:/code/navigation/stock-manage && npm test
+ssh navigation 'curl -s -D - -o /dev/null http://127.0.0.1:5000/ | grep -i cache-control'
+# 期望 HTML -> no-store，app.js -> public, max-age=0
+```
+
+**教训**：① 任何服务新增/改动前端页面，第一步就要检查该服务的 HTML 响应头——只要是 `public` + ETag 就可能让老用户看不到新功能，必须 no-store；② 排查「线上没有新功能」时，用 `fetch(url,{cache:'no-store'})` 对比浏览器当前 DOM，能快速区分「服务端没更新」和「浏览器缓存旧版」；③ 同类防护要按服务逐个落实，不能因为 A 服务修过就假设 B 服务也安全。
+
 ## 2026-12-13 · 从生成器提取 JS 引擎时必须核对 return 字段，否则渲染期才崩
 
 **现象**：把 Claw 的比值轮动回测计算器移植到 `stock-manage/public/backtest/` 后，引擎单测 14 项全过、curl 静态资源全 200、portal 注入也正常，但 jsdom 真实渲染验证时抛 `TypeError: Cannot read properties of undefined (reading '0')`，指向交易明细表的 `r.cyb[i]`。
