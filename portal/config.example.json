@@ -32,7 +32,12 @@
       "clientId": "",
       "openlist": { "enabled": true, "rootPath": "/115/Navigation-Uploads" }
     },
-    "baidu": { "appKey": "", "secretKey": "", "redirectUri": "oob" }
+    "baidu": {
+      "appKey": "",
+      "secretKey": "",
+      "redirectUri": "oob",
+      "openlist": { "enabled": true, "mountPath": "/baidu", "rootPath": "/baidu/Navigation-Uploads" }
+    }
   },
   "services": [
     {

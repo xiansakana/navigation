@@ -3,35 +3,64 @@ import path from 'node:path';
 import { storageConfig } from './knowledge-storage.js';
 
 const agent = 'NavigationCloudUpload/1.0';
-export const DEFAULT_OPENLIST_UPLOAD_ROOT = '/115/Navigation-Uploads';
+export const DEFAULT_OPENLIST_UPLOAD_ROOTS = Object.freeze({
+  '115': '/115/Navigation-Uploads',
+  baidu: '/baidu/Navigation-Uploads'
+});
+const mountCache = new Map();
 
 function failure(message) {
-  return Object.assign(new Error(message), { provider: '115' });
+  return Object.assign(new Error(message), { provider: 'openlist' });
+}
+
+function validMountPath(value) {
+  return typeof value === 'string' && /^\/[\w-]+(?:\/[\w-]+)*$/.test(value);
+}
+
+function validRootPath(value, mountPath) {
+  return validMountPath(value) && value.startsWith(mountPath + '/') && value !== mountPath;
 }
 
 /**
- * The knowledge module already authorizes a 115 account through the loopback
- * OpenList gateway. That is the only safe thing to reuse: 115 rotates refresh
- * tokens on every refresh, so copying OpenList's token into a second client
- * would invalidate one of the two. Upload through the same gateway with a
- * separate root instead, and never touch the knowledge tree.
+ * Both providers can reuse the same loopback OpenList gateway that knowledge
+ * already authorized. Only the gateway admin token is reused — never a provider
+ * refresh token, which rotates and would break the other consumer.
+ *
+ * 115 keeps its mount derived from the knowledge root (`/115`). Baidu expects a
+ * separately mounted BaiduNetdisk storage (default `/baidu`); it becomes usable
+ * as soon as that storage is enabled in OpenList.
  */
-export function openList115Config(uid, config = {}) {
-  const settings = config.cloudUpload?.['115']?.openlist || {};
+export function openListGatewayConfig(uid, provider = '115', config = {}) {
+  if (!['115', 'baidu'].includes(provider)) return null;
+  const settings = config.cloudUpload?.[provider]?.openlist || {};
   if (settings.enabled === false) return null;
   let storage;
   try { storage = storageConfig(uid); } catch { return null; }
   if (!storage) return null;
-  const configured = process.env.CLOUD_UPLOAD_115_OPENLIST_ROOT || settings.rootPath || DEFAULT_OPENLIST_UPLOAD_ROOT;
-  const rootPath = typeof configured === 'string' ? configured.trim().replace(/\/+$/, '') : '';
-  if (!/^\/115(?:\/[\w-]+)+$/.test(rootPath)) return null;
-  // The knowledge original-video tree must never become an upload target.
-  if (rootPath === storage.rootPath || rootPath.startsWith(storage.rootPath + '/')) return null;
-  return { baseUrl: storage.baseUrl, token: storage.token, rootPath, source: 'gateway' };
+
+  let mountPath, rootPath;
+  if (provider === '115') {
+    mountPath = '/' + storage.rootPath.split('/').filter(Boolean)[0];
+    rootPath = process.env.CLOUD_UPLOAD_115_OPENLIST_ROOT || settings.rootPath || DEFAULT_OPENLIST_UPLOAD_ROOTS['115'];
+    if (!validRootPath(rootPath, mountPath)) return null;
+    // The knowledge original-video tree must never become an upload target.
+    if (rootPath === storage.rootPath || rootPath.startsWith(storage.rootPath + '/')) return null;
+  } else {
+    mountPath = String(process.env.CLOUD_UPLOAD_BAIDU_OPENLIST_MOUNT || settings.mountPath || '/baidu').trim().replace(/\/+$/, '');
+    rootPath = String(process.env.CLOUD_UPLOAD_BAIDU_OPENLIST_ROOT || settings.rootPath || (mountPath + '/Navigation-Uploads')).trim().replace(/\/+$/, '');
+    if (!validMountPath(mountPath) || !validRootPath(rootPath, mountPath)) return null;
+    if (mountPath === '/' || mountPath.startsWith('/115')) return null;
+  }
+  return { provider, baseUrl: storage.baseUrl, token: storage.token, mountPath, rootPath, source: 'gateway' };
 }
 
-export function createOpenList115Client({ config, fetchImpl = fetch } = {}) {
-  if (!config?.baseUrl || !config?.token || !config?.rootPath) throw failure('115 网盘网关尚未配置');
+export function openList115Config(uid, config = {}) {
+  return openListGatewayConfig(uid, '115', config);
+}
+
+export function createOpenListGatewayClient({ config, fetchImpl = fetch } = {}) {
+  if (!config?.baseUrl || !config?.token || !config?.rootPath || !config?.mountPath) throw failure('OpenList 网关尚未配置');
+  const provider = config.provider || '115';
 
   async function api(route, data, options = {}) {
     let response;
@@ -44,13 +73,13 @@ export function createOpenList115Client({ config, fetchImpl = fetch } = {}) {
         signal: AbortSignal.timeout(options.timeoutMs || (options.body ? 3600000 : 60000))
       });
     } catch (error) {
-      if (error?.name === 'AbortError' || error?.name === 'TimeoutError') throw failure('115 网盘网关响应超时');
-      throw failure('115 网盘网关连接失败，请稍后重试');
+      if (error?.name === 'AbortError' || error?.name === 'TimeoutError') throw failure('OpenList 网关响应超时');
+      throw failure('OpenList 网关连接失败，请稍后重试');
     }
     let result;
     try { result = await response.json(); }
-    catch { throw failure('115 网盘网关返回的数据无效'); }
-    if (!response.ok || result.code !== 200) throw failure(result.message || '115 网盘网关请求失败');
+    catch { throw failure('OpenList 网关返回的数据无效'); }
+    if (!response.ok || result.code !== 200) throw failure(result.message || 'OpenList 网关请求失败');
     return result.data;
   }
 
@@ -75,11 +104,16 @@ export function createOpenList115Client({ config, fetchImpl = fetch } = {}) {
   }
 
   return {
-    id: '115',
+    id: provider,
     source: 'gateway',
     rootPath: config.rootPath,
+    // Confirms the provider mount really exists before we advertise it.
+    async probe() {
+      await api('/fs/list', { path: config.mountPath, password: '', page: 1, per_page: 1, refresh: false });
+      return true;
+    },
     async profile() {
-      return { name: '115 网盘（知识库网关）', vip: '', total: 0, used: 0 };
+      return { name: provider === '115' ? '115 网盘（知识库网关）' : '百度网盘（OpenList 网关）', vip: '', total: 0, used: 0 };
     },
     async list(logicalPath) {
       const target = objectPath(logicalPath);
@@ -98,8 +132,7 @@ export function createOpenList115Client({ config, fetchImpl = fetch } = {}) {
       };
     },
     async mkdir(logicalPath) {
-      const objectDir = objectPath(logicalPath);
-      await ensureObjectDir(objectDir);
+      await ensureObjectDir(objectPath(logicalPath));
     },
     async upload(file, logicalFilePath, { bytes, sha1 } = {}) {
       const target = objectPath(logicalFilePath);
@@ -119,4 +152,24 @@ export function createOpenList115Client({ config, fetchImpl = fetch } = {}) {
       });
     }
   };
+}
+
+export function createOpenList115Client({ config, fetchImpl = fetch } = {}) {
+  return createOpenListGatewayClient({ config: { ...config, provider: '115' }, fetchImpl });
+}
+
+export async function probeOpenListMount(config, { fetchImpl = fetch, ttl = 60000 } = {}) {
+  if (!config) return { ok: false, error: 'OpenList 网关未配置' };
+  const key = config.baseUrl + '|' + config.mountPath;
+  const cached = mountCache.get(key);
+  if (cached && Date.now() - cached.at < ttl) return { ok: cached.ok, error: cached.error };
+  let result;
+  try {
+    await createOpenListGatewayClient({ config, fetchImpl }).probe();
+    result = { ok: true, error: '' };
+  } catch (error) {
+    result = { ok: false, error: error.message || 'OpenList 挂载不可访问' };
+  }
+  mountCache.set(key, { at: Date.now(), ...result });
+  return result;
 }

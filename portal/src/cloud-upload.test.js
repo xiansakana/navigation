@@ -6,12 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { create115Client, create115Login, ossSignature } from './cloud-upload-115.js';
 import { baiduAuthorizeUrl, createBaiduClient } from './cloud-upload-baidu.js';
-import { createOpenList115Client, openList115Config } from './cloud-upload-openlist.js';
+import { createOpenList115Client, createOpenListGatewayClient, openList115Config, openListGatewayConfig, probeOpenListMount } from './cloud-upload-openlist.js';
 import { assembleParts, hashUploadFile, runCloudUploadJob } from './cloud-upload-engine.js';
 import {
   createJobStore, normalizeFileName, normalizeFolderPath, sealAccount, unsealAccount
 } from './cloud-upload-store.js';
 import { canCloudUpload } from './cloud-upload.js';
+import { cloudUploadAccounts } from './cloud-upload-accounts.js';
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -241,6 +242,103 @@ test('任务存储只返回当前账号的任务', async () => {
   assert.equal(list.entries[0].id, 'c'.repeat(32));
   assert.equal(await store.get('usr_a', 'd'.repeat(32)), null);
   await fs.rm(root, { recursive: true, force: true });
+});
+
+test('百度网盘可复用同一 OpenList 网关，未挂载时明确不可用', async () => {
+  const directory = await temporary('cu-openlist-baidu-');
+  const configFile = path.join(directory, 'knowledge-storage.json');
+  await fs.writeFile(configFile, JSON.stringify({ users: { usr_admin: {
+    baseUrl: 'http://127.0.0.1:15300', token: 'gateway-token', rootPath: '/115/Navigation-Knowledge'
+  } } }));
+  const previous = process.env.KNOWLEDGE_STORAGE_CONFIG;
+  process.env.KNOWLEDGE_STORAGE_CONFIG = configFile;
+  try {
+    const reused = openListGatewayConfig('usr_admin', 'baidu', {});
+    assert.equal(reused.mountPath, '/baidu');
+    assert.equal(reused.rootPath, '/baidu/Navigation-Uploads');
+    assert.equal(reused.token, 'gateway-token');
+    assert.equal(openListGatewayConfig('usr_admin', 'baidu', { cloudUpload: { baidu: { openlist: { enabled: false } } } }), null);
+    assert.equal(openListGatewayConfig('usr_admin', 'baidu', { cloudUpload: { baidu: { openlist: { mountPath: '/115/other' } } } }), null);
+    assert.equal(openListGatewayConfig('usr_admin', 'baidu', { cloudUpload: { baidu: { openlist: { rootPath: '/other' } } } }), null);
+
+    const mounted = async (requestUrl, init) => {
+      const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      if (String(requestUrl).endsWith('/api/fs/list')) return jsonResponse({ code: 200, data: { content: payload.path === '/baidu' ? [{ name: 'apps', is_dir: true }] : [] } });
+      throw new Error('unexpected ' + requestUrl);
+    };
+    assert.deepEqual(await probeOpenListMount(reused, { fetchImpl: mounted, ttl: 0 }), { ok: true, error: '' });
+    const missing = async () => jsonResponse({ code: 500, message: 'object not found' });
+    const probe = await probeOpenListMount(reused, { fetchImpl: missing, ttl: 0 });
+    assert.equal(probe.ok, false);
+    assert.match(probe.error, /object not found/);
+
+    const dirs = new Set(['/', '/baidu', '/baidu/Navigation-Uploads']);
+    const puts = [];
+    const fetcher = async (requestUrl, init) => {
+      const target = String(requestUrl), payload = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+      if (target.endsWith('/api/fs/list')) {
+        const children = [...dirs].filter(item => item !== '/' && path.posix.dirname(item) === payload.path)
+          .map(item => ({ name: path.posix.basename(item), is_dir: true }));
+        return jsonResponse({ code: 200, data: { content: children } });
+      }
+      if (target.endsWith('/api/fs/mkdir')) { dirs.add(payload.path); return jsonResponse({ code: 200, data: {} }); }
+      if (target.endsWith('/api/fs/put')) { puts.push(init.headers); init.body?.destroy?.(); return jsonResponse({ code: 200, data: {} }); }
+      throw new Error('unexpected ' + target);
+    };
+    const client = createOpenListGatewayClient({ config: reused, fetchImpl: fetcher });
+    const file = path.join(directory, 'a.mp4');
+    await fs.writeFile(file, 'x');
+    await client.upload(file, '/视频/a.mp4', { bytes: 1, sha1: 'abc' });
+    assert.equal(puts[0]['File-Path'], encodeURIComponent('/baidu/Navigation-Uploads/视频/a.mp4'));
+  } finally {
+    if (previous === undefined) delete process.env.KNOWLEDGE_STORAGE_CONFIG;
+    else process.env.KNOWLEDGE_STORAGE_CONFIG = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('百度未挂载时账号列表显示网关提示，挂载后自动变为已绑定', async () => {
+  const directory = await temporary('cu-account-gateway-');
+  const previous = process.env.KNOWLEDGE_STORAGE_CONFIG;
+  const identity = { load: async () => ({ userPrefs: {} }), save: async () => {} };
+  const writeConfig = async (baseUrl) => {
+    const file = path.join(directory, 'storage-' + Date.now() + '-' + Math.random().toString(16).slice(2) + '.json');
+    await fs.writeFile(file, JSON.stringify({ users: { usr_admin: { baseUrl, token: 'gateway-token', rootPath: '/115/Navigation-Knowledge' } } }));
+    process.env.KNOWLEDGE_STORAGE_CONFIG = file;
+  };
+  try {
+    await writeConfig('http://127.0.0.1:15301');
+    const missing = async () => jsonResponse({ code: 500, message: 'object not found' });
+    const offline = cloudUploadAccounts(identity, {}, { fetcher: missing });
+    const offlineList = await offline.list('usr_admin');
+    const offline115 = offlineList.find(item => item.provider === '115');
+    const offlineBaidu = offlineList.find(item => item.provider === 'baidu');
+    assert.equal(offline115.bound, true);
+    assert.equal(offline115.source, 'gateway');
+    assert.equal(offlineBaidu.bound, false);
+    assert.equal(offlineBaidu.gatewayConfigured, true);
+    assert.match(offlineBaidu.gatewayError, /尚未挂载百度网盘/);
+    await assert.rejects(() => offline.client('usr_admin', 'baidu'), /尚未挂载百度网盘/);
+
+    await writeConfig('http://127.0.0.1:15302');
+    const mounted = async (requestUrl) => {
+      if (String(requestUrl).endsWith('/api/fs/list')) return jsonResponse({ code: 200, data: { content: [] } });
+      throw new Error('unexpected ' + requestUrl);
+    };
+    const online = cloudUploadAccounts(identity, {}, { fetcher: mounted });
+    const onlineBaidu = (await online.list('usr_admin')).find(item => item.provider === 'baidu');
+    assert.equal(onlineBaidu.bound, true);
+    assert.equal(onlineBaidu.source, 'gateway');
+    assert.equal(onlineBaidu.rootPath, '/baidu/Navigation-Uploads');
+    assert.equal(onlineBaidu.canUnbind, false);
+    const client = await online.client('usr_admin', 'baidu');
+    assert.equal(client.id, 'baidu');
+    assert.equal(client.source, 'gateway');
+  } finally {
+    if (previous === undefined) delete process.env.KNOWLEDGE_STORAGE_CONFIG;
+    else process.env.KNOWLEDGE_STORAGE_CONFIG = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
 });
 
 test('115 复用知识库网关时使用独立上传根目录并拒绝落在知识库目录', async () => {

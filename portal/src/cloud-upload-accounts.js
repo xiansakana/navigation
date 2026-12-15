@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { create115Client, create115Login } from './cloud-upload-115.js';
 import { baiduAuthorizeUrl, createBaiduClient, exchangeBaiduCode } from './cloud-upload-baidu.js';
-import { createOpenList115Client, openList115Config } from './cloud-upload-openlist.js';
+import { createOpenListGatewayClient, openListGatewayConfig, probeOpenListMount } from './cloud-upload-openlist.js';
 import {
   PROVIDERS, cloudUploadPrefs, mutateCloudUploadPrefs, providerName, sealAccount, unsealAccount
 } from './cloud-upload-store.js';
@@ -22,18 +22,21 @@ export function cloudUploadSettings(config = {}) {
 }
 
 function publicAccount(provider, record, gateway = null) {
-  if (!record?.cipher && gateway) {
+  const gatewayConfigured = !!gateway;
+  const gatewayError = gateway && gateway.available === false ? gateway.error : '';
+  if (!record?.cipher && gateway?.available) {
     return {
       provider, name: PROVIDERS[provider].name, bound: true, status: 'connected',
-      account: '知识库 115 网关', error: '', updatedAt: 0, expiresAt: 0,
-      source: 'gateway', canUnbind: false, rootPath: gateway.rootPath
+      account: provider === '115' ? '知识库 115 网关' : 'OpenList 百度网关',
+      error: '', updatedAt: 0, expiresAt: 0, source: 'gateway', canUnbind: false,
+      rootPath: gateway.rootPath, mountPath: gateway.mountPath, gatewayConfigured, gatewayError: ''
     };
   }
   return {
     provider, name: PROVIDERS[provider].name,
     bound: !!record?.cipher, status: record?.status || 'unbound', account: record?.name || '',
     error: record?.error || '', updatedAt: record?.updatedAt || 0, expiresAt: record?.expiresAt || 0,
-    source: 'account', canUnbind: true, rootPath: ''
+    source: 'account', canUnbind: true, rootPath: '', mountPath: '', gatewayConfigured, gatewayError
   };
 }
 
@@ -48,8 +51,14 @@ export function cloudUploadAccounts(identity, config = {}, { fetcher = fetch, cl
     return cloudUploadPrefs(await identity.load(config), uid);
   }
 
-  async function gateway(uid) {
-    return openList115Config(uid, config);
+  // Returns the gateway state for a provider. Baidu additionally probes its
+  // OpenList mount so an unconfigured storage never looks like a working binding.
+  async function gateway(uid, provider) {
+    const reused = openListGatewayConfig(uid, provider, config);
+    if (!reused) return null;
+    if (provider === '115') return { ...reused, available: true, error: '' };
+    const probe = await probeOpenListMount(reused, { fetchImpl: fetcher });
+    return { ...reused, available: probe.ok, error: probe.ok ? '' : 'OpenList 尚未挂载百度网盘（' + reused.mountPath + '），请先在 OpenList 添加 BaiduNetdisk 存储' };
   }
 
   function save(uid, provider, tokens, patch = {}, { create = false } = {}) {
@@ -68,11 +77,12 @@ export function cloudUploadAccounts(identity, config = {}, { fetcher = fetch, cl
     providerName(provider);
     const account = (await preferences(uid)).accounts[provider];
     if (!account?.cipher) {
-      // Reuse the already-authorized knowledge 115 gateway instead of asking for
-      // a second 115 authorization that would rotate OpenList's refresh token.
-      if (provider === '115') {
-        const reused = await gateway(uid);
-        if (reused) return createOpenList115Client({ config: reused, fetchImpl: fetcher });
+      // Reuse an already-authorized OpenList mount instead of asking for a second
+      // provider authorization. Token renewal stays inside OpenList.
+      const reused = await gateway(uid, provider);
+      if (reused) {
+        if (!reused.available) throw Object.assign(new Error(reused.error), { status: 409 });
+        return createOpenListGatewayClient({ config: reused, fetchImpl: fetcher });
       }
       throw Object.assign(new Error('请先绑定' + PROVIDERS[provider].name), { status: 409 });
     }
@@ -88,15 +98,18 @@ export function cloudUploadAccounts(identity, config = {}, { fetcher = fetch, cl
   return {
     settings,
     async list(uid) {
-      const prefs = await preferences(uid), reused = await gateway(uid);
+      const prefs = await preferences(uid);
+      const gateways = { '115': await gateway(uid, '115'), baidu: await gateway(uid, 'baidu') };
       return Object.keys(PROVIDERS).map(provider => ({
-        ...publicAccount(provider, prefs.accounts[provider], provider === '115' ? reused : null),
-        appReady: provider === '115' ? !!(settings['115'].clientId || reused) : !!(settings.baidu.appKey && settings.baidu.secretKey)
+        ...publicAccount(provider, prefs.accounts[provider], gateways[provider]),
+        appReady: provider === '115'
+          ? !!(settings['115'].clientId || gateways['115'])
+          : !!(settings.baidu.appKey && settings.baidu.secretKey) || !!gateways.baidu
       }));
     },
     async status(uid, provider) {
       providerName(provider);
-      return publicAccount(provider, (await preferences(uid)).accounts[provider], provider === '115' ? await gateway(uid) : null);
+      return publicAccount(provider, (await preferences(uid)).accounts[provider], await gateway(uid, provider));
     },
     client,
     async loginStart(uid, provider) {
@@ -169,7 +182,7 @@ export function cloudUploadAccounts(identity, config = {}, { fetcher = fetch, cl
         delete current.accounts[provider];
         return current;
       });
-      return publicAccount(provider, prefs.accounts[provider], provider === '115' ? await gateway(uid) : null);
+      return publicAccount(provider, prefs.accounts[provider], await gateway(uid, provider));
     }
   };
 }
