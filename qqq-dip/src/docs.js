@@ -5,11 +5,13 @@ import { marked } from 'marked';
 const DOCS = {
   cheatsheet: {
     title: '抄底手册速查',
-    file: 'cheatsheet.md'
+    file: 'cheatsheet.md',
+    downloadName: '抄底手册速查.md'
   },
   manual: {
     title: '抄底分析报告与操作手册',
-    file: 'manual.md'
+    file: 'manual.md',
+    downloadName: '抄底分析报告与操作手册.md'
   }
 };
 
@@ -36,7 +38,7 @@ export function createDocService(publicDir) {
     const md = fs.readFileSync(filePath, 'utf8');
     const html = marked.parse(rewriteLinks(md));
     const version = md.match(/版本[：:]\s*(\S+)/)?.[1] || null;
-    return { id, title: meta.title, html, version };
+    return { id, title: meta.title, html, markdown: md, fileName: meta.downloadName, version };
   }
 
   return { listDocs, getDoc };

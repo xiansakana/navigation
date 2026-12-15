@@ -49,6 +49,8 @@ const docOpen = ref(false);
 const docLoading = ref(false);
 const docTitle = ref('');
 const docHtml = ref('');
+const docMarkdown = ref('');
+const docFileName = ref('');
 const docId = ref('cheatsheet');
 const docWide = ref(false);
 const docBodyEl = ref<HTMLElement | null>(null);
@@ -510,6 +512,8 @@ async function openDoc(id: string) {
   docWide.value = sessionStorage.getItem('qqq-dip-doc-wide-v2') !== '0';
   docTitle.value = '加载中…';
   docHtml.value = '<p class="hint">加载中…</p>';
+  docMarkdown.value = '';
+  docFileName.value = '';
   docToc.value = [];
   docLoading.value = true;
   try {
@@ -517,6 +521,8 @@ async function openDoc(id: string) {
     const doc = data.doc;
     docTitle.value = doc.version ? `${doc.title}（${doc.version}）` : doc.title;
     docHtml.value = doc.html;
+    docMarkdown.value = doc.markdown || '';
+    docFileName.value = doc.fileName || `${id}.md`;
     docLoading.value = false;
     await nextTick();
     buildDocToc();
@@ -525,6 +531,39 @@ async function openDoc(id: string) {
     docHtml.value = `<p class="hint sm-error">${escapeHtml(e.message)}</p>`;
     docLoading.value = false;
   }
+}
+
+function downloadDocMarkdown() {
+  if (!docMarkdown.value) return;
+  const url = URL.createObjectURL(new Blob([docMarkdown.value], { type: 'text/markdown;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = docFileName.value;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function printDoc() {
+  const body = docBodyEl.value;
+  if (!body || docLoading.value) return;
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    toast('error', '浏览器拦截了打印窗口，请允许弹出窗口后重试');
+    return;
+  }
+  printWindow.opener = null;
+  const content = body.cloneNode(true) as HTMLElement;
+  content.querySelectorAll('a[href^="doc:"]').forEach((link) => link.removeAttribute('href'));
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(docTitle.value)}</title><style>
+    @page{size:auto;margin:16mm}*{box-sizing:border-box}body{margin:0;color:#111;background:#fff;font:11pt/1.65 Arial,"Microsoft YaHei",sans-serif}
+    h1,h2,h3,h4{line-height:1.3;break-after:avoid}h1{font-size:22pt}h2{font-size:17pt;border-bottom:1px solid #bbb;padding-bottom:.25em}h3{font-size:13pt}
+    p,ul,ol{margin:.55em 0}li{margin:.2em 0}a{color:#0645ad;text-decoration:underline}table{width:100%;border-collapse:collapse;margin:10px 0;font-size:9pt;break-inside:auto}
+    tr{break-inside:avoid}th,td{border:1px solid #777;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eee}pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #bbb;padding:8px}code{font-family:Consolas,monospace;overflow-wrap:anywhere}blockquote{border-left:3px solid #888;padding-left:10px;color:#444}
+  </style></head><body>${content.outerHTML}</body></html>`);
+  printWindow.document.close();
+  printWindow.focus();
+  window.setTimeout(() => printWindow.print(), 300);
 }
 
 function buildDocToc() {
@@ -921,6 +960,8 @@ function toggleSetting(key: string, event: any) {
         <div class="sm-doc-toolbar-actions">
           <button type="button" class="btn ghost sm-btn-sm" :class="{ active: docId === 'cheatsheet' }" @click="openDoc('cheatsheet')">速查</button>
           <button type="button" class="btn ghost sm-btn-sm" :class="{ active: docId === 'manual' }" @click="openDoc('manual')">完整手册</button>
+          <button type="button" class="btn ghost sm-btn-sm" :disabled="docLoading || !docMarkdown" @click="printDoc">打印 / 导出 PDF</button>
+          <button type="button" class="btn ghost sm-btn-sm" :disabled="docLoading || !docMarkdown" @click="downloadDocMarkdown">下载 Markdown</button>
           <button type="button" class="btn ghost sm-btn-sm" :aria-pressed="docWide" @click="toggleDocWide">{{ docWide ? '退出宽屏' : '宽屏' }}</button>
           <button type="button" class="btn ghost sm-btn-sm" @click="docOpen = false">关闭</button>
         </div>

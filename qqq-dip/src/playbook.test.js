@@ -24,6 +24,8 @@ test('both manuals render current execution guidance and internal document links
   for (const id of ['manual', 'cheatsheet']) {
     const doc = docs.getDoc(id);
     assert.match(doc.version, /^2026-12-12/);
+    assert.match(doc.markdown, /^#/m);
+    assert.equal(doc.fileName, id === 'manual' ? '抄底分析报告与操作手册.md' : '抄底手册速查.md');
     assert.match(doc.html, /B₀/);
     assert.match(doc.html, /本轮右侧冻结/);
     assert.match(doc.html, /doc:/);

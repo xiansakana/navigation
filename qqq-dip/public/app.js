@@ -1000,6 +1000,8 @@ async function openDocPreview(id) {
           <div class="sm-doc-toolbar-actions">
             <button type="button" class="btn ghost sm-btn-sm" data-doc-switch="cheatsheet">速查</button>
             <button type="button" class="btn ghost sm-btn-sm" data-doc-switch="manual">完整手册</button>
+            <button type="button" class="btn ghost sm-btn-sm" id="btn-doc-print" disabled>打印 / 导出 PDF</button>
+            <button type="button" class="btn ghost sm-btn-sm" id="btn-doc-download" disabled>下载 Markdown</button>
             <button type="button" class="btn ghost sm-btn-sm" id="btn-doc-wide" aria-pressed="${wideStored}">${wideStored ? '退出宽屏' : '宽屏'}</button>
             <button type="button" class="btn ghost sm-btn-sm" data-close>关闭</button>
           </div>
@@ -1018,6 +1020,43 @@ async function openDocPreview(id) {
   const tocEl = $('#doc-toc');
   const tocNav = $('#doc-toc-nav');
   let tocObserver = null;
+  let currentDoc = null;
+
+  function downloadMarkdown() {
+    if (!currentDoc?.markdown) return;
+    const url = URL.createObjectURL(new Blob([currentDoc.markdown], { type: 'text/markdown;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = currentDoc.fileName || `${currentDoc.id}.md`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function printDocument() {
+    const bodyEl = $('#doc-body');
+    if (!currentDoc || !bodyEl) return;
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      toast('error', '浏览器拦截了打印窗口，请允许弹出窗口后重试');
+      return;
+    }
+    printWindow.opener = null;
+    const content = bodyEl.cloneNode(true);
+    content.querySelectorAll('a[href^="doc:"]').forEach((link) => link.removeAttribute('href'));
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(currentDoc.title)}</title><style>
+      @page{size:auto;margin:16mm}*{box-sizing:border-box}body{margin:0;color:#111;background:#fff;font:11pt/1.65 Arial,"Microsoft YaHei",sans-serif}
+      h1,h2,h3,h4{line-height:1.3;break-after:avoid}h1{font-size:22pt}h2{font-size:17pt;border-bottom:1px solid #bbb;padding-bottom:.25em}h3{font-size:13pt}
+      p,ul,ol{margin:.55em 0}li{margin:.2em 0}a{color:#0645ad;text-decoration:underline}table{width:100%;border-collapse:collapse;margin:10px 0;font-size:9pt;break-inside:auto}
+      tr{break-inside:avoid}th,td{border:1px solid #777;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eee}pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #bbb;padding:8px}code{font-family:Consolas,monospace;overflow-wrap:anywhere}blockquote{border-left:3px solid #888;padding-left:10px;color:#444}
+    </style></head><body>${content.outerHTML}</body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    window.setTimeout(() => printWindow.print(), 300);
+  }
+
+  root.querySelector('#btn-doc-print')?.addEventListener('click', printDocument);
+  root.querySelector('#btn-doc-download')?.addEventListener('click', downloadMarkdown);
 
   backdrop?.addEventListener('click', (e) => {
     if (e.target === backdrop) {
@@ -1114,6 +1153,9 @@ async function openDocPreview(id) {
   async function load(docId) {
     const titleEl = $('#doc-title');
     const bodyEl = $('#doc-body');
+    currentDoc = null;
+    root.querySelector('#btn-doc-print')?.setAttribute('disabled', '');
+    root.querySelector('#btn-doc-download')?.setAttribute('disabled', '');
     titleEl.textContent = '加载中…';
     bodyEl.innerHTML = '<p class="hint">加载中…</p>';
     if (tocNav) tocNav.innerHTML = '';
@@ -1121,6 +1163,9 @@ async function openDocPreview(id) {
     try {
       const data = await api(`/docs/${docId}`);
       const doc = data.doc;
+      currentDoc = { ...doc, id: docId };
+      root.querySelector('#btn-doc-print')?.removeAttribute('disabled');
+      root.querySelector('#btn-doc-download')?.removeAttribute('disabled');
       titleEl.textContent = doc.version ? `${doc.title}（${doc.version}）` : doc.title;
       bodyEl.innerHTML = doc.html;
       bodyEl.querySelectorAll('a[href^="doc:"]').forEach((a) => {
@@ -1137,6 +1182,7 @@ async function openDocPreview(id) {
         btn.classList.toggle('active', btn.getAttribute('data-doc-switch') === docId);
       });
     } catch (e) {
+      currentDoc = null;
       titleEl.textContent = '加载失败';
       bodyEl.innerHTML = `<p class="hint sm-error">${escapeHtml(e.message)}</p>`;
       if (tocEl) tocEl.hidden = true;
