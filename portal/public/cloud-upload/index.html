@@ -37,19 +37,16 @@
 
     <section class="cu-panel">
       <div class="cu-section-head"><h2>上传</h2><span id="upload-capacity" class="cu-hint"></span></div>
-      <div class="cu-tabs" id="provider-tabs" role="tablist" aria-label="选择网盘">
+      <div class="cu-tabs" id="provider-tabs" role="group" aria-label="选择网盘">
         <button type="button" data-provider="115" aria-pressed="true">115 网盘</button>
         <button type="button" data-provider="baidu" aria-pressed="false">百度网盘</button>
       </div>
+      <p class="cu-hint">可同时选择两个网盘，一次上传到两处；每个网盘分别设置目标文件夹。</p>
 
       <div class="cu-field">
-        <label for="target-path">目标文件夹</label>
-        <div class="cu-path-row">
-          <input id="target-path" maxlength="500" value="/" autocomplete="off" spellcheck="false" aria-describedby="path-hint">
-          <button id="browse" class="btn ghost" type="button">浏览</button>
-          <button id="save-favorite" class="btn ghost" type="button">收藏此路径</button>
-        </div>
-        <p id="path-hint" class="cu-hint">路径以 / 开头；上传前会自动创建不存在的最后一级文件夹。</p>
+        <label>目标文件夹</label>
+        <div id="target-rows" class="cu-target-rows"></div>
+        <p class="cu-hint">路径以 / 开头；「浏览」从网盘根目录开始，可选择任意已有文件夹。</p>
       </div>
       <div id="favorites" class="cu-favorites" aria-label="快捷路径"></div>
 
@@ -73,7 +70,7 @@
 
       <div id="mode-link" hidden>
         <label for="links">B站视频链接
-          <textarea id="links" rows="6" maxlength="30000" placeholder="每行一条视频页或 b23.tv 分享链接，也支持粘贴分享文本；每批最多 20 条"></textarea>
+          <textarea id="links" class="cu-links" rows="6" maxlength="30000" placeholder="每行一条视频页或 b23.tv 分享链接，也支持粘贴分享文本；每批最多 20 条"></textarea>
         </label>
         <p class="cu-hint">视频先下载到服务器临时目录，再上传到你选择的网盘；完成后自动删除本地临时文件。直播、付费或超长视频可能失败，失败可在队列中重试。</p>
         <div class="cu-actions">

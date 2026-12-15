@@ -1,8 +1,11 @@
+const providers = { '115': '115 网盘', baidu: '百度网盘' };
 const state = {
-  provider: '115',
+  selected: ['115'],
+  paths: { '115': '/Navigation-Uploads', baidu: '/Navigation-Uploads' },
+  pathTouched: { '115': false, baidu: false },
   mode: 'file',
-  path: '/',
   folderPath: '/',
+  browseProvider: '115',
   files: [],
   accounts: [],
   favorites: [],
@@ -12,14 +15,12 @@ const state = {
   active: 0,
   uploading: false,
   polling: null,
-  busy: false,
-  pathTouched: false
+  busy: false
 };
 
 const $ = id => document.getElementById(id);
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_BYTES = 4 * 1024 * 1024 * 1024;
-const providers = { '115': '115 网盘', baidu: '百度网盘' };
 
 function showError(message) {
   const node = $('error');
@@ -67,11 +68,6 @@ function normalizePath(value) {
   return segments.length ? '/' + segments.join('/') : '/';
 }
 
-function joinPath(base, name) {
-  const parent = normalizePath(base);
-  return parent === '/' ? '/' + name : parent + '/' + name;
-}
-
 function parentPath(value) {
   const text = normalizePath(value);
   if (text === '/') return '/';
@@ -83,6 +79,12 @@ function parentPath(value) {
 function accountOf(provider) {
   return state.accounts.find(item => item.provider === provider) || null;
 }
+
+function targets() {
+  return state.selected.map(provider => ({ provider, targetPath: normalizePath(state.paths[provider]) }));
+}
+
+/* ---------- Accounts ---------- */
 
 function renderBadges() {
   const host = $('account-badges');
@@ -161,25 +163,96 @@ async function loadAccounts() {
   state.accounts = data.accounts || [];
   renderBadges();
   renderAccounts();
-  applyDefaultPath();
+  applyDefaults();
 }
 
-function applyDefaultPath() {
-  if (state.pathTouched) return;
-  const account = accountOf(state.provider);
-  const next = account?.bound ? (account.defaultPath || '/') : '/';
-  state.path = next;
-  $('target-path').value = next;
+/* ---------- Provider selection and target paths ---------- */
+
+function renderProviderTabs() {
+  for (const button of $('provider-tabs').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(state.selected.includes(button.dataset.provider)));
+  }
 }
+
+function toggleProvider(provider) {
+  if (state.selected.includes(provider)) {
+    if (state.selected.length === 1) { showError('至少保留一个网盘'); return; }
+    state.selected = state.selected.filter(item => item !== provider);
+  } else {
+    state.selected = [...state.selected, provider];
+  }
+  renderProviderTabs();
+  applyDefaults();
+  renderFavorites();
+}
+
+function applyDefaults() {
+  for (const provider of state.selected) {
+    if (state.pathTouched[provider]) continue;
+    const account = accountOf(provider);
+    state.paths[provider] = account?.bound ? (account.defaultPath || '/') : '/';
+  }
+  renderTargets();
+}
+
+function renderTargets() {
+  const host = $('target-rows');
+  host.textContent = '';
+  for (const provider of state.selected) {
+    const row = document.createElement('div');
+    row.className = 'cu-target-row';
+    row.dataset.provider = provider;
+
+    const label = document.createElement('span');
+    label.className = 'cu-target-name';
+    label.textContent = providers[provider];
+
+    const input = document.createElement('input');
+    input.dataset.provider = provider;
+    input.maxLength = 500;
+    input.value = state.paths[provider] || '/';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', providers[provider] + ' 目标文件夹');
+
+    const browse = document.createElement('button');
+    browse.type = 'button';
+    browse.className = 'btn ghost';
+    browse.dataset.browse = provider;
+    browse.textContent = '浏览';
+
+    const favorite = document.createElement('button');
+    favorite.type = 'button';
+    favorite.className = 'btn ghost';
+    favorite.dataset.fav = provider;
+    favorite.textContent = '收藏';
+
+    row.append(label, input, browse, favorite);
+    host.append(row);
+  }
+}
+
+function targetInput(provider) {
+  return $('target-rows').querySelector('input[data-provider="' + provider + '"]');
+}
+
+function setTargetPath(provider, value) {
+  state.paths[provider] = normalizePath(value);
+  state.pathTouched[provider] = true;
+  const input = targetInput(provider);
+  if (input) input.value = state.paths[provider];
+}
+
+/* ---------- Favorites ---------- */
 
 function renderFavorites() {
   const host = $('favorites');
   host.textContent = '';
-  const items = state.favorites.filter(item => item.provider === state.provider);
+  const items = state.favorites.filter(item => state.selected.includes(item.provider));
   if (!items.length) {
     const hint = document.createElement('p');
     hint.className = 'cu-hint';
-    hint.textContent = '还没有快捷路径。填写目标文件夹后点「收藏此路径」，批量上传时可一键切换。';
+    hint.textContent = '还没有快捷路径。选择具体文件夹后点该网盘行的「收藏」，批量上传时可一键切换。';
     host.append(hint);
     return;
   }
@@ -190,11 +263,11 @@ function renderFavorites() {
     pick.type = 'button';
     pick.className = 'pick';
     pick.title = item.path;
-    pick.append(document.createTextNode(item.label));
+    pick.append(document.createTextNode(providers[item.provider] + ' · ' + item.label));
     const pathLabel = document.createElement('span');
     pathLabel.textContent = item.path;
     pick.append(pathLabel);
-    pick.addEventListener('click', () => { state.pathTouched = true; $('target-path').value = item.path; state.path = item.path; });
+    pick.addEventListener('click', () => setTargetPath(item.provider, item.path));
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'remove';
@@ -202,7 +275,7 @@ function renderFavorites() {
     remove.setAttribute('aria-label', '删除快捷路径 ' + item.label);
     remove.textContent = '×';
     remove.addEventListener('click', async () => {
-      try { const data = await api('/favorites/' + item.id, { method: 'DELETE' }); state.favorites = data.favorites; renderFavorites(); }
+      try { await api('/favorites/' + item.id, { method: 'DELETE' }); await loadFavorites(); }
       catch (error) { showError(error.message); }
     });
     chip.append(pick, remove);
@@ -211,40 +284,44 @@ function renderFavorites() {
 }
 
 async function loadFavorites() {
-  const data = await api('/favorites?provider=' + encodeURIComponent(state.provider));
+  const data = await api('/favorites');
   state.favorites = data.favorites || [];
   renderFavorites();
 }
 
-async function saveFavorite() {
-  const targetPath = normalizePath($('target-path').value);
-  if (targetPath === '/') { showError('请先填写具体的目标文件夹再收藏'); return; }
+async function saveFavorite(provider) {
+  const targetPath = normalizePath(state.paths[provider]);
+  if (targetPath === '/') { showError('请先选择具体的目标文件夹再收藏'); return; }
   const label = await window.portalUI.prompt('快捷名称（留空使用文件夹名）', targetPath.split('/').filter(Boolean).pop() || targetPath);
   if (label === null) return;
   try {
-    const data = await api('/favorites', { method: 'POST', json: { provider: state.provider, path: targetPath, label: String(label || '').trim() } });
-    state.favorites = data.favorites;
-    renderFavorites();
+    await api('/favorites', { method: 'POST', json: { provider, path: targetPath, label: String(label || '').trim() } });
+    await loadFavorites();
     notify('已收藏目标文件夹', 'success');
     showError('');
   } catch (error) { showError(error.message); }
 }
+
+/* ---------- Local files ---------- */
 
 function renderFiles() {
   const host = $('file-list');
   host.textContent = '';
   state.files.forEach((file, index) => {
     const item = document.createElement('li');
-    const name = document.createElement('div');
-    name.textContent = file.name;
+    const name = document.createElement('input');
+    name.className = 'cu-file-name';
+    name.maxLength = 180;
+    name.value = file.uploadName || file.name;
+    name.setAttribute('aria-label', '上传后的文件名');
+    name.addEventListener('input', () => { file.uploadName = name.value; });
     const size = document.createElement('span');
     size.textContent = formatBytes(file.size);
-    name.append(size);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '移除';
     remove.addEventListener('click', () => { state.files.splice(index, 1); renderFiles(); });
-    item.append(name, remove);
+    item.append(name, size, remove);
     host.append(item);
   });
   $('upload-files').disabled = state.uploading || !state.files.length;
@@ -256,9 +333,23 @@ function addFiles(list) {
     if (!file || !file.size) continue;
     if (file.size > MAX_BYTES) { showError('「' + file.name + '」超过 4GB 上限，未加入队列'); continue; }
     if (state.files.some(item => item.name === file.name && item.size === file.size)) continue;
+    file.uploadName = file.name;
     state.files.push(file);
   }
   renderFiles();
+}
+
+/* ---------- Jobs ---------- */
+
+function jobStateLabel(stateName) {
+  return ({ done: '已完成', failed: '失败', cancelled: '已取消', receiving: '等待分片', queued: '排队中', uploading: '上传中' })[stateName] || stateName;
+}
+
+function targetStateLabel(target) {
+  if (target.state === 'done') return '已完成';
+  if (target.state === 'failed') return '失败';
+  if (target.state === 'uploading') return Math.round(Number(target.progress) || 0) + '%';
+  return '等待';
 }
 
 function renderJobs() {
@@ -267,7 +358,7 @@ function renderJobs() {
   if (!state.jobs.length) {
     const hint = document.createElement('p');
     hint.className = 'cu-hint';
-    hint.textContent = '还没有上传任务。本地文件先传到服务器，再由服务器上传到网盘；关闭页面后任务仍会继续。';
+    hint.textContent = '还没有上传任务。本地文件先传到服务器，再由服务器上传到所选网盘；关闭页面后任务仍会继续。';
     host.append(hint);
   }
   for (const job of state.jobs) {
@@ -280,28 +371,50 @@ function renderJobs() {
     name.textContent = job.name;
     const badge = document.createElement('span');
     badge.className = 'cu-job-state ' + (job.state === 'done' ? 'done' : job.state === 'failed' ? 'failed'
-      : ['uploading', 'downloading', 'queued'].includes(job.state) ? 'active' : '');
-    badge.textContent = job.state === 'done' ? '已完成' : job.state === 'failed' ? '失败'
-      : job.state === 'cancelled' ? '已取消' : job.state === 'receiving' ? '等待分片'
-      : job.state === 'queued' ? '排队中' : '上传中';
+      : ['uploading', 'queued'].includes(job.state) ? 'active' : '');
+    badge.textContent = jobStateLabel(job.state);
     head.append(name, badge);
+
+    const jobTargets = job.targets?.length ? job.targets : [{ provider: job.provider, providerName: job.providerName,
+      targetPath: job.targetPath, state: job.state, progress: job.progress, error: job.error || '' }];
 
     const meta = document.createElement('p');
     meta.className = 'cu-job-meta';
-    meta.textContent = [job.providerName, job.targetPath, job.bytes ? formatBytes(job.bytes) : '大小待识别',
-      job.source === 'bilibili' ? 'B站链接' : '本地文件', new Date(job.createdAt).toLocaleString('zh-CN')].join(' · ');
+    meta.textContent = [jobTargets.map(item => item.providerName || providers[item.provider] || item.provider).join(' + '),
+      job.bytes ? formatBytes(job.bytes) : '大小待识别', job.source === 'bilibili' ? 'B站链接' : '本地文件',
+      new Date(job.createdAt).toLocaleString('zh-CN')].join(' · ');
 
     const progress = document.createElement('div');
     progress.className = 'cu-progress';
+    progress.setAttribute('role', 'progressbar');
+    progress.setAttribute('aria-valuemin', '0');
+    progress.setAttribute('aria-valuemax', '100');
+    progress.setAttribute('aria-valuenow', String(Math.round(Number(job.progress) || 0)));
+    progress.setAttribute('aria-label', '整体上传进度');
     const bar = document.createElement('i');
     bar.style.width = Math.max(0, Math.min(100, Number(job.progress) || 0)) + '%';
     progress.append(bar);
 
+    const targetList = document.createElement('div');
+    targetList.className = 'cu-job-targets';
+    for (const target of jobTargets) {
+      const row = document.createElement('div');
+      row.className = 'cu-job-target';
+      if (target.remotePath) row.title = target.remotePath;
+      const left = document.createElement('span');
+      left.textContent = (target.providerName || providers[target.provider] || target.provider) + ' · ' + (target.targetPath || '/');
+      const right = document.createElement('span');
+      right.className = target.state === 'done' ? 'done' : target.state === 'failed' ? 'failed' : target.state === 'uploading' ? 'active' : '';
+      right.textContent = targetStateLabel(target) + (target.error ? '：' + target.error : '');
+      row.append(left, right);
+      targetList.append(row);
+    }
+
     const stage = document.createElement('p');
-    stage.className = job.error ? 'cu-error-text' : 'cu-hint';
+    stage.className = job.state === 'failed' ? 'cu-error-text' : 'cu-hint';
     stage.textContent = job.error || job.stage || '';
 
-    card.append(head, meta, progress, stage);
+    card.append(head, meta, progress, targetList, stage);
 
     if (job.sourceUrl) {
       const link = document.createElement('p');
@@ -314,15 +427,17 @@ function renderJobs() {
       link.append(anchor);
       card.append(link);
     }
-    if (job.remotePath && job.state === 'done') {
-      const remote = document.createElement('p');
-      remote.className = 'cu-hint';
-      remote.textContent = '已上传到：' + job.remotePath;
-      card.append(remote);
-    }
 
     const actions = document.createElement('div');
     actions.className = 'cu-actions';
+    if (['receiving', 'queued', 'failed'].includes(job.state)) {
+      actions.append(jobButton('重命名', async () => {
+        const next = await window.portalUI.prompt('新的文件名', job.name);
+        if (next === null) return;
+        await api('/jobs/' + job.id, { method: 'PUT', json: { name: String(next) } });
+        notify('已重命名', 'success');
+      }));
+    }
     if (job.state === 'failed') actions.append(jobButton('重试', () => api('/jobs/' + job.id + '/retry', { method: 'POST', json: {} })));
     if (['receiving', 'queued'].includes(job.state)) actions.append(jobButton('取消', () => api('/jobs/' + job.id + '/cancel', { method: 'POST', json: {} })));
     if (['done', 'failed', 'cancelled'].includes(job.state)) actions.append(jobButton('删除记录', async () => {
@@ -375,6 +490,8 @@ function schedulePolling() {
   }, 3000);
 }
 
+/* ---------- Upload ---------- */
+
 function setMode(mode) {
   state.mode = mode;
   for (const button of $('mode-tabs').querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
@@ -382,18 +499,10 @@ function setMode(mode) {
   $('mode-link').hidden = mode !== 'link';
 }
 
-function setProvider(provider) {
-  state.provider = provider;
-  state.pathTouched = false;
-  for (const button of $('provider-tabs').querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.provider === provider));
-  applyDefaultPath();
-  loadFavorites().catch(error => showError(error.message));
-}
-
 function ensureBound() {
-  const account = accountOf(state.provider);
-  if (!account?.bound) {
-    showError('请先绑定' + providers[state.provider] + '账号');
+  const missing = state.selected.filter(provider => !accountOf(provider)?.bound);
+  if (missing.length) {
+    showError('请先绑定' + missing.map(provider => providers[provider]).join('、') + '账号');
     $('accounts').scrollIntoView({ behavior: 'smooth', block: 'center' });
     return false;
   }
@@ -409,21 +518,22 @@ async function uploadChunk(path, blob) {
   return data;
 }
 
-async function uploadOne(file, targetPath) {
+async function uploadOne(file, selectedTargets) {
+  const uploadName = String(file.uploadName || file.name).trim() || file.name;
+  const key = JSON.stringify(selectedTargets);
   let job = null, chunkBytes = CHUNK_BYTES;
-  // Resume the same receiving job after a network failure instead of leaving a
-  // second partial copy on the server.
-  if (file.cloudJobId) {
+  if (file.cloudJobId && file.cloudJobKey === key) {
     try {
       const resumed = await api('/jobs/' + file.cloudJobId);
       if (resumed.job?.state === 'receiving') { job = resumed.job; chunkBytes = resumed.chunkBytes || CHUNK_BYTES; }
     } catch { /* The old job expired; create a new one below. */ }
   }
   if (!job) {
-    const created = await api('/jobs', { method: 'POST', json: { provider: state.provider, targetPath, name: file.name, bytes: file.size, mimeType: file.type } });
+    const created = await api('/jobs', { method: 'POST', json: { targets: selectedTargets, name: uploadName, bytes: file.size, mimeType: file.type } });
     job = created.job;
     chunkBytes = created.chunkBytes || CHUNK_BYTES;
     file.cloudJobId = job.id;
+    file.cloudJobKey = key;
   }
   const count = Math.ceil(file.size / chunkBytes);
   let uploaded = new Set();
@@ -437,27 +547,28 @@ async function uploadOne(file, targetPath) {
     const blob = file.slice(start, Math.min(file.size, start + chunkBytes));
     await uploadChunk('/jobs/' + job.id + '/parts/' + number, blob);
     if (number % 8 === 0 || number === count) {
-      setStatus('已传 ' + number + '/' + count + ' 片 · ' + file.name, 'upload-status');
+      setStatus('已传 ' + number + '/' + count + ' 片 · ' + uploadName, 'upload-status');
       loadJobs().catch(() => {});
     }
   }
   await api('/jobs/' + job.id + '/complete', { method: 'POST', json: {} });
   file.cloudJobId = null;
+  file.cloudJobKey = null;
 }
 
 async function uploadFiles() {
   if (state.uploading) return;
   if (!ensureBound()) return;
-  const targetPath = normalizePath($('target-path').value);
   if (!state.files.length) return;
+  const selectedTargets = targets();
   state.uploading = true;
   renderFiles();
   const files = state.files.slice();
   try {
     for (let index = 0; index < files.length; index++) {
       const file = files[index];
-      setStatus('正在上传 ' + (index + 1) + '/' + files.length + '：' + file.name, 'upload-status');
-      await uploadOne(file, targetPath);
+      setStatus('正在上传 ' + (index + 1) + '/' + files.length + '：' + (file.uploadName || file.name), 'upload-status');
+      await uploadOne(file, selectedTargets);
       state.files = state.files.filter(item => item !== file);
       renderFiles();
     }
@@ -476,16 +587,18 @@ async function uploadFiles() {
 
 async function uploadLinks() {
   if (!ensureBound()) return;
-  const targetPath = normalizePath($('target-path').value);
+  const selectedTargets = targets();
   const urls = $('links').value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (!urls.length) { showError('请粘贴至少一条B站链接'); return; }
   if (urls.length > 20) { showError('每批最多 20 条链接'); return; }
   setStatus('正在提交链接…', 'link-status');
   try {
-    const data = await api('/links', { method: 'POST', json: { provider: state.provider, targetPath, urls } });
+    const data = await api('/links', { method: 'POST', json: { targets: selectedTargets, urls } });
     const invalid = data.results.filter(item => item.status === 'invalid');
     const duplicate = data.results.filter(item => item.status === 'duplicate');
-    setStatus('已加入 ' + data.accepted + ' 条，重复 ' + duplicate.length + ' 条，无效 ' + invalid.length + ' 条', 'link-status');
+    const partial = Number(data.partial) || 0;
+    setStatus('已加入 ' + data.accepted + ' 条' + (partial ? '（' + partial + ' 条仅补充缺失网盘）' : '')
+      + '，重复 ' + duplicate.length + ' 条，无效 ' + invalid.length + ' 条', 'link-status');
     if (invalid.length) showError(invalid.map(item => item.error).slice(0, 3).join('；'));
     else showError('');
     if (data.accepted) $('links').value = '';
@@ -495,21 +608,23 @@ async function uploadLinks() {
 
 /* ---------- Folder picker ---------- */
 
-async function openFolderDialog(path = '/') {
-  if (!ensureBound()) return;
-  state.folderPath = normalizePath(path);
+async function openFolderDialog(provider) {
+  if (!accountOf(provider)?.bound) { showError('请先绑定' + providers[provider] + '账号'); return; }
+  state.browseProvider = provider;
+  state.folderPath = '/';
   $('folder-dialog').showModal();
-  await loadFolder(state.folderPath);
+  await loadFolder('/');
 }
 
 async function loadFolder(path) {
   state.folderPath = normalizePath(path);
-  $('folder-path').textContent = state.folderPath === '/' ? '/（网盘根目录）' : state.folderPath;
+  $('folder-path').textContent = providers[state.browseProvider] + ' · '
+    + (state.folderPath === '/' ? '/（网盘根目录）' : state.folderPath);
   $('folder-list').textContent = '';
   $('folder-status').textContent = '正在读取目录…';
   $('folder-up').disabled = state.folderPath === '/';
   try {
-    const data = await api('/accounts/' + state.provider + '/dirs?path=' + encodeURIComponent(state.folderPath));
+    const data = await api('/accounts/' + state.browseProvider + '/dirs?path=' + encodeURIComponent(state.folderPath));
     $('folder-status').textContent = data.folders?.length ? '' : '当前文件夹没有子文件夹';
     for (const folder of data.folders || []) {
       const button = document.createElement('button');
@@ -526,10 +641,10 @@ async function loadFolder(path) {
 async function createFolder() {
   const name = $('folder-name').value.trim();
   if (!name) { $('folder-status').textContent = '请输入文件夹名称'; return; }
-  const target = joinPath(state.folderPath, name);
+  const target = state.folderPath === '/' ? '/' + name : state.folderPath + '/' + name;
   $('folder-status').textContent = '正在创建…';
   try {
-    await api('/accounts/' + state.provider + '/dirs', { method: 'POST', json: { path: target } });
+    await api('/accounts/' + state.browseProvider + '/dirs', { method: 'POST', json: { path: target } });
     $('folder-name').value = '';
     await loadFolder(target);
   } catch (error) { $('folder-status').textContent = error.message; }
@@ -579,7 +694,7 @@ async function start115Login() {
     $('bind-115-qr').src = data.qrImage;
     $('bind-115-qr').hidden = false;
     $('bind-115-status').textContent = '请用 115 手机客户端扫码并确认';
-    if (bindPoll) clearInterval(bindPoll);
+    stopBindPoll();
     bindPoll = setInterval(async () => {
       if (bindBusy) return;
       bindBusy = true;
@@ -633,22 +748,39 @@ async function exchangeBaiduCode() {
 /* ---------- Wiring ---------- */
 
 function bindEvents() {
-  // Dialogs use method="dialog"; prevent Enter from closing them before the
-  // explicit action button is pressed.
   for (const form of document.querySelectorAll('dialog.cu-dialog form')) {
     form.addEventListener('submit', event => event.preventDefault());
   }
   $('folder-name').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); createFolder(); } });
+
   $('provider-tabs').addEventListener('click', event => {
     const button = event.target.closest('button[data-provider]');
-    if (button) setProvider(button.dataset.provider);
+    if (button) toggleProvider(button.dataset.provider);
   });
   $('mode-tabs').addEventListener('click', event => {
     const button = event.target.closest('button[data-mode]');
     if (button) setMode(button.dataset.mode);
   });
-  $('target-path').addEventListener('change', () => { state.pathTouched = true; state.path = normalizePath($('target-path').value); });
-  $('save-favorite').addEventListener('click', saveFavorite);
+
+  $('target-rows').addEventListener('input', event => {
+    const input = event.target.closest('input[data-provider]');
+    if (!input) return;
+    state.paths[input.dataset.provider] = input.value.trim() || '/';
+    state.pathTouched[input.dataset.provider] = true;
+  });
+  $('target-rows').addEventListener('change', event => {
+    const input = event.target.closest('input[data-provider]');
+    if (!input) return;
+    input.value = normalizePath(input.value);
+    state.paths[input.dataset.provider] = input.value;
+  });
+  $('target-rows').addEventListener('click', event => {
+    const browse = event.target.closest('button[data-browse]');
+    if (browse) { openFolderDialog(browse.dataset.browse); return; }
+    const favorite = event.target.closest('button[data-fav]');
+    if (favorite) saveFavorite(favorite.dataset.fav);
+  });
+
   $('accounts-refresh').addEventListener('click', () => loadAccounts().catch(error => showError(error.message)));
 
   $('files').addEventListener('change', event => { addFiles(event.target.files); event.target.value = ''; });
@@ -666,14 +798,11 @@ function bindEvents() {
   $('prev-page').addEventListener('click', () => { state.offset = Math.max(0, state.offset - 50); loadJobs().catch(error => showError(error.message)); });
   $('next-page').addEventListener('click', () => { state.offset += 50; loadJobs().catch(error => showError(error.message)); });
 
-  $('browse').addEventListener('click', () => openFolderDialog());
   $('folder-root').addEventListener('click', () => loadFolder('/'));
   $('folder-up').addEventListener('click', () => loadFolder(parentPath(state.folderPath)));
   $('folder-create').addEventListener('click', createFolder);
   $('folder-choose').addEventListener('click', () => {
-    state.pathTouched = true;
-    $('target-path').value = state.folderPath;
-    state.path = state.folderPath;
+    setTargetPath(state.browseProvider, state.folderPath);
     $('folder-dialog').close();
   });
   $('folder-close').addEventListener('click', () => $('folder-dialog').close());
@@ -693,6 +822,8 @@ function bindEvents() {
 async function boot() {
   bindEvents();
   renderFiles();
+  renderProviderTabs();
+  renderTargets();
   setMode('file');
   try {
     await Promise.all([loadAccounts(), loadFavorites(), loadJobs()]);

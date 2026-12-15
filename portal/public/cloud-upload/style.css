@@ -64,7 +64,26 @@
 .cu-field > label { font-size: 13px; color: var(--muted); }
 .cu-path-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .cu-path-row input { flex: 1 1 320px; min-width: 0; }
-.cu-path-row .btn { flex: 0 0 auto; }
+
+.cu-target-rows { display: grid; gap: 10px; }
+.cu-target-row {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--input-bg);
+}
+.cu-target-row .cu-target-name { min-width: 86px; font-size: 13px; color: var(--muted); }
+.cu-target-row input { flex: 1 1 240px; min-width: 0; }
+.cu-target-row .btn { flex: 0 0 auto; }
+
+.cu-links {
+  display: block; width: 100%; min-height: 150px; box-sizing: border-box;
+  resize: vertical; text-align: left; font: inherit; line-height: 1.55;
+  padding: 10px 12px; border-radius: 12px;
+}
+#mode-link label { display: grid; gap: 6px; }
+.cu-file-list li input.cu-file-name {
+  flex: 1 1 220px; min-width: 0; font: inherit; font-size: 13px;
+  padding: 4px 8px; border-radius: 8px;
+}
 
 .cu-favorites { display: flex; flex-wrap: wrap; gap: 8px; }
 .cu-favorites .cu-hint { width: 100%; }
@@ -116,6 +135,15 @@
 .cu-job p { margin: 0; }
 .cu-job .cu-error-text { color: var(--red); font-size: 12.5px; }
 .cu-job .cu-actions { gap: 8px; }
+.cu-job-targets { display: grid; gap: 5px; }
+.cu-job-target {
+  display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+  font-size: 12.5px; color: var(--muted);
+}
+.cu-job-target span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-job-target .done { color: var(--green); }
+.cu-job-target .failed { color: var(--red); }
+.cu-job-target .active { color: var(--accent); }
 
 .cu-pagination { display: flex; gap: 10px; align-items: center; justify-content: center; }
 

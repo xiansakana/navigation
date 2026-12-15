@@ -102,15 +102,22 @@ export function uploadTitle(value) {
   return text || 'B站视频';
 }
 
-function reporter(store, job, stage) {
+function averageProgress(job) {
+  if (!job.targets?.length) return 0;
+  return Math.round(job.targets.reduce((sum, target) => sum + (Number(target.progress) || 0), 0) / job.targets.length);
+}
+
+function reporter(store, job, target) {
   let last = 0;
   return (fraction, sent) => {
     const progress = Math.max(0, Math.min(100, Math.round((fraction || 0) * 1000) / 10));
     const time = Date.now();
     if (progress < 100 && time - last < 2000) return;
     last = time;
-    Object.assign(job, { progress, bytesSent: sent || 0 });
-    job.stage = stage;
+    target.progress = progress;
+    job.progress = averageProgress(job);
+    job.bytesSent = sent || 0;
+    job.stage = '正在上传到' + (target.provider === '115' ? '115 网盘' : '百度网盘');
     store.save(job).catch(() => {});
   };
 }
@@ -129,12 +136,12 @@ async function bilibiliSource(job, directory, { cookie = '', signal } = {}) {
 }
 
 /**
- * Runs one queued job: download B站 media when needed, then stream it to the
- * provider. Failures keep the local source so "retry" resumes at the upload step.
+ * Runs one queued job: download B站 media once, then upload it to every target
+ * provider. A failure in one target keeps the others going and only that target
+ * is retried later. The local source is deleted only after all targets succeed.
  */
 export async function runCloudUploadJob({ store, accounts, job, authorize, signal, cookieFor, now = Date.now }) {
   if (!await authorize(job.userId)) throw new Error('账号或云盘上传权限已撤销');
-  const client = await accounts.client(job.userId, job.provider);
   const directory = path.join(store.root, job.id);
   const sourceFile = path.join(directory, 'source');
   try {
@@ -143,28 +150,61 @@ export async function runCloudUploadJob({ store, accounts, job, authorize, signa
       Object.assign(job, { state: 'uploading', stage: '正在下载B站视频', progress: 0 });
       await store.save(job);
       const media = await bilibiliSource(job, directory, { cookie, signal });
-      Object.assign(job, { name: uploadTitle(media.title) + '.mp4', bytes: media.bytes, downloaded: true, hashes: undefined });
+      const name = job.customName || uploadTitle(media.title) + '.mp4';
+      Object.assign(job, { name, bytes: media.bytes, downloaded: true, hashes: undefined });
       await store.save(job);
     }
     const stat = await fsp.stat(sourceFile);
     if (Number(job.bytes) !== stat.size) throw new Error('本地文件大小与任务记录不符，请重新上传');
-    Object.assign(job, { state: 'uploading', stage: '正在上传到网盘', progress: 0 });
+    Object.assign(job, { state: 'uploading', stage: '正在上传到网盘' });
     await store.save(job);
     const hashes = job.hashes || await hashUploadFile(sourceFile);
     if (!job.hashes) { job.hashes = hashes; await store.save(job); }
-    await client.mkdir(job.targetPath);
-    const target = remoteFilePath(job.targetPath, job.name);
-    await client.upload(sourceFile, target, {
-      bytes: stat.size, sha1: hashes.sha1, sha1128k: hashes.sha1128k, blockMd5s: hashes.blockMd5s,
-      signal, onProgress: reporter(store, job, '正在上传到网盘')
+
+    const failures = [];
+    for (const target of job.targets) {
+      if (target.state === 'done') continue;
+      Object.assign(target, { state: 'uploading', progress: 0, error: '' });
+      await store.save(job);
+      try {
+        const client = await accounts.client(job.userId, target.provider);
+        client.checkTarget?.(target.targetPath);
+        await client.mkdir(target.targetPath);
+        const remote = remoteFilePath(target.targetPath, job.name);
+        await client.upload(sourceFile, remote, {
+          bytes: stat.size, sha1: hashes.sha1, sha1128k: hashes.sha1128k, blockMd5s: hashes.blockMd5s,
+          signal, onProgress: reporter(store, job, target)
+        });
+        Object.assign(target, { state: 'done', progress: 100, remotePath: remote, error: '' });
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        Object.assign(target, { state: 'failed', progress: 0,
+          error: String(error.message || '上传失败').slice(0, 400) });
+        failures.push(target.provider);
+      }
+      job.progress = averageProgress(job);
+      await store.save(job);
+    }
+
+    const allDone = job.targets.every(target => target.state === 'done');
+    Object.assign(job, {
+      state: allDone ? 'done' : 'failed',
+      stage: allDone ? '已上传' : '部分网盘上传失败',
+      progress: allDone ? 100 : averageProgress(job),
+      error: allDone ? '' : failures.map(provider => (provider === '115' ? '115 网盘' : '百度网盘')).join('、') + '上传失败',
+      finishedAt: allDone ? now() : 0,
+      hashes: allDone ? undefined : job.hashes,
+      downloaded: allDone ? false : job.downloaded
     });
-    Object.assign(job, { state: 'done', stage: '已上传', progress: 100, remotePath: target, error: '',
-      finishedAt: now(), hashes: undefined, downloaded: false });
     await store.save(job);
-    await fsp.rm(sourceFile, { force: true });
+    if (allDone) await fsp.rm(sourceFile, { force: true });
     return job;
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
+    for (const target of job.targets) {
+      if (target.state === 'uploading') Object.assign(target, { state: 'failed', progress: 0,
+        error: String(error.message || '上传失败').slice(0, 400) });
+    }
     Object.assign(job, { state: 'failed', stage: '上传失败', error: String(error.message || '上传失败').slice(0, 400) });
     await store.save(job).catch(() => {});
     throw error;

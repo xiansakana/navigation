@@ -157,6 +157,7 @@ export function createJobStore({ root = cloudUploadRoot(), now = Date.now } = {}
       if (!entry.isDirectory() || !/^[a-f0-9]{32}$/.test(entry.name)) continue;
       const job = await readJob(path.join(root, entry.name));
       if (!job || job.id !== entry.name) continue;
+      normalizeTargets(job);
       // A process restart cannot keep an in-flight transfer; queue it again so the
       // worker resumes from the received parts or the downloaded source file.
       if (job.state === 'uploading') Object.assign(job, { state: 'queued', stage: '等待上传到网盘', progress: 0 });
@@ -177,8 +178,9 @@ export function createJobStore({ root = cloudUploadRoot(), now = Date.now } = {}
     async create(meta) {
       await load();
       if (mine(meta.userId).length >= MAX_JOBS) throw new Error('最多保留 ' + MAX_JOBS + ' 个上传任务，请先清理已完成任务');
-      const job = { progress: 0, stage: '', error: '', sha1: '', remotePath: '', sourceUrl: '', finishedAt: 0, ...meta,
+      const job = { progress: 0, stage: '', error: '', sha1: '', remotePath: '', sourceUrl: '', finishedAt: 0, received: 0, ...meta,
         createdAt: now(), updatedAt: now() };
+      normalizeTargets(job);
       await fsp.mkdir(directoryOf(job.id), { recursive: true, mode: 0o700 });
       await writeAtomic(path.join(directoryOf(job.id), 'job.json'), JSON.stringify(job));
       jobs.set(job.id, job);
@@ -230,12 +232,52 @@ export function createJobStore({ root = cloudUploadRoot(), now = Date.now } = {}
   };
 }
 
+/**
+ * Jobs may target one or two providers. Older job files only have a single
+ * provider/targetPath, so normalize them to the targets array on load.
+ */
+export function normalizeTargets(job) {
+  const safePath = value => { try { return normalizeFolderPath(value || '/'); } catch { return '/'; } };
+  const targets = (Array.isArray(job.targets) ? job.targets : [])
+    .filter(target => target && PROVIDERS[target.provider])
+    .map(target => ({
+      provider: target.provider,
+      targetPath: safePath(target.targetPath),
+      state: ['queued', 'uploading', 'done', 'failed'].includes(target.state) ? target.state : 'queued',
+      progress: Math.max(0, Math.min(100, Number(target.progress) || 0)),
+      error: String(target.error || '').slice(0, 400),
+      remotePath: String(target.remotePath || '')
+    }));
+  if (!targets.length && job.provider && PROVIDERS[job.provider]) {
+    targets.push({
+      provider: job.provider, targetPath: safePath(job.targetPath),
+      state: job.state === 'done' ? 'done' : job.state === 'failed' ? 'failed' : 'queued',
+      progress: Math.max(0, Math.min(100, Number(job.progress) || 0)),
+      error: String(job.error || '').slice(0, 400), remotePath: String(job.remotePath || '')
+    });
+  }
+  job.targets = targets;
+  job.provider = targets[0]?.provider || job.provider;
+  job.targetPath = targets[0]?.targetPath || job.targetPath || '/';
+  return job;
+}
+
 export function publicJob(job) {
+  const targets = (job.targets || []).map(target => ({
+    provider: target.provider, providerName: PROVIDERS[target.provider]?.name || target.provider,
+    targetPath: target.targetPath, state: target.state, progress: target.progress,
+    error: target.error || '', remotePath: target.remotePath || ''
+  }));
+  const received = Number(job.received) || 0;
+  const progress = job.state === 'receiving'
+    ? (job.bytes ? Math.min(100, Math.round(received / job.bytes * 1000) / 10) : 0)
+    : Math.max(0, Math.min(100, Math.round(Number(job.progress) || 0)));
   return {
-    id: job.id, provider: job.provider, providerName: PROVIDERS[job.provider]?.name || job.provider,
-    targetPath: job.targetPath, name: job.name, bytes: job.bytes || 0, source: job.source, sourceUrl: job.sourceUrl || '',
-    state: job.state, stage: job.stage || '', error: job.error || '', progress: job.progress || 0,
-    remotePath: job.remotePath || '', createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || 0
+    id: job.id, provider: targets[0]?.provider, providerName: targets[0]?.providerName,
+    targetPath: targets[0]?.targetPath || '/', targets,
+    name: job.name, bytes: job.bytes || 0, received, source: job.source, sourceUrl: job.sourceUrl || '',
+    state: job.state, stage: job.stage || '', error: job.error || '', progress,
+    remotePath: targets[0]?.remotePath || '', createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || 0
   };
 }
 

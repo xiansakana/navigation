@@ -164,6 +164,39 @@ function bilibiliLabel(url) {
   return String(url).match(/\/video\/(BV[A-Za-z0-9]{10})/i)?.[1] || 'video';
 }
 
+function requestedTargets(input) {
+  const raw = Array.isArray(input.targets) && input.targets.length ? input.targets
+    : input.provider ? [{ provider: input.provider, targetPath: input.targetPath }] : [];
+  if (!raw.length || raw.length > 2) throw new Error('请至少选择一个网盘');
+  const seen = new Set();
+  return raw.map(item => {
+    const provider = providerName(item.provider);
+    if (seen.has(provider)) throw new Error('同一网盘不能重复选择');
+    seen.add(provider);
+    return { provider, targetPath: normalizeFolderPath(item.targetPath) };
+  });
+}
+
+function queuedTargets(targets) {
+  return targets.map(target => ({ ...target, state: 'queued', progress: 0, error: '', remotePath: '' }));
+}
+
+const DEDUPE_STATES = ['queued', 'uploading', 'done', 'failed'];
+
+export function coveredProviders(jobs, url) {
+  const covered = new Set();
+  for (const job of jobs) {
+    if (job.sourceUrl !== url) continue;
+    if (['queued', 'uploading', 'done'].includes(job.state)) {
+      for (const target of job.targets || []) covered.add(target.provider);
+    } else if (job.state === 'failed') {
+      // Only providers that already completed count; failed ones may be re-added.
+      for (const target of job.targets || []) if (target.state === 'done') covered.add(target.provider);
+    }
+  }
+  return covered;
+}
+
 async function handleJobs(req, res, url, session, json, accounts) {
   const route = url.pathname.slice('/api/cloud-upload'.length);
   if (route === '/jobs' && req.method === 'GET') {
@@ -176,13 +209,13 @@ async function handleJobs(req, res, url, session, json, accounts) {
   if (route === '/jobs' && req.method === 'POST') {
     if (!allowed(session, 'upload:edit', json, res, '无上传权限')) return true;
     const input = await body(req, 8192);
-    const provider = providerName(input.provider);
-    const targetPath = normalizeFolderPath(input.targetPath);
+    const targets = requestedTargets(input);
     const name = normalizeFileName(input.name);
     const size = Number(input.bytes);
     if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_FILE_BYTES) throw new Error('单个文件需在 1 字节到 4GB 之间');
-    await validateTarget(accounts, session.userId, provider, targetPath);
-    const job = await store.create({ id: newJobId(), userId: session.userId, provider, targetPath, name, bytes: size,
+    for (const target of targets) await validateTarget(accounts, session.userId, target.provider, target.targetPath);
+    const job = await store.create({ id: newJobId(), userId: session.userId, targets: queuedTargets(targets),
+      provider: targets[0].provider, targetPath: targets[0].targetPath, name, bytes: size,
       mimeType: String(input.mimeType || '').slice(0, 100), source: 'local', state: 'receiving', stage: '等待上传' });
     json(res, 201, { ok: true, job: publicJob(job), chunkBytes: CHUNK_BYTES });
     return true;
@@ -190,28 +223,31 @@ async function handleJobs(req, res, url, session, json, accounts) {
   if (route === '/links' && req.method === 'POST') {
     if (!allowed(session, 'upload:edit', json, res, '无上传权限')) return true;
     const input = await body(req, 262144);
-    const provider = providerName(input.provider);
-    const targetPath = normalizeFolderPath(input.targetPath);
+    const targets = requestedTargets(input);
     const urls = Array.isArray(input.urls) ? input.urls : [];
     if (!urls.length || urls.length > 20) throw new Error('每批支持 1 到 20 条B站链接');
     const { bilibiliUrl } = await import('./knowledge-bilibili.js');
-    await validateTarget(accounts, session.userId, provider, targetPath);
-    const active = store.all().filter(job => job.userId === session.userId && job.sourceUrl
-      && ['receiving', 'queued', 'downloading', 'uploading'].includes(job.state));
+    for (const target of targets) await validateTarget(accounts, session.userId, target.provider, target.targetPath);
+    const jobs = store.all().filter(job => job.userId === session.userId && job.sourceUrl && DEDUPE_STATES.includes(job.state));
     const results = [];
     for (const raw of urls) {
       let url;
       try { url = bilibiliUrl(String(raw || '').trim()); }
       catch (error) { results.push({ status: 'invalid', error: error.message, url: String(raw || '').slice(0, 1500) }); continue; }
-      if (active.some(item => item.sourceUrl === url)) { results.push({ status: 'duplicate', url }); continue; }
-      const job = await store.create({ id: newJobId(), userId: session.userId, provider, targetPath,
+      const covered = coveredProviders(jobs, url);
+      const missing = targets.filter(target => !covered.has(target.provider));
+      if (!missing.length) { results.push({ status: 'duplicate', url }); continue; }
+      const job = await store.create({ id: newJobId(), userId: session.userId, targets: queuedTargets(missing),
+        provider: missing[0].provider, targetPath: missing[0].targetPath,
         name: 'B站视频-' + bilibiliLabel(url) + '.mp4', bytes: 0, source: 'bilibili', sourceUrl: url,
         state: 'queued', stage: '等待下载B站视频' });
-      active.push(job);
-      results.push({ status: 'accepted', id: job.id, url });
+      jobs.push(job);
+      results.push({ status: 'accepted', id: job.id, url, providers: missing.map(target => target.provider),
+        partial: missing.length < targets.length });
     }
     resumeWorker();
-    json(res, 202, { ok: true, accepted: results.filter(item => item.status === 'accepted').length, results });
+    json(res, 202, { ok: true, accepted: results.filter(item => item.status === 'accepted').length,
+      partial: results.filter(item => item.partial).length, results });
     return true;
   }
   const match = /^\/jobs\/([a-f0-9]{32})(?:\/(parts(?:\/([1-9]\d{0,3}))?|complete|retry|cancel))?$/.exec(route);
@@ -236,6 +272,8 @@ async function handleJobs(req, res, url, session, json, accounts) {
       const expected = number === count ? job.bytes - (number - 1) * CHUNK_BYTES : CHUNK_BYTES;
       if (data.length !== expected) throw new Error('分片大小不符，请重新上传此分片');
       await writePart(store.directory(id), number, data);
+      job.received = Math.min(job.bytes, Math.max(Number(job.received) || 0, number * CHUNK_BYTES));
+      if (number % 10 === 0 || number === count) await store.save(job);
       json(res, 200, { ok: true, part: number });
       return true;
     });
@@ -250,7 +288,8 @@ async function handleJobs(req, res, url, session, json, accounts) {
       const directory = store.directory(id), parts = await receivedParts(directory), count = partCount(job.bytes);
       if (parts.length !== count || parts.some((value, index) => value !== index + 1)) throw new Error('文件尚未上传完整，请继续上传剩余分片');
       const hashes = await assembleParts(directory, count, job.bytes);
-      Object.assign(job, { hashes, state: 'queued', stage: '等待上传到网盘', progress: 0 });
+      for (const target of job.targets) Object.assign(target, { state: 'queued', progress: 0, error: '', remotePath: '' });
+      Object.assign(job, { hashes, received: job.bytes, state: 'queued', stage: '等待上传到网盘', progress: 0 });
       await store.save(job);
       for (const number of parts) await fsp.rm(path.join(directory, 'part-' + number), { force: true });
       resumeWorker();
@@ -264,8 +303,14 @@ async function handleJobs(req, res, url, session, json, accounts) {
     const job = await store.get(session.userId, id);
     if (!job) { json(res, 404, { ok: false, error: '上传任务不存在' }); return true; }
     if (job.state !== 'failed') { json(res, 409, { ok: false, error: '仅失败任务可以重试' }); return true; }
-    Object.assign(job, { state: 'queued', error: '', progress: 0,
-      stage: job.source === 'bilibili' && !job.downloaded ? '等待下载B站视频' : '等待上传到网盘' });
+    for (const target of job.targets) {
+      if (target.state !== 'done') Object.assign(target, { state: 'queued', progress: 0, error: '' });
+    }
+    const pending = job.targets.some(target => target.state !== 'done');
+    const average = Math.round(job.targets.reduce((sum, target) => sum + (Number(target.progress) || 0), 0) / Math.max(1, job.targets.length));
+    Object.assign(job, { state: pending ? 'queued' : 'done', error: '', progress: pending ? average : 100,
+      stage: pending ? (job.source === 'bilibili' && !job.downloaded ? '等待下载B站视频' : '等待上传到网盘') : '已上传',
+      finishedAt: pending ? 0 : Date.now() });
     await store.save(job);
     resumeWorker();
     json(res, 202, { ok: true, job: publicJob(job) });
@@ -291,6 +336,24 @@ async function handleJobs(req, res, url, session, json, accounts) {
     const job = await store.get(session.userId, id);
     if (!job) { json(res, 404, { ok: false, error: '上传任务不存在' }); return true; }
     json(res, 200, { ok: true, job: publicJob(job), chunkBytes: CHUNK_BYTES });
+    return true;
+  }
+  if (!operation && req.method === 'PUT') {
+    if (!allowed(session, 'upload:edit', json, res, '无重命名权限')) return true;
+    const input = await body(req, 4096);
+    const job = await store.get(session.userId, id);
+    if (!job) { json(res, 404, { ok: false, error: '上传任务不存在' }); return true; }
+    const renaming = ['receiving', 'queued', 'failed'].includes(job.state)
+      || (job.source === 'bilibili' && job.state === 'uploading' && !job.downloaded);
+    if (!renaming) {
+      json(res, 409, { ok: false, error: '任务已开始上传，无法重命名' });
+      return true;
+    }
+    const name = normalizeFileName(input.name);
+    job.name = name;
+    if (job.source === 'bilibili') job.customName = name;
+    await store.save(job);
+    json(res, 200, { ok: true, job: publicJob(job) });
     return true;
   }
   if (!operation && req.method === 'DELETE') {

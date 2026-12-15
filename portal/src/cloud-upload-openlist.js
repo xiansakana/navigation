@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable, Transform } from 'node:stream';
 import { storageConfig } from './knowledge-storage.js';
 
 const agent = 'NavigationCloudUpload/1.0';
@@ -11,6 +12,18 @@ const mountCache = new Map();
 
 function failure(message) {
   return Object.assign(new Error(message), { provider: 'openlist' });
+}
+
+function progressStream(file, bytes, onProgress) {
+  let sent = 0;
+  const counter = new Transform({
+    transform(chunk, _, callback) {
+      sent += chunk.length;
+      onProgress?.(Math.min(1, sent / Math.max(1, bytes)), sent);
+      callback(null, chunk);
+    }
+  });
+  return Readable.toWeb(fs.createReadStream(file).pipe(counter));
 }
 
 function validMountPath(value) {
@@ -145,7 +158,7 @@ export function createOpenListGatewayClient({ config, fetchImpl = fetch } = {}) 
     checkTarget(logicalPath) {
       guardProtected(objectPath(logicalPath));
     },
-    async upload(file, logicalFilePath, { bytes, sha1 } = {}) {
+    async upload(file, logicalFilePath, { bytes, sha1, onProgress } = {}) {
       const target = objectPath(logicalFilePath);
       guardProtected(target);
       const directory = path.posix.dirname(target), name = path.posix.basename(target);
@@ -153,7 +166,7 @@ export function createOpenListGatewayClient({ config, fetchImpl = fetch } = {}) 
       const listing = await api('/fs/list', { path: directory, password: '', page: 1, per_page: 0, refresh: true });
       if ((listing?.content || []).some(item => item.name === name)) throw failure('目标文件夹中已存在同名文件，请改名后再传');
       await api('/fs/put', null, {
-        method: 'PUT', body: fs.createReadStream(file), timeoutMs: 3600000,
+        method: 'PUT', body: progressStream(file, bytes, onProgress), timeoutMs: 3600000,
         headers: {
           'Content-Type': 'application/octet-stream',
           'Content-Length': String(bytes),

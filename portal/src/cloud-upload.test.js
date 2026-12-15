@@ -11,7 +11,7 @@ import { assembleParts, hashUploadFile, runCloudUploadJob } from './cloud-upload
 import {
   createJobStore, normalizeFileName, normalizeFolderPath, sealAccount, unsealAccount
 } from './cloud-upload-store.js';
-import { canCloudUpload } from './cloud-upload.js';
+import { canCloudUpload, coveredProviders } from './cloud-upload.js';
 import { cloudUploadAccounts } from './cloud-upload-accounts.js';
 
 function jsonResponse(body, status = 200) {
@@ -215,7 +215,7 @@ test('上传任务成功后清理本地原文件，失败保留以便重试', as
   assert.equal(uploaded.target, '/a/a.bin');
   assert.equal(uploaded.options.sha1, hashes.sha1);
   assert.equal(job.state, 'done');
-  assert.equal(job.remotePath, '/a/a.bin');
+  assert.equal(job.targets[0].remotePath, '/a/a.bin');
   await assert.rejects(() => fs.stat(path.join(directory, 'source')), /ENOENT/);
   assert.ok(await store.get('usr_a', job.id));
 
@@ -224,11 +224,54 @@ test('上传任务成功后清理本地原文件，失败保留以便重试', as
   const failedJob = await failing.create({ id: 'b'.repeat(32), userId: 'usr_a', provider: '115', targetPath: '/a', name: 'b.bin',
     bytes: 7, source: 'local', state: 'queued', hashes });
   await fs.writeFile(path.join(root, 'b'.repeat(32), 'source'), 'payload');
-  await assert.rejects(() => runCloudUploadJob({ store: failing, job: failedJob, authorize: async () => true,
-    accounts: { client: async () => ({ mkdir: async () => {}, upload: async () => { throw new Error('网盘拒绝'); } }) } }), /网盘拒绝/);
+  await runCloudUploadJob({ store: failing, job: failedJob, authorize: async () => true,
+    accounts: { client: async () => ({ mkdir: async () => {}, upload: async () => { throw new Error('网盘拒绝'); } }) } });
   assert.equal(failedJob.state, 'failed');
+  assert.equal(failedJob.targets[0].state, 'failed');
+  assert.match(failedJob.targets[0].error, /网盘拒绝/);
   assert.equal((await fs.readFile(path.join(root, 'b'.repeat(32), 'source'), 'utf8')), 'payload');
   await fs.rm(root, { recursive: true, force: true });
+});
+
+test('同一个任务可同时上传到 115 和百度，并分别记录进度', async () => {
+  const root = await temporary('cu-multi-');
+  const store = createJobStore({ root });
+  const directory = path.join(root, 'e'.repeat(32));
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(path.join(directory, 'source'), 'payload');
+  const job = await store.create({ id: 'e'.repeat(32), userId: 'usr_a', targets: [
+    { provider: '115', targetPath: '/A' }, { provider: 'baidu', targetPath: '/B' }
+  ], name: 'shared.bin', bytes: 7, source: 'local', state: 'queued' });
+  const seen = [];
+  const accounts = { client: async (uid, provider) => ({
+    mkdir: async () => {},
+    upload: async (file, target, options) => {
+      seen.push({ provider, target });
+      options.onProgress?.(0.5, 3);
+      options.onProgress?.(1, 7);
+    }
+  }) };
+  await runCloudUploadJob({ store, accounts, job, authorize: async () => true });
+  assert.deepEqual(seen.map(item => item.provider), ['115', 'baidu']);
+  assert.deepEqual(seen.map(item => item.target), ['/A/shared.bin', '/B/shared.bin']);
+  assert.equal(job.state, 'done');
+  assert.equal(job.progress, 100);
+  assert.ok(job.targets.every(target => target.state === 'done' && target.progress === 100));
+  await assert.rejects(() => fs.stat(path.join(directory, 'source')), /ENOENT/);
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('B站链接去重按网盘独立计算，失败任务只保留已完成网盘', () => {
+  const url = 'https://www.bilibili.com/video/BV1xx411c7mD/';
+  const failed = { state: 'failed', sourceUrl: url, targets: [
+    { provider: '115', state: 'done' }, { provider: 'baidu', state: 'failed' }
+  ] };
+  assert.deepEqual([...coveredProviders([failed], url)], ['115']);
+  const queued = { state: 'queued', sourceUrl: url, targets: [
+    { provider: '115', state: 'queued' }, { provider: 'baidu', state: 'queued' }
+  ] };
+  assert.deepEqual([...coveredProviders([queued], url)].sort(), ['115', 'baidu']);
+  assert.deepEqual([...coveredProviders([], url)], []);
 });
 
 test('任务存储只返回当前账号的任务', async () => {
