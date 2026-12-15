@@ -258,6 +258,7 @@ export function resolveProxyContext(services, reqUrl, opts) {
 export function canonicalPortalPagePath(pathname) {
     if (['/codex-cli', '/codex-cli/', '/codex-cli/index.html'].includes(pathname)) return '/codex-cli/';
     if (['/knowledge', '/knowledge/', '/knowledge/index.html'].includes(pathname)) return '/knowledge/';
+    if (['/cloud-upload', '/cloud-upload/', '/cloud-upload/index.html'].includes(pathname)) return '/cloud-upload/';
     if (['/mingli', '/mingli/', '/mingli/index.html'].includes(pathname)) return '/mingli/';
     if (['/login', '/login/', '/login.html', '/login/index.html'].includes(pathname)) return '/login/';
     if (['/admin', '/admin/', '/admin.html', '/admin/index.html'].includes(pathname)) return '/admin/';

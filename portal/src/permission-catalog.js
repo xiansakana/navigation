@@ -258,6 +258,16 @@ export const SYSTEM_PERMISSIONS = [
         ['devices:install-zip', '下载ZIP脚本安装包并连接设备', ['设置', '处理设备', '安装并连接', 'ZIP脚本安装包']],
         ['devices:edit', '绑定或停用自己的处理设备', ['设置', '处理设备', '管理设备']]
     ].map(([action, name, parts]) => ({ id: 'knowledge:' + action, name, group: '知识库', serviceId: 'knowledge', action: action.endsWith(':edit') || action.startsWith('devices:install') ? 'edit' : 'view', permissionPath: ['首页', '知识库', ...parts] })),
+    ...[
+        ['view', '进入云盘上传模块', []],
+        ['account:view', '查看自己的网盘绑定状态', ['网盘账号']],
+        ['account:edit', '绑定、重新绑定和解绑网盘账号', ['网盘账号', '绑定管理']],
+        ['folder:view', '浏览网盘目录', ['目标文件夹']],
+        ['favorites:edit', '维护目标文件夹快捷路径', ['目标文件夹', '快捷路径']],
+        ['upload:edit', '上传本地文件与B站链接', ['上传']],
+        ['jobs:manage', '重试和取消上传任务', ['上传队列', '管理任务']]
+    ].map(([action, name, parts]) => ({ id: 'cloud-upload:' + action, name, group: '云盘上传', serviceId: 'cloud-upload',
+        action: action.endsWith(':edit') || action === 'jobs:manage' ? 'edit' : 'view', permissionPath: ['首页', '云盘上传', ...parts] })),
     { id: 'mingli:categories:view', name: '查看分类和分类筛选', group: '命理', serviceId: 'mingli', action: 'view', permissionPath: ['首页', '命理', '案例库', '分类管理'] },
     { id: 'mingli:categories:edit', name: '新增、重命名和删除分类', group: '命理', serviceId: 'mingli', action: 'edit', permissionPath: ['首页', '命理', '案例库', '分类管理', '编辑分类'] },
     { id: 'mingli:cases:classify', name: '设置和批量移动案例分类', group: '命理', serviceId: 'mingli', action: 'edit', permissionPath: ['首页', '命理', '案例库', '设置分类'] },

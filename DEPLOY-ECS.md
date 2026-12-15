@@ -185,6 +185,8 @@ B站链接导入随Portal进程运行，需现有FFmpeg（可设`KNOWLEDGE_IMPOR
 
 B站扫码与画质更新仍只部署`portal`，安装Node依赖qrcode并使用FFprobe核实实际宽高（可设`KNOWLEDGE_IMPORT_FFPROBE`）。新增`knowledge_bilibili_accounts`及导入表`settings_json/media_json`字段；首次绑定生成0600权限的`portal/data/knowledge-bilibili.key`（可设`KNOWLEDGE_BILIBILI_KEY_FILE`）。备份账号表时同时备份并单独保护该密钥；不得提交Git。新导入默认1080p严格模式，旧导入快照保留自动降级；网页登录后扫码确认即可，无需迁移浏览器Cookie或升级GPU工作器。
 
+云盘上传随 Portal 部署，入口 `/cloud-upload/`，无新增表、进程或公网端口；账号绑定与目标文件夹快捷路径保存在现有 RBAC 快照的按用户偏好中，SQLite 与 PostgreSQL 均生效。网盘令牌以 AES-256-GCM 加密保存，首次使用生成0600权限的`portal/data/cloud-upload.key`（可设`CLOUD_UPLOAD_KEY_FILE`），备份权限库时需同时备份并单独保护该密钥，不得提交Git。本地上传先分4MB写入`portal/data/cloud-upload/`（可设`CLOUD_UPLOAD_DATA_DIR`），再后台串行上传网盘，完成后删除临时文件；该目录是传输状态不是长期资料。`scripts/sync-blog-upload-nginx.py` 同时维护`/api/cloud-upload/`的8MB分片上传路由。115 扫码绑定需在`portal/config.json`的`cloudUpload.115.clientId`或`CLOUD_UPLOAD_115_CLIENT_ID`配置开放平台 AppID，未配置时只能填写刷新令牌；百度网盘需配置`cloudUpload.baidu.appKey/secretKey`（或`CLOUD_UPLOAD_BAIDU_APP_KEY`/`CLOUD_UPLOAD_BAIDU_APP_SECRET`），回调地址默认`oob`。B站链接复用现有FFmpeg与知识库B站登录凭据，单条1GB/4小时上限。新权限`cloud-upload:*`默认不授予普通成员和游客，需在权限管理中分配。
+
 在 `portal/config.json` 的 `services` 增加卡片；新服务放在本仓库根目录（与 `qq-bot` 平级），独立端口 + pm2，仅 portal :80 对外。
 
 ---

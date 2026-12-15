@@ -6,6 +6,7 @@ import { handleResourceApi } from './resources.js';
 import { handleBookkeepingApi } from './bookkeeping.js';
 import { handleMingliApi } from './mingli.js';
 import { handleKnowledgeApi } from './knowledge.js';
+import { handleCloudUploadApi } from './cloud-upload.js';
 import { handleQqCodexApi } from './qq-codex.js';
 import { handleCodexCliApi } from './codex-cli.js';
 
@@ -15,6 +16,7 @@ const handlers = {
   bookkeeping: (req, res, url, session, deps) => handleBookkeepingApi(req, res, url, session, deps.json),
   mingli: (req, res, url, session, deps) => handleMingliApi(req, res, url, session, deps.json),
   knowledge: (req, res, url, session, deps) => handleKnowledgeApi(req, res, url, session, deps.json),
+  'cloud-upload': (req, res, url, session, deps) => handleCloudUploadApi(req, res, url, session, deps.json, deps.config, deps.identity),
   'qq-codex': (req, res, url, session, deps) => handleQqCodexApi(req, res, url, session, deps.json),
   'codex-cli': (req, res, url, session, deps) => handleCodexCliApi(req, res, url, session, deps.json)
 };

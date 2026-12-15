@@ -25,6 +25,8 @@ export const PORTAL_MODULES = Object.freeze([
     path: '/codex-cli/', permission: 'codex-cli:view', icon: '⌘', sort: 9940, description: '会话工作台、任务进度、账户额度与服务器配置', apiPrefix: '/api/codex-cli/' },
   { id: 'knowledge', title: '知识库', namespace: 'knowledge', runtime: 'portal + knowledge-worker', tables: ['knowledge_documents'],
     path: '/knowledge/', permission: 'knowledge:view', icon: '📚', sort: 9950, description: '上传视频，积累可检索的完整学习笔记', apiPrefix: '/api/knowledge/' },
+  { id: 'cloud-upload', title: '云盘上传', namespace: 'cloud-upload', runtime: 'portal', tables: [],
+    path: '/cloud-upload/', permission: 'cloud-upload:view', icon: '☁️', sort: 9955, description: '把本地文件与B站视频上传到 115 / 百度网盘', apiPrefix: '/api/cloud-upload/' },
   { id: 'mingli', title: '命理', namespace: 'mingli', runtime: 'portal', tables: ['mingli_cases'],
     path: '/mingli/', permission: 'mingli:view', icon: '☯', sort: 9960, description: '八字排盘、大运流年与个人案例笔记', apiPrefix: '/api/mingli/' },
   { id: 'bookkeeping', title: '记账', namespace: 'bookkeeping', runtime: 'portal + portal-background', heartbeat: 'portal_background_heartbeat', tables: ['bookkeeping_entries'],

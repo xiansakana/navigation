@@ -27,6 +27,10 @@
       "redirectUri": "http://127.0.0.1:8080/api/oauth/google/callback"
     }
   },
+  "cloudUpload": {
+    "115": { "clientId": "" },
+    "baidu": { "appKey": "", "secretKey": "", "redirectUri": "oob" }
+  },
   "services": [
     {
       "id": "torn-toolbox",

@@ -1,0 +1,243 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { create115Client, create115Login, ossSignature } from './cloud-upload-115.js';
+import { baiduAuthorizeUrl, createBaiduClient } from './cloud-upload-baidu.js';
+import { assembleParts, hashUploadFile, runCloudUploadJob } from './cloud-upload-engine.js';
+import {
+  createJobStore, normalizeFileName, normalizeFolderPath, sealAccount, unsealAccount
+} from './cloud-upload-store.js';
+import { canCloudUpload } from './cloud-upload.js';
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+async function temporary(prefix) {
+  return fs.mkdtemp(path.join(os.tmpdir(), prefix));
+}
+
+test('云盘路径和文件名只接受绝对、无穿越且长度受限的值', () => {
+  assert.equal(normalizeFolderPath('/'), '/');
+  assert.equal(normalizeFolderPath(' /电影/2026 '), '/电影/2026');
+  assert.equal(normalizeFolderPath('/a//b/'), '/a/b');
+  assert.throws(() => normalizeFolderPath('relative/path'));
+  assert.throws(() => normalizeFolderPath('/a/../b'));
+  assert.throws(() => normalizeFolderPath('/a/' + 'x'.repeat(201)));
+  assert.throws(() => normalizeFolderPath('/a\nb'));
+  assert.equal(normalizeFileName('视频 01.mp4'), '视频 01.mp4');
+  assert.throws(() => normalizeFileName('a/b.mp4'));
+  assert.throws(() => normalizeFileName('a\u0000b'));
+  assert.throws(() => normalizeFileName('..'));
+});
+
+test('网盘令牌使用按账号和网盘隔离的 AES-GCM 密文保存', () => {
+  const key = () => Buffer.alloc(32, 7);
+  const sealed = sealAccount('usr_a', '115', { accessToken: 'a', refreshToken: 'r' }, key);
+  assert.deepEqual(unsealAccount('usr_a', '115', sealed, key), { accessToken: 'a', refreshToken: 'r' });
+  assert.throws(() => unsealAccount('usr_b', '115', sealed, key));
+  assert.throws(() => unsealAccount('usr_a', 'baidu', sealed, key));
+  assert.ok(!Buffer.from(sealed, 'base64').toString('utf8').includes('refreshToken'));
+});
+
+test('权限判断仅允许登录用户且区分查看与上传', () => {
+  assert.equal(canCloudUpload({ userId: 'usr_a', permissions: ['cloud-upload:view'] }), true);
+  assert.equal(canCloudUpload({ userId: 'usr_a', permissions: ['cloud-upload:view'] }, 'upload:edit'), false);
+  assert.equal(canCloudUpload({ userId: 'usr_a', isGuest: true, permissions: ['cloud-upload:view'] }), false);
+  assert.equal(canCloudUpload({ permissions: ['cloud-upload:view'] }), false);
+  assert.equal(canCloudUpload({ userId: 'usr_a', permissions: ['*'] }, 'account:edit'), true);
+});
+
+test('115 设备码使用标准 base64 的 SHA256 challenge', async () => {
+  let form = null;
+  const fetcher = async (url, init) => {
+    form = init.body;
+    return jsonResponse({ state: 1, data: { uid: 'u1', time: 1, sign: 's', qrcode: 'https://115.com/scan/dg/u1' } });
+  };
+  const login = create115Login({ clientId: 'app', fetcher });
+  const started = await login.start();
+  assert.equal(started.uid, 'u1');
+  assert.ok(form instanceof FormData);
+  assert.equal(form.get('client_id'), 'app');
+  assert.equal(form.get('code_challenge_method'), 'sha256');
+  assert.match(form.get('code_challenge'), /^[A-Za-z0-9+/]+=*$/);
+  const digest = crypto.createHash('sha256').update(started.verifier).digest('base64');
+  assert.equal(form.get('code_challenge'), digest);
+});
+
+test('115 轮询把超时和未扫码都当作继续等待', async () => {
+  const login = create115Login({ clientId: 'app', fetcher: async () => jsonResponse({ state: 1, code: 0, message: '', data: {} }) });
+  assert.deepEqual(await login.poll({ uid: 'u', time: '1', sign: 's' }, 'v'), { status: 'waiting' });
+  const timeout = Object.assign(new Error('timeout'), { name: 'TimeoutError', code: 'TIMEOUT' });
+  const timed = create115Login({ clientId: 'app', fetcher: async () => { throw timeout; } });
+  assert.deepEqual(await timed.poll({ uid: 'u', time: '1', sign: 's' }, 'v'), { status: 'waiting' });
+});
+
+test('115 上传走 init + OSS 回调，签名覆盖 x-oss 头', async () => {
+  const directory = await temporary('cu-115-');
+  const file = path.join(directory, 'source');
+  await fs.writeFile(file, 'hello-115');
+  const seen = { init: null, oss: null };
+  const fetcher = async (url, init) => {
+    const target = String(url);
+    if (target.includes('/open/folder/get_info')) return jsonResponse({ state: true, data: { file_id: '456' } });
+    if (target.includes('/open/upload/init')) {
+      seen.init = { headers: init.headers, body: init.body, method: init.method };
+      return jsonResponse({ state: true, data: { status: 1, bucket: 'bucket-a', object: 'dir/source.bin',
+        callback: { callback: '{"callbackUrl":"x"}', callback_var: '{"k":"v"}' } } });
+    }
+    if (target.includes('/open/upload/get_token')) return jsonResponse({ state: true,
+      data: { endpoint: 'oss-cn-test.aliyuncs.com', AccessKeyId: 'AK', AccessKeySecret: 'SK', SecurityToken: 'ST' } });
+    if (target.startsWith('https://bucket-a.oss-cn-test.aliyuncs.com/dir/source.bin')) {
+      seen.oss = { headers: init.headers, url: target };
+      return new Response('{"state":true}', { status: 200 });
+    }
+    throw new Error('unexpected request ' + target);
+  };
+  const client = create115Client({ tokens: { accessToken: 'token', refreshToken: 'refresh', expiresAt: Date.now() + 3600000 }, fetcher });
+  await client.upload(file, '/电影/source.bin', { bytes: 9, sha1: 'abc', sha1128k: 'def' });
+  assert.ok(seen.init.body instanceof FormData);
+  assert.equal(seen.init.body.get('target'), 'U_1_456');
+  assert.equal(seen.init.body.get('fileid'), 'ABC');
+  assert.equal(seen.init.body.get('file_name'), 'source.bin');
+  assert.equal(seen.oss.headers['x-oss-security-token'], 'ST');
+  assert.equal(seen.oss.headers['x-oss-callback'], Buffer.from('{"callbackUrl":"x"}').toString('base64'));
+  assert.equal(seen.oss.headers['x-oss-callback-var'], Buffer.from('{"k":"v"}').toString('base64'));
+  assert.match(seen.oss.headers.Authorization, /^OSS AK:/);
+  const expected = ossSignature({ method: 'PUT', object: 'dir/source.bin', bucket: 'bucket-a', contentType: 'application/octet-stream',
+    date: seen.oss.headers.Date, accessKeySecret: 'SK', ossHeaders: seen.oss.headers });
+  assert.equal(seen.oss.headers.Authorization, 'OSS AK:' + expected);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('115 秒传状态直接完成，不再申请上传通道', async () => {
+  let tokenCalls = 0;
+  const fetcher = async url => {
+    const target = String(url);
+    if (target.includes('/open/folder/get_info')) return jsonResponse({ state: true, data: { file_id: '1' } });
+    if (target.includes('/open/upload/init')) return jsonResponse({ state: true, data: { status: 2 } });
+    if (target.includes('/open/upload/get_token')) { tokenCalls++; return jsonResponse({ state: true, data: {} }); }
+    throw new Error('unexpected ' + target);
+  };
+  const client = create115Client({ tokens: { accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3600000 }, fetcher });
+  const result = await client.upload('/tmp/does-not-matter', '/a/b.bin', { bytes: 1, sha1: 'A', sha1128k: 'B' });
+  assert.deepEqual(result, { instant: true });
+  assert.equal(tokenCalls, 0);
+});
+
+test('百度授权地址包含 basic,netdisk scope，上传按 precreate → 分片 → create', async () => {
+  const url = baiduAuthorizeUrl({ appKey: 'key' });
+  assert.match(url, /client_id=key/);
+  assert.match(url, /scope=basic%2Cnetdisk/);
+  assert.match(url, /redirect_uri=oob/);
+  assert.throws(() => baiduAuthorizeUrl({}));
+
+  const directory = await temporary('cu-baidu-');
+  const file = path.join(directory, 'source');
+  const content = Buffer.alloc(4 * 1024 * 1024 + 10, 1);
+  await fs.writeFile(file, content);
+  const calls = [];
+  const fetcher = async (requestUrl, init) => {
+    const target = String(requestUrl);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    if (target.includes('superfile2')) {
+      calls.push({ type: 'part', url: target });
+      return jsonResponse({ md5: 'm', request_id: 1 });
+    }
+    if (body.includes('method=precreate')) {
+      calls.push({ type: 'precreate', form: body });
+      return jsonResponse({ errno: 0, uploadid: 'up-1', return_type: 1, block_list: [0, 1] });
+    }
+    if (body.includes('method=create')) {
+      calls.push({ type: 'create', form: body });
+      return jsonResponse({ errno: 0, fs_id: 9, path: '/target/source' });
+    }
+    throw new Error('unexpected ' + target);
+  };
+  const client = createBaiduClient({ tokens: { accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3600000 }, fetcher });
+  await client.upload(file, '/target/source', { bytes: content.length, blockMd5s: ['a', 'b'] });
+  assert.equal(calls.filter(item => item.type === 'part').length, 2);
+  assert.match(calls[0].form, /method=precreate/);
+  assert.match(decodeURIComponent(calls[0].form), /"a","b"/);
+  assert.match(calls[1].url, /partseq=0/);
+  assert.match(calls[2].url, /partseq=1/);
+  assert.match(decodeURIComponent(calls[3].form), /uploadid=up-1/);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('百度秒传 return_type=2 时不再上传分片', async () => {
+  let parts = 0;
+  const fetcher = async (requestUrl, init) => {
+    const body = typeof init?.body === 'string' ? init.body : '';
+    if (body.includes('method=precreate')) return jsonResponse({ errno: 0, return_type: 2 });
+    if (String(requestUrl).includes('superfile2')) { parts++; return jsonResponse({ md5: 'm' }); }
+    throw new Error('unexpected ' + requestUrl);
+  };
+  const client = createBaiduClient({ tokens: { accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3600000 }, fetcher });
+  const result = await client.upload('/tmp/missing', '/a/b.bin', { bytes: 10, blockMd5s: ['x'] });
+  assert.deepEqual(result, { instant: true });
+  assert.equal(parts, 0);
+});
+
+test('分片合并一次读取同时算出 SHA1、首 128KiB 与 4MiB 块 MD5', async () => {
+  const directory = await temporary('cu-assemble-');
+  const first = Buffer.alloc(1024 * 1024, 3), second = Buffer.alloc(1024 * 1024, 5);
+  await fs.writeFile(path.join(directory, 'part-1'), first);
+  await fs.writeFile(path.join(directory, 'part-2'), second);
+  const result = await assembleParts(directory, 2, first.length + second.length);
+  const whole = Buffer.concat([first, second]);
+  assert.equal(result.bytes, whole.length);
+  assert.equal(result.sha1, crypto.createHash('sha1').update(whole).digest('hex'));
+  assert.equal(result.sha1128k, crypto.createHash('sha1').update(whole.subarray(0, 128 * 1024)).digest('hex'));
+  assert.deepEqual(result.blockMd5s, [crypto.createHash('md5').update(whole).digest('hex')]);
+  assert.equal((await fs.readFile(path.join(directory, 'source'))).length, whole.length);
+  await assert.rejects(() => assembleParts(directory, 2, whole.length + 1), /分片总大小/);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('上传任务成功后清理本地原文件，失败保留以便重试', async () => {
+  const root = await temporary('cu-jobs-');
+  const store = createJobStore({ root });
+  const directory = path.join(root, 'a'.repeat(32));
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(path.join(directory, 'source'), 'payload');
+  const hashes = await hashUploadFile(path.join(directory, 'source'));
+  const job = await store.create({ id: 'a'.repeat(32), userId: 'usr_a', provider: '115', targetPath: '/a', name: 'a.bin',
+    bytes: 7, source: 'local', state: 'queued', hashes });
+  let uploaded = null;
+  const accounts = { client: async () => ({ mkdir: async () => {}, upload: async (file, target, options) => { uploaded = { file, target, options }; } }) };
+  await runCloudUploadJob({ store, accounts, job, authorize: async () => true });
+  assert.equal(uploaded.target, '/a/a.bin');
+  assert.equal(uploaded.options.sha1, hashes.sha1);
+  assert.equal(job.state, 'done');
+  assert.equal(job.remotePath, '/a/a.bin');
+  await assert.rejects(() => fs.stat(path.join(directory, 'source')), /ENOENT/);
+  assert.ok(await store.get('usr_a', job.id));
+
+  const failing = createJobStore({ root });
+  await failing.ready();
+  const failedJob = await failing.create({ id: 'b'.repeat(32), userId: 'usr_a', provider: '115', targetPath: '/a', name: 'b.bin',
+    bytes: 7, source: 'local', state: 'queued', hashes });
+  await fs.writeFile(path.join(root, 'b'.repeat(32), 'source'), 'payload');
+  await assert.rejects(() => runCloudUploadJob({ store: failing, job: failedJob, authorize: async () => true,
+    accounts: { client: async () => ({ mkdir: async () => {}, upload: async () => { throw new Error('网盘拒绝'); } }) } }), /网盘拒绝/);
+  assert.equal(failedJob.state, 'failed');
+  assert.equal((await fs.readFile(path.join(root, 'b'.repeat(32), 'source'), 'utf8')), 'payload');
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('任务存储只返回当前账号的任务', async () => {
+  const root = await temporary('cu-scope-');
+  const store = createJobStore({ root });
+  await store.ready();
+  await store.create({ id: 'c'.repeat(32), userId: 'usr_a', provider: '115', targetPath: '/a', name: 'a', bytes: 1, source: 'local', state: 'receiving' });
+  await store.create({ id: 'd'.repeat(32), userId: 'usr_b', provider: 'baidu', targetPath: '/b', name: 'b', bytes: 1, source: 'local', state: 'receiving' });
+  const list = await store.list('usr_a', 0);
+  assert.equal(list.total, 1);
+  assert.equal(list.entries[0].id, 'c'.repeat(32));
+  assert.equal(await store.get('usr_a', 'd'.repeat(32)), null);
+  await fs.rm(root, { recursive: true, force: true });
+});

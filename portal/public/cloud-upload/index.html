@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>云盘上传 · 服务导航</title>
+  <script>(function(){try{var t=localStorage.getItem('portal-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+  <link rel="stylesheet" href="/portal.css?v=layout-20261018"><link rel="stylesheet" href="/experience.css?v=mobile-sheets-1"><link rel="stylesheet" href="/cloud-upload/style.css?v=cloud-upload-1">
+  <script defer src="/ui/back-to-top.js?v=1"></script>
+</head>
+<body class="portal-experience has-navbar portal-layout-enabled">
+  <header class="navbar"><div class="navbar-inner">
+    <a class="navbar-brand" href="/"><span class="navbar-logo">☁️</span><span>服务导航</span></a><span class="navbar-title">云盘上传</span>
+    <div class="navbar-actions"><button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false"><span class="label">全宽</span></button><button class="btn ghost navbar-theme-btn" aria-label="切换主题"><span class="navbar-theme-icon">☀️</span><span class="label navbar-theme-label">日间</span></button></div>
+  </div></header>
+  <main class="cu-shell" data-layout-container>
+    <header class="cu-heading">
+      <div>
+        <a href="/" class="cu-muted">← 我的服务</a>
+        <p class="cu-eyebrow">本地文件 · B站视频 · 115 / 百度网盘</p>
+        <h1>云盘上传</h1>
+        <p class="cu-muted">选择目标文件夹，上传后不做解析或转写。文件夹路径可收藏为快捷方式，批量上传时一键切换。</p>
+      </div>
+      <div class="cu-badges" id="account-badges"></div>
+    </header>
+
+    <p id="error" class="cu-error" role="alert" hidden></p>
+    <p id="status" class="cu-status" role="status" aria-live="polite"></p>
+
+    <section class="cu-panel">
+      <div class="cu-section-head">
+        <h2>网盘账号</h2>
+        <button id="accounts-refresh" class="btn ghost" type="button">刷新状态</button>
+      </div>
+      <p class="cu-hint">每个账号只绑定自己的网盘；令牌在服务端加密保存，浏览器看不到。115 可扫码或填写刷新令牌，百度网盘可使用授权码或刷新令牌。</p>
+      <div class="cu-account-grid" id="accounts"></div>
+    </section>
+
+    <section class="cu-panel">
+      <div class="cu-section-head"><h2>上传</h2><span id="upload-capacity" class="cu-hint"></span></div>
+      <div class="cu-tabs" id="provider-tabs" role="tablist" aria-label="选择网盘">
+        <button type="button" data-provider="115" aria-pressed="true">115 网盘</button>
+        <button type="button" data-provider="baidu" aria-pressed="false">百度网盘</button>
+      </div>
+
+      <div class="cu-field">
+        <label for="target-path">目标文件夹</label>
+        <div class="cu-path-row">
+          <input id="target-path" maxlength="500" value="/" autocomplete="off" spellcheck="false" aria-describedby="path-hint">
+          <button id="browse" class="btn ghost" type="button">浏览</button>
+          <button id="save-favorite" class="btn ghost" type="button">收藏此路径</button>
+        </div>
+        <p id="path-hint" class="cu-hint">路径以 / 开头；上传前会自动创建不存在的最后一级文件夹。</p>
+      </div>
+      <div id="favorites" class="cu-favorites" aria-label="快捷路径"></div>
+
+      <div class="cu-tabs" id="mode-tabs" role="tablist" aria-label="上传来源">
+        <button type="button" data-mode="file" aria-pressed="true">本地文件</button>
+        <button type="button" data-mode="link" aria-pressed="false">B站链接</button>
+      </div>
+
+      <div id="mode-file">
+        <label class="cu-drop" id="drop-zone">拖拽文件到这里，或选择文件
+          <input id="files" type="file" multiple>
+          <span class="cu-hint">支持多选；单个文件最大 4GB，按 4MB 分片上传，中断后可续传未传分片。</span>
+        </label>
+        <ul id="file-list" class="cu-file-list"></ul>
+        <div class="cu-actions">
+          <button id="upload-files" class="btn primary" type="button" disabled>开始上传</button>
+          <button id="clear-files" class="btn ghost" type="button" disabled>清空选择</button>
+          <span id="upload-status" class="cu-hint" role="status"></span>
+        </div>
+      </div>
+
+      <div id="mode-link" hidden>
+        <label for="links">B站视频链接
+          <textarea id="links" rows="6" maxlength="30000" placeholder="每行一条视频页或 b23.tv 分享链接，也支持粘贴分享文本；每批最多 20 条"></textarea>
+        </label>
+        <p class="cu-hint">视频先下载到服务器临时目录，再上传到你选择的网盘；完成后自动删除本地临时文件。直播、付费或超长视频可能失败，失败可在队列中重试。</p>
+        <div class="cu-actions">
+          <button id="upload-links" class="btn primary" type="button">加入上传队列</button>
+          <span id="link-status" class="cu-hint" role="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="cu-panel">
+      <div class="cu-section-head">
+        <h2>上传队列</h2>
+        <span id="queue-summary" class="cu-hint"></span>
+      </div>
+      <div id="jobs" class="cu-jobs"></div>
+      <nav id="pagination" class="cu-pagination" aria-label="上传队列分页" hidden>
+        <button id="prev-page" class="btn ghost" type="button">上一页</button>
+        <span id="page-info" class="cu-hint" role="status"></span>
+        <button id="next-page" class="btn ghost" type="button">下一页</button>
+      </nav>
+    </section>
+  </main>
+
+  <dialog id="folder-dialog" class="cu-dialog">
+    <form method="dialog" class="cu-dialog-body">
+      <h2>选择目标文件夹</h2>
+      <p id="folder-path" class="cu-hint"></p>
+      <div class="cu-folder-list" id="folder-list" role="list"></div>
+      <p id="folder-status" class="cu-hint" role="status"></p>
+      <div class="cu-new-folder">
+        <label for="folder-name">新建子文件夹<input id="folder-name" maxlength="200" autocomplete="off" placeholder="文件夹名称"></label>
+        <button id="folder-create" class="btn ghost" type="button">创建</button>
+      </div>
+      <div class="cu-actions cu-dialog-actions">
+        <button id="folder-up" class="btn ghost" type="button">上一级</button>
+        <button id="folder-choose" class="btn primary" type="button">选择当前文件夹</button>
+        <button id="folder-close" class="btn ghost" type="button">关闭</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="bind-115" class="cu-dialog">
+    <form method="dialog" class="cu-dialog-body">
+      <h2>绑定 115 网盘</h2>
+      <p class="cu-hint">用 115 手机客户端扫描二维码并在手机上确认。二维码约 3 分钟有效。</p>
+      <img id="bind-115-qr" width="240" height="240" alt="115 扫码授权二维码" hidden>
+      <p id="bind-115-status" class="cu-hint" role="status"></p>
+      <details>
+        <summary>使用刷新令牌绑定</summary>
+        <p class="cu-hint">适合已在其他工具（如 OpenList）授权过 115 开放平台的情况。令牌只发送到本服务端并加密保存。</p>
+        <label for="bind-115-token">Refresh Token<input id="bind-115-token" type="password" maxlength="4096" autocomplete="off"></label>
+        <button id="bind-115-save" class="btn ghost" type="button">保存令牌</button>
+      </details>
+      <div class="cu-actions cu-dialog-actions">
+        <button id="bind-115-start" class="btn primary" type="button">生成二维码</button>
+        <button id="bind-115-close" class="btn ghost" type="button">关闭</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="bind-baidu" class="cu-dialog">
+    <form method="dialog" class="cu-dialog-body">
+      <h2>绑定百度网盘</h2>
+      <p class="cu-hint">先在百度网盘开放平台完成授权，再把授权码粘贴到这里。授权页面需在浏览器中打开并登录你的百度账号。</p>
+      <p><a id="bind-baidu-link" class="btn ghost" target="_blank" rel="noopener noreferrer" hidden>打开百度授权页面</a></p>
+      <label for="bind-baidu-code">授权码<input id="bind-baidu-code" maxlength="512" autocomplete="off" placeholder="授权后页面显示的 code"></label>
+      <button id="bind-baidu-exchange" class="btn primary" type="button">提交授权码</button>
+      <p id="bind-baidu-status" class="cu-hint" role="status"></p>
+      <details>
+        <summary>使用刷新令牌绑定</summary>
+        <p class="cu-hint">需要服务端已配置与令牌匹配的 AppKey / SecretKey。</p>
+        <label for="bind-baidu-token">Refresh Token<input id="bind-baidu-token" type="password" maxlength="4096" autocomplete="off"></label>
+        <button id="bind-baidu-save" class="btn ghost" type="button">保存令牌</button>
+      </details>
+      <div class="cu-actions cu-dialog-actions"><button id="bind-baidu-close" class="btn ghost" type="button">关闭</button></div>
+    </form>
+  </dialog>
+
+  <script src="/theme.js"></script><script src="/layout.js?v=layout-20261018"></script><script src="/toast.js"></script><script src="/portal-ui.js"></script>
+  <script type="module" src="/cloud-upload/app.js?v=cloud-upload-1"></script>
+</body>
+</html>

@@ -71,6 +71,7 @@ import { canBookkeep } from './bookkeeping.js';
 import { canMingli, checkMingliPostgres } from './mingli.js';
 import { canTornChain } from './torn-chain.js';
 import { canKnowledge } from './knowledge.js';
+import { canCloudUpload, startCloudUploadWorker, stopCloudUploadWorker } from './cloud-upload.js';
 import { handleKnowledgeWorkerApi } from './knowledge-worker-api.js';
 import { knowledgeDirectory } from './knowledge-http.js';
 import { startGeminiJobs } from './knowledge-gemini.js';
@@ -252,7 +253,7 @@ async function handleApi(req, res, url, session) {
             const access = requestDataAccess(req, session, module.id, config, publicRead ? 'read' : undefined, session.rbac);
             auditDataAccess(req, res, access);
             if (access.binding) { stripPortalIdentity(req); req.url = url.pathname + url.search; return proxyHttpRequest(access.binding, req, res); }
-            return await moduleHandler(req, res, url, scopedSession(session, access), { json, config, resourceMonitor });
+            return await moduleHandler(req, res, url, scopedSession(session, access), { json, config, resourceMonitor, identity });
         } catch (error) { return json(res, error.status || 403, { ok: false, error: error.message }); }
     }
     if (url.pathname === '/api/me/data-scopes') {
@@ -805,6 +806,14 @@ async function handleRequest(req, res) {
         return serveStatic(path.join(PUBLIC_DIR, 'knowledge', publicReader ? 'public.html' : 'index.html'), res);
     }
 
+    if (['/cloud-upload', '/cloud-upload/', '/cloud-upload/index.html'].includes(path.posix.normalize(url.pathname))) {
+        const cloudSession = await requireAuth(req, res);
+        if (!cloudSession) return;
+        res.setHeader('Cache-Control', 'no-store');
+        if (!canCloudUpload(cloudSession)) return sendError(req, res, url, 403, '请登录具备云盘上传权限的账号', { title: '无权访问云盘上传' });
+        return serveStatic(path.join(PUBLIC_DIR, 'cloud-upload', 'index.html'), res);
+    }
+
     if (['/mingli', '/mingli/', '/mingli/index.html'].includes(path.posix.normalize(url.pathname))) {
         var mingliSession = await requireAuth(req, res);
         if (!mingliSession) return;
@@ -998,6 +1007,12 @@ server.listen(port, host, async function() {
         const s = ctx && { userId: uid, permissions: ctx.permissions, isGuest: ctx.user.username === (config.auth?.guestUsername || 'guest') };
         return ctx?.rbac?.accessPolicy?.modules?.knowledge?.enabled !== false && ['view', 'import:edit', 'upload:edit', 'process:edit', ...(batch ? ['queue:edit'] : [])].every(action => canKnowledge(s, action));
     });
+    startCloudUploadWorker({ identity, config, authorize: async uid => {
+        const ctx = resolveSessionUser({ userId: uid }, config, await readIdentity());
+        const s = ctx && { userId: uid, permissions: ctx.permissions, isGuest: ctx.user.username === (config.auth?.guestUsername || 'guest') };
+        return !!ctx && !s.isGuest && ctx.rbac?.accessPolicy?.modules?.['cloud-upload']?.enabled !== false
+            && canCloudUpload(s) && canCloudUpload(s, 'upload:edit');
+    } });
     console.log('服务导航门户已启动: http://' + (host === '0.0.0.0' ? '127.0.0.1' : host) + ':' + port);
     if (host === '0.0.0.0' && port === 80) {
         console.log('外网访问: http://<公网IP>/');
@@ -1006,6 +1021,7 @@ server.listen(port, host, async function() {
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+    stopCloudUploadWorker();
     server.close(() => process.exit(0));
     server.closeIdleConnections();
     setTimeout(() => { server.closeAllConnections(); process.exit(0); }, 30000).unref();

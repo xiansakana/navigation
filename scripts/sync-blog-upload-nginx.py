@@ -38,6 +38,20 @@ BLOCK = BLOCK.replace('    # END navigation blog media upload', r'''    location
         proxy_read_timeout 3600s;
         proxy_buffering off;
     }
+    location ^~ /api/cloud-upload/ {
+        client_max_body_size 8m;
+        client_body_timeout 3600s;
+        proxy_request_buffering off;
+        proxy_pass http://127.0.0.1:80;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_send_timeout 3600s;
+        proxy_read_timeout 3600s;
+        proxy_buffering off;
+    }
     # END navigation blog media upload''')
 MAINTENANCE = '''    # BEGIN navigation maintenance
     if (-f /run/navigation/maintenance) {
