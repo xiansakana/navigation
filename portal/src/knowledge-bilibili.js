@@ -81,7 +81,11 @@ const bilibiliMediaHosts = ['bilivideo.com', 'bilivideo.cn', 'bilivideo.net', 'h
 // header identify the service). Keep the allowance to that exact host family
 // instead of trusting every host under the third-party CDN domain.
 const bilibiliCdnHost = hostname => bilibiliMediaHosts.some(h => hostname.endsWith('.' + h)) ||
-  /^txl\d{1,3}\.nexitech\.cn$/.test(hostname);
+  /^txl\d{1,3}\.nexitech\.cn$/.test(hostname) ||
+  // 2026-12 PCDN nodes seen redirecting from the official mirrors. The signed
+  // /upgcxcode URL is only valid on the original node, so allow this exact host
+  // family instead of rewriting it to a different cluster.
+  /^zz\d{1,3}\.yirujs\.com$/.test(hostname);
 export function mediaUrl(value) {
   let u;
   try { u = new URL(value); } catch { throw new Error('B站视频流地址无效'); }
@@ -93,13 +97,10 @@ export function mediaUrl(value) {
 // Bilibili mirror, preserving path and query (the signed /upgcxcode URL). Never
 // trust arbitrary redirected hosts and never widen the allowlist itself.
 const pcdnNodeSuffixes = ['.szbdyd.com', '.mountaintoys.cn', '.nexusedgeio.com', '.ahdohpiechei.com'];
-// 2026-12 PCDN nodes observed as zzN.yirujs.com. Allow only this exact node
-// family (not the whole yirujs.com root), and only for rewriting to the mirror.
-const pcdnNodeHost = /^zz\d{1,3}\.yirujs\.com$/;
 const officialMediaMirror = 'upos-sz-mirrorcosov.bilivideo.com';
 export function mediaRedirectUrl(value, base) {
   const u = new URL(value, base);
-  if (pcdnNodeSuffixes.some(suffix => u.hostname.endsWith(suffix)) || pcdnNodeHost.test(u.hostname)) {
+  if (pcdnNodeSuffixes.some(suffix => u.hostname.endsWith(suffix))) {
     u.protocol = 'https:';
     u.host = officialMediaMirror;
   }

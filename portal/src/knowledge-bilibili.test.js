@@ -26,11 +26,12 @@ test('canonical Bilibili links accept share text, AV/BV and selected part; rejec
   for (const value of ['https://nexitech.cn/a', 'https://txl.nexitech.cn/a', 'https://txl5.nexitech.cn.evil.example/a',
     'https://evil-txl5.nexitech.cn/a', 'https://txl5.nexitech.cn:8082/a', 'http://txl5.nexitech.cn/a']) assert.throws(() => mediaUrl(value));
 });
-test('B站 PCDN 节点 zzN.yirujs.com 重写到官方镜像', () => {
+test('B站 PCDN 节点 zzN.yirujs.com 按最小主机族直接放行', () => {
+  assert.equal(mediaUrl('https://zz13.yirujs.com/upgcxcode/a?x=1'), 'https://zz13.yirujs.com/upgcxcode/a?x=1');
   assert.equal(mediaRedirectUrl('https://zz13.yirujs.com/upgcxcode/a?x=1', 'https://upos-sz-mirrorcos.bilivideo.com/x'),
-    'https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/a?x=1');
-  assert.throws(() => mediaRedirectUrl('https://evil.yirujs.com/a', 'https://upos-sz-mirrorcos.bilivideo.com/x'), /允许范围/);
-  assert.throws(() => mediaRedirectUrl('https://zz13.yirujs.com:8443/a', 'https://upos-sz-mirrorcos.bilivideo.com/x'), /允许范围/);
+    'https://zz13.yirujs.com/upgcxcode/a?x=1');
+  for (const value of ['https://yirujs.com/a', 'https://evil.yirujs.com/a', 'https://zz13.yirujs.com.evil.example/a',
+    'https://zz13.yirujs.com:8443/a', 'http://zz13.yirujs.com/a']) assert.throws(() => mediaUrl(value), /允许范围/);
 });
 test('metadata preserves UTF8, derives topic/tags, and binds the selected part rather than whole playlist', async () => {
   const m = await inspectBilibili(url + '?p=2', { fetcher });
