@@ -136,11 +136,28 @@ function writeAtomic(file, text) {
  */
 export function createJobStore({ root = cloudUploadRoot(), now = Date.now } = {}) {
   const jobs = new Map();
+  const writes = new Map();
   const directoryOf = id => {
     if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('上传任务编号无效');
     return path.join(root, id);
   };
   let loaded = false;
+
+  async function persist(job) {
+    job.updatedAt = now();
+    await fsp.mkdir(directoryOf(job.id), { recursive: true, mode: 0o700 });
+    await writeAtomic(path.join(directoryOf(job.id), 'job.json'), JSON.stringify(job));
+    return job;
+  }
+
+  // Progress updates and state transitions can overlap. Serialize writes per job
+  // so two atomic renames never race on the same job.json (Windows EPERM).
+  function saveJob(job) {
+    const previous = writes.get(job.id) || Promise.resolve();
+    const pending = previous.catch(() => {}).then(() => persist(job));
+    writes.set(job.id, pending);
+    return pending.finally(() => { if (writes.get(job.id) === pending) writes.delete(job.id); });
+  }
 
   async function readJob(directory) {
     try { return JSON.parse(await fsp.readFile(path.join(directory, 'job.json'), 'utf8')); }
@@ -196,11 +213,8 @@ export function createJobStore({ root = cloudUploadRoot(), now = Date.now } = {}
       return jobs.get(id) || null;
     },
     async save(job) {
-      job.updatedAt = now();
-      await fsp.mkdir(directoryOf(job.id), { recursive: true, mode: 0o700 });
-      await writeAtomic(path.join(directoryOf(job.id), 'job.json'), JSON.stringify(job));
       jobs.set(job.id, job);
-      return job;
+      return saveJob(job);
     },
     async list(uid, offset = 0) {
       await load();
@@ -215,6 +229,8 @@ export function createJobStore({ root = cloudUploadRoot(), now = Date.now } = {}
       const job = await this.get(uid, id);
       if (!job) return false;
       jobs.delete(id);
+      const pending = writes.get(id);
+      if (pending) await pending.catch(() => {});
       await fsp.rm(directoryOf(id), { recursive: true, force: true });
       return true;
     },
