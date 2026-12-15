@@ -56,10 +56,12 @@ export function cloudUploadAccounts(identity, config = {}, { fetcher = fetch, cl
     const account = (await preferences(uid)).accounts[provider];
     if (!account?.cipher) throw Object.assign(new Error('请先绑定' + PROVIDERS[provider].name), { status: 409 });
     const tokens = unsealAccount(uid, provider, account.cipher);
+    // 115/Baidu rotate refresh tokens on every refresh: a failed persist must fail
+    // the operation instead of silently leaving an unusable binding behind.
+    const saveTokens = next => save(uid, provider, next, { name: account.name });
     return provider === '115'
-      ? create115Client({ tokens, fetcher, clock, saveTokens: next => save(uid, provider, next, { name: account.name }).catch(() => {}) })
-      : createBaiduClient({ tokens, appKey: settings.baidu.appKey, secretKey: settings.baidu.secretKey, fetcher, clock,
-        saveTokens: next => save(uid, provider, next, { name: account.name }).catch(() => {}) });
+      ? create115Client({ tokens, fetcher, clock, saveTokens })
+      : createBaiduClient({ tokens, appKey: settings.baidu.appKey, secretKey: settings.baidu.secretKey, fetcher, clock, saveTokens });
   }
 
   return {
