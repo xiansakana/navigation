@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { sanitizeUploadError } from './cloud-upload-store.js';
 
 const PAN = 'https://pan.baidu.com';
 const PCS = 'https://d.pcs.baidu.com';
@@ -24,18 +25,28 @@ const ERRORS = {
 };
 
 function failure(errno, message) {
-  return Object.assign(new Error(message || ERRORS[String(errno)] || '百度网盘请求失败'), { provider: 'baidu', code: errno });
+  const fallback = typeof errno === 'number' || /^\d+$/.test(String(errno))
+    ? '百度网盘请求失败（errno ' + errno + '）'
+    : '百度网盘请求失败';
+  return Object.assign(new Error(message || ERRORS[String(errno)] || fallback), { provider: 'baidu', code: errno });
 }
 
-async function readJson(response) {
-  const chunks = []; let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > 4 * 1024 ** 2) throw failure('TOO_LARGE', '百度网盘返回的数据超过限制');
-    chunks.push(Buffer.from(chunk));
+async function readResponse(response) {
+  let raw = '';
+  try { raw = await response.text(); }
+  catch { throw failure('BAD_BODY', '百度网盘返回的数据无法读取'); }
+  if (raw.length > 4 * 1024 ** 2) throw failure('TOO_LARGE', '百度网盘返回的数据超过限制');
+  let payload = {};
+  if (raw) {
+    try { payload = JSON.parse(raw); }
+    catch { if (response.ok) throw failure('BAD_JSON', '百度网盘返回的数据无效'); }
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-  catch { throw failure('BAD_JSON', '百度网盘返回的数据无效'); }
+  if (payload?.errno !== undefined && Number(payload.errno) !== 0) throw failure(payload.errno, payload.errmsg || payload.error_description);
+  if (!response.ok) {
+    throw failure('HTTP_' + response.status, '百度网盘暂时不可用（HTTP ' + response.status + '）：'
+      + sanitizeUploadError(raw.slice(0, 300)));
+  }
+  return payload;
 }
 
 async function request(fetcher, url, { method = 'GET', form, signal } = {}) {
@@ -51,9 +62,7 @@ async function request(fetcher, url, { method = 'GET', form, signal } = {}) {
     if (error?.name === 'AbortError' || error?.name === 'TimeoutError') throw failure('TIMEOUT', '百度网盘响应超时');
     throw Object.assign(failure('NETWORK', '无法连接百度网盘，请稍后重试'), { cause: error });
   }
-  const payload = await readJson(response);
-  if (payload?.errno !== undefined && Number(payload.errno) !== 0) throw failure(payload.errno, payload.errmsg || payload.error_description);
-  if (!response.ok) throw failure('HTTP_' + response.status, '百度网盘暂时不可用（HTTP ' + response.status + '）');
+  const payload = await readResponse(response);
   return payload;
 }
 
@@ -113,7 +122,7 @@ export function createBaiduClient({ tokens, appKey, secretKey, saveTokens = asyn
     const url = PAN + '/rest/2.0/xpan/' + route + '?' + query;
     const payload = await request(fetcher, url, {
       method, signal: AbortSignal.timeout(30000),
-      form: method === 'POST' ? { ...form, access_token: token } : undefined
+      form: method === 'POST' ? form : undefined
     });
     if (!retried && [-6, 110, 111].includes(Number(payload?.errno))) {
       current = { ...current, accessToken: '', expiresAt: 0 };
@@ -160,7 +169,7 @@ export function createBaiduClient({ tokens, appKey, secretKey, saveTokens = asyn
       if (!bytes) throw failure('EMPTY', '不能上传空文件');
       const blockList = JSON.stringify(blockMd5s);
       const precreate = await api('file', { method: 'POST', form: {
-        method: 'precreate', path: targetPath, size: String(bytes), isdir: '0', autoinit: '1', rtype: '0', block_list: blockList
+        method: 'precreate', path: targetPath, size: String(bytes), isdir: '0', autoinit: '1', rtype: '3', block_list: blockList
       } });
       // 秒传: the account already owns the identical content.
       if (Number(precreate?.return_type) === 2) { onProgress(1, bytes); return { instant: true }; }
@@ -189,12 +198,12 @@ export function createBaiduClient({ tokens, appKey, secretKey, saveTokens = asyn
           if (error?.name === 'AbortError') throw Object.assign(new Error('已取消'), { name: 'AbortError' });
           throw failure('UPLOAD_NETWORK', '百度网盘分片上传失败，请重试');
         }
-        const payload = await readJson(response);
+        const payload = await readResponse(response);
         if (payload?.errno !== undefined && Number(payload.errno) !== 0) throw failure(payload.errno, payload.errmsg);
         onProgress?.(Math.min(1, (start + length) / bytes), start + length);
       }
       const created = await api('file', { method: 'POST', form: {
-        method: 'create', path: targetPath, size: String(bytes), isdir: '0', rtype: '0', uploadid: uploadId, block_list: blockList
+        method: 'create', path: targetPath, size: String(bytes), isdir: '0', rtype: '3', uploadid: uploadId, block_list: blockList
       } });
       if (!created) throw failure('CREATE', '百度网盘创建文件失败');
       onProgress?.(1, bytes);
