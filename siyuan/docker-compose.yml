@@ -7,8 +7,8 @@ services:
       context: .
     container_name: siyuan
     restart: unless-stopped
-    mem_limit: 512m
-    memswap_limit: 1024m
+    mem_limit: 768m
+    memswap_limit: 1536m
     security_opt:
       - no-new-privileges:true
     ports:
@@ -21,6 +21,7 @@ services:
       SIYUAN_LANG: zh-CN
       PUID: "1000"
       PGID: "1000"
+      GOMEMLIMIT: 384MiB
       SIYUAN_ACCESS_AUTH_CODE: ${SIYUAN_ACCESS_AUTH_CODE:?Configure the SiYuan access code in siyuan/.env}
     command:
       - serve
