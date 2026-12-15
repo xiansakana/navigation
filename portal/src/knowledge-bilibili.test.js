@@ -1,9 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { bilibiliUrl, inspectBilibili, inspectBilibiliQuality, selectBilibiliMedia, selectStreams, mediaUrl, mediaRedirectUrl, downloadBilibili, IMPORT_LIMIT } from './knowledge-bilibili.js';
+import { bilibiliUrl, inspectBilibili, inspectBilibiliQuality, selectBilibiliMedia, selectStreams, mediaUrl, mediaRedirectUrl, downloadBilibili, cdnFamily, resolveMediaRedirect, resetBilibiliMediaAllowlist, IMPORT_LIMIT } from './knowledge-bilibili.js';
+
+// Never let tests write audit rows into the real portal data directory.
+const auditRoot = fsSync.mkdtempSync(path.join(os.tmpdir(), 'bili-audit-'));
+const auditLog = path.join(auditRoot, 'bilibili-media-allowlist.log');
+process.env.BILIBILI_MEDIA_ALLOWLIST_LOG = auditLog;
+test.after(() => {
+  resetBilibiliMediaAllowlist();
+  delete process.env.BILIBILI_MEDIA_ALLOWLIST_LOG;
+  fsSync.rmSync(auditRoot, { recursive: true, force: true });
+});
+async function resetAudit() {
+  resetBilibiliMediaAllowlist();
+  await fs.rm(auditLog, { force: true });
+}
+async function auditRecords() {
+  const text = await fs.readFile(auditLog, 'utf8').catch(() => '');
+  return text.split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
+}
 
 const url = 'https://www.bilibili.com/video/BV1LTpi69Efh/';
 const view = { bvid: 'BV1LTpi69Efh', title: '八字课程', duration: 90, owner: { name: '作者' }, pages: [{ page: 1, cid: 12, duration: 90 }, { page: 2, cid: 13, duration: 30, part: '第二节' }] };
@@ -169,4 +188,124 @@ test('MCDN nonstandard ports use validated backups without weakening URL or redi
   assert.deepEqual(selectStreams({ quality: 80, durl: [{ url: blocked, backup_url: ['https://test.bilivideo.com/muxed'] }] }), ['https://test.bilivideo.com/muxed']);
   data.dash.video[0].backupUrl = ['https://127.0.0.1/a', 'https://bilivideo.com.evil.example/a', 'https://user@test.bilivideo.com/a'];
   assert.throws(() => selectStreams(data), /没有符合安全要求/);
+});
+
+test('自动放行只认可B站已知CDN家族，根域名与伪装域名一律不认', () => {
+  assert.equal(cdnFamily('zz12.yirujs.com'), 'yirujs');
+  assert.equal(cdnFamily('xy12.yirujs.com'), 'yirujs');
+  assert.equal(cdnFamily('upos-sz-mirrorhw.bilivideo.com'), 'bilivideo');
+  assert.equal(cdnFamily('txl5.nexitech.cn'), 'nexitech');
+  assert.equal(cdnFamily('xy12x1x2x3.szbdyd.com'), 'szbdyd');
+  for (const host of ['yirujs.com', 'evil.yirujs.com', 'yirujs.com.evil.example', 'bilivideo.com.evil.example',
+    'evil.example', '127.0.0.1', '']) assert.equal(cdnFamily(host), '');
+});
+
+test('UPOS 重定向到已知家族新节点时按响应特征探测后才自动放行并写审计', async () => {
+  await resetAudit();
+  const probeCalls = [];
+  const fetcher = async (target, options) => {
+    probeCalls.push({ target, options });
+    return new Response('probe', { status: 206, headers: { 'content-range': 'bytes 0-1023/900000', 'x-upsig-version': '20261118' } });
+  };
+  const target = 'https://xy12.yirujs.com/upgcxcode/58/36/media.m4s?upsig=abc';
+  const resolved = await resolveMediaRedirect(target, 'https://upos-sz-mirrorhw.bilivideo.com/x', {
+    fetcher, sourceHost: 'upos-sz-mirrorhw.bilivideo.com', sourcePath: '/x'
+  });
+  assert.equal(resolved, target);
+  assert.equal(probeCalls.length, 1);
+  assert.equal(probeCalls[0].target, target);
+  assert.equal(probeCalls[0].options.headers.Range, 'bytes=0-1023');
+  assert.equal(probeCalls[0].options.redirect, 'manual');
+  const records = await auditRecords();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].action, 'allow');
+  assert.equal(records[0].domain, 'xy12.yirujs.com');
+  assert.equal(records[0].family, 'yirujs');
+  assert.equal(records[0].path, '/upgcxcode/58/36/media.m4s');
+  assert.equal(records[0].xUpsigVersion, '20261118');
+  assert.equal(records[0].probeStatus, 206);
+  assert.equal(records[0].sourceHost, 'upos-sz-mirrorhw.bilivideo.com');
+  assert.equal(records[0].sourcePath, '/x');
+  assert.match(records[0].at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  // 自动放行只在显式允许的调用链生效，普通 mediaUrl 仍然拒绝。
+  assert.equal(mediaUrl(target, { allowAuto: true }), target);
+  assert.throws(() => mediaUrl(target), /允许范围/);
+  // 重启后从审计日志恢复；删除日志后恢复默认拒绝。
+  resetBilibiliMediaAllowlist();
+  assert.equal(mediaUrl(target, { allowAuto: true }), target);
+  await fs.rm(auditLog, { force: true });
+  resetBilibiliMediaAllowlist();
+  assert.throws(() => mediaUrl(target, { allowAuto: true }), /允许范围/);
+});
+
+test('自动放行严格校验协议、路径、家族与探测响应，任一不满足继续拒绝并记拒绝审计', async () => {
+  await resetAudit();
+  const cases = [
+    { url: 'https://xy12.yirujs.com/video/a', reason: '/upgcxcode/', probes: 0 },
+    { url: 'https://evil.example/upgcxcode/a', reason: 'CDN家族', probes: 0 },
+    { url: 'http://xy12.yirujs.com/upgcxcode/a', reason: '协议', probes: 0 },
+    { url: 'https://xy12.yirujs.com:8443/upgcxcode/a', reason: '协议', probes: 0 },
+    { url: 'https://user@xy12.yirujs.com/upgcxcode/a', reason: '协议', probes: 0 },
+    { url: 'https://xy12.yirujs.com/upgcxcode/a', response: new Response('no', { status: 206 }), reason: 'x-upsig-version', probes: 1 },
+    { url: 'https://xy13.yirujs.com/upgcxcode/a', response: new Response('denied', { status: 403, headers: { 'x-upsig-version': '20261118' } }), reason: '状态', probes: 1 },
+    { url: 'https://xy14.yirujs.com/upgcxcode/a', response: new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } }), reason: '状态', probes: 1 }
+  ];
+  for (const entry of cases) {
+    const probes = [];
+    const probeFetcher = async target => {
+      probes.push(target);
+      return entry.response || new Response('probe', { status: 200, headers: { 'x-upsig-version': '20261118' } });
+    };
+    await assert.rejects(resolveMediaRedirect(entry.url, 'https://upos-sz-mirrorcos.bilivideo.com/x', {
+      fetcher: probeFetcher, sourceHost: 'upos-sz-mirrorcos.bilivideo.com', sourcePath: '/x'
+    }), /允许范围/);
+    assert.equal(probes.length, entry.probes);
+  }
+  for (const host of ['xy12.yirujs.com', 'evil.example', 'xy13.yirujs.com', 'xy14.yirujs.com']) {
+    assert.throws(() => mediaUrl('https://' + host + '/upgcxcode/a', { allowAuto: true }), /允许范围/);
+  }
+  const records = await auditRecords();
+  assert.equal(records.length, cases.length);
+  assert.ok(records.every(record => record.action === 'reject' && record.reason && record.domain && record.sourceHost));
+  assert.ok(records.some(record => record.domain === 'xy12.yirujs.com' && record.reason.includes('/upgcxcode/')));
+  assert.ok(records.some(record => record.domain === 'evil.example' && record.reason.includes('CDN家族')));
+  assert.ok(records.every(record => !('xUpsigVersion' in record)));
+});
+
+test('下载链路只在UPOS重定向路径触发自动放行，特征不符的重定向继续报错', async () => {
+  await resetAudit();
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-auto-'));
+  const run = async (binary, input) => {
+    if (binary.includes('ffprobe')) return JSON.stringify({ streams: [{ codec_type: 'video', width: 1920, height: 1080 }, { codec_type: 'audio' }] });
+    await fs.writeFile(input.at(-1), Buffer.alloc(32));
+  };
+  try {
+    const calls = [];
+    const fetcherWithNode = (target, options) => {
+      calls.push({ target, range: options?.headers?.Range });
+      if (target.includes('test.bilivideo.com')) return new Response(null, { status: 302, headers: { location: 'https://xy12.yirujs.com/upgcxcode/media' } });
+      if (target === 'https://xy12.yirujs.com/upgcxcode/media') {
+        return options?.headers?.Range
+          ? new Response('probe', { status: 206, headers: { 'x-upsig-version': '20261118' } })
+          : new Response('mock media');
+      }
+      return fetcher(target, options);
+    };
+    const result = await downloadBilibili(url, directory, { fetcher: fetcherWithNode, run });
+    assert.equal(result.bytes, 32);
+    const nodeCalls = calls.filter(call => call.target === 'https://xy12.yirujs.com/upgcxcode/media');
+    assert.equal(nodeCalls.length, 3);
+    assert.equal(nodeCalls.filter(call => call.range).length, 1);
+    assert.equal(mediaUrl('https://xy12.yirujs.com/upgcxcode/media', { allowAuto: true }),
+      'https://xy12.yirujs.com/upgcxcode/media');
+    await result.cleanup();
+    // 新节点探测不到签名头时，下载仍然失败并留下拒绝审计。
+    await assert.rejects(downloadBilibili(url, directory, {
+      fetcher: (target, options) => target.includes('test.bilivideo.com')
+        ? new Response(null, { status: 302, headers: { location: 'https://xy13.yirujs.com/upgcxcode/media' } })
+        : target.includes('xy13.yirujs.com') ? new Response('probe', { status: 206 }) : fetcher(target, options),
+      run
+    }), /允许范围/);
+    assert.throws(() => mediaUrl('https://xy13.yirujs.com/upgcxcode/media', { allowAuto: true }), /允许范围/);
+  } finally { await fs.rm(directory, { recursive: true, force: true }); }
 });

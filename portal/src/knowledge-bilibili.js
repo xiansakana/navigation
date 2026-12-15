@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
 import { runKnowledgeMedia } from './knowledge-media-process.js';
 import { qualitySettings } from './knowledge-bilibili-account.js';
 import { knowledgeDocumentDirectoryMode } from './knowledge-http.js';
@@ -86,10 +87,99 @@ const bilibiliCdnHost = hostname => bilibiliMediaHosts.some(h => hostname.endsWi
   // /upgcxcode URL is only valid on the original node, so allow this exact host
   // family instead of rewriting it to a different cluster.
   /^zz\d{1,3}\.yirujs\.com$/.test(hostname);
-export function mediaUrl(value) {
+
+// Auto-allow is restricted to hosts that still belong to a known Bilibili CDN
+// family. It never accepts an arbitrary root domain.
+const cdnFamilies = [
+  { name: 'bilivideo', pattern: /^(?:[a-z0-9-]+\.)?bilivideo\.(?:com|cn|net)$/i },
+  { name: 'hdslb', pattern: /^(?:[a-z0-9-]+\.)?hdslb\.com$/i },
+  { name: 'nexitech', pattern: /^txl\d{1,6}\.nexitech\.cn$/i },
+  { name: 'yirujs', pattern: /^[a-z]{2,4}\d{1,6}\.yirujs\.com$/i },
+  { name: 'szbdyd', pattern: /^[a-z0-9-]+\.szbdyd\.com$/i },
+  { name: 'mountaintoys', pattern: /^[a-z0-9-]+\.mountaintoys\.cn$/i },
+  { name: 'nexusedgeio', pattern: /^[a-z0-9-]+\.nexusedgeio\.com$/i },
+  { name: 'ahdohpiechei', pattern: /^[a-z0-9-]+\.ahdohpiechei\.com$/i }
+];
+export function cdnFamily(hostname) {
+  return cdnFamilies.find(family => family.pattern.test(hostname))?.name || '';
+}
+
+const allowlistLogPath = () => process.env.BILIBILI_MEDIA_ALLOWLIST_LOG
+  || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/knowledge/bilibili-media-allowlist.log');
+let autoAllowedHosts = null;
+let autoAllowedLog = '';
+function loadAutoAllowed() {
+  const file = allowlistLogPath();
+  if (autoAllowedHosts && autoAllowedLog === file) return autoAllowedHosts;
+  autoAllowedHosts = new Set();
+  autoAllowedLog = file;
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const record = JSON.parse(line);
+        // Only a host that passed the strict redirect probe and still belongs to
+        // a known CDN family can be restored from the audit log.
+        if (record.action === 'allow' && record.domain && record.xUpsigVersion && cdnFamily(record.domain)) {
+          autoAllowedHosts.add(record.domain);
+        }
+      } catch { /* Ignore malformed audit lines. */ }
+    }
+  } catch { /* No audit log yet. */ }
+  return autoAllowedHosts;
+}
+export function resetBilibiliMediaAllowlist() {
+  autoAllowedHosts = null;
+  autoAllowedLog = '';
+}
+async function appendAudit(record) {
+  const file = allowlistLogPath();
+  await fsp.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  await fsp.appendFile(file, JSON.stringify(record) + '\n', { mode: 0o600 });
+}
+async function rejectUpstream(u, evidence, reason) {
+  await appendAudit({ at: new Date().toISOString(), action: 'reject', domain: u.hostname,
+    family: cdnFamily(u.hostname), path: u.pathname, reason,
+    sourceHost: evidence.sourceHost || '', sourcePath: evidence.sourcePath || '' }).catch(() => {});
+  throw new Error('B站视频流域名不在允许范围');
+}
+async function authorizeUpstreamRedirect(u, { fetcher, signal, sourceHost = '', sourcePath = '' } = {}) {
+  const evidence = { sourceHost, sourcePath };
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) await rejectUpstream(u, evidence, '协议、端口或凭据不符合要求');
+  if (!u.pathname.includes('/upgcxcode/')) await rejectUpstream(u, evidence, '路径不含 /upgcxcode/');
+  const family = cdnFamily(u.hostname);
+  if (!family) await rejectUpstream(u, evidence, '不属于B站已知CDN家族');
+  let probe;
+  try {
+    probe = await fetcher(u.href, { headers: { ...headers, Range: 'bytes=0-1023' }, redirect: 'manual', signal });
+  } catch (error) {
+    await rejectUpstream(u, evidence, '探测请求失败：' + String(error.message || '').slice(0, 120));
+  }
+  const signature = probe.headers.get('x-upsig-version');
+  const statusOk = probe.status === 200 || probe.status === 206;
+  try { await probe.body?.cancel(); } catch { /* The probe body is disposable. */ }
+  if (!statusOk) await rejectUpstream(u, evidence, '探测响应状态 ' + probe.status);
+  if (!signature) await rejectUpstream(u, evidence, '响应缺少 x-upsig-version');
+  await appendAudit({ at: new Date().toISOString(), action: 'allow', domain: u.hostname, family,
+    path: u.pathname, xUpsigVersion: String(signature), probeStatus: probe.status,
+    sourceHost, sourcePath });
+  loadAutoAllowed().add(u.hostname);
+  return mediaUrl(u.href, { allowAuto: true });
+}
+export async function resolveMediaRedirect(value, base, options = {}) {
+  const u = new URL(value, base);
+  if (pcdnNodeSuffixes.some(suffix => u.hostname.endsWith(suffix))) return mediaRedirectUrl(value, base);
+  if (bilibiliCdnHost(u.hostname) || loadAutoAllowed().has(u.hostname)) return mediaUrl(u.href, { allowAuto: true });
+  return authorizeUpstreamRedirect(u, { fetcher: fetch, ...options });
+}
+export function mediaUrl(value, { allowAuto = false } = {}) {
   let u;
   try { u = new URL(value); } catch { throw new Error('B站视频流地址无效'); }
-  if (u.protocol !== 'https:' || u.username || u.password || u.port || !bilibiliCdnHost(u.hostname)) throw new Error('B站视频流域名不在允许范围');
+  const autoAllowed = allowAuto && loadAutoAllowed().has(u.hostname);
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || (!bilibiliCdnHost(u.hostname) && !autoAllowed)) {
+    throw new Error('B站视频流域名不在允许范围');
+  }
   return u.href;
 }
 // Official media hosts may 302 to PCDN/home-node domains that are deliberately
@@ -152,13 +242,15 @@ export async function inspectBilibiliQuality(meta, settings = {}, { fetcher = fe
   } catch (e) { return { ...settings, availableQualities: available, selectedQuality: null, canImport: false, reason: e.message }; }
 }
 async function download(url, file, budget, fetcher, signal, progress) {
-  let response;
+  let response, current = mediaUrl(url);
   for (let redirect = 0; redirect <= 3; redirect++) {
-    response = await fetcher(mediaUrl(url), { headers, redirect: 'manual', signal });
+    response = await fetcher(current, { headers, redirect: 'manual', signal });
     if (![301, 302, 303, 307, 308].includes(response.status)) break;
     const location = response.headers.get('location'); await response.body?.cancel();
     if (!location || redirect === 3) throw new Error('视频流重定向过多');
-    url = mediaRedirectUrl(location, url);
+    const source = new URL(current);
+    current = await resolveMediaRedirect(location, current, { fetcher, signal,
+      sourceHost: source.hostname, sourcePath: source.pathname });
   }
   if (response.status !== 200) { await response.body?.cancel(); throw new Error('B站视频流读取失败（HTTP ' + response.status + '）'); }
   const declared = Number(response.headers.get('content-length'));

@@ -189,6 +189,8 @@ B站扫码与画质更新仍只部署`portal`，安装Node依赖qrcode并使用F
 
 在 `portal/config.json` 的 `services` 增加卡片；新服务放在本仓库根目录（与 `qq-bot` 平级），独立端口 + pm2，仅 portal :80 对外。
 
+B站视频流域名默认按最小白名单放行（官方`bilivideo.*`、`hdslb.com`、`txlN.nexitech.cn`、`zzN.yirujs.com`），已知PCDN节点只改写为官方镜像。只有UPOS返回302到白名单外域名时才尝试自动放行：必须同时满足HTTPS且无凭据/端口、路径含`/upgcxcode/`、域名属于已知CDN家族（bilivideo/hdslb/nexitech/yirujs/szbdyd/mountaintoys/nexusedgeio/ahdohpiechei）、对该域名的Range探测返回200/206且带`x-upsig-version`。全部满足才加入运行时白名单并写入审计日志`portal/data/knowledge/bilibili-media-allowlist.log`（JSON行，0600，可设`BILIBILI_MEDIA_ALLOWLIST_LOG`覆盖；加目录0700），重启后按日志中`action=allow`的记录恢复；任一条件不满足继续拒绝并记录`action=reject`与原因。日志只追加主机、路径和探测特征，不含Cookie、查询参数或签名。该文件不属于长期资料，但排障时需要保留。
+
 ---
 
 ## 七、访问
