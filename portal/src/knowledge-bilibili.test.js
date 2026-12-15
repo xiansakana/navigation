@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { bilibiliUrl, inspectBilibili, inspectBilibiliQuality, selectBilibiliMedia, selectStreams, mediaUrl, downloadBilibili, IMPORT_LIMIT } from './knowledge-bilibili.js';
+import { bilibiliUrl, inspectBilibili, inspectBilibiliQuality, selectBilibiliMedia, selectStreams, mediaUrl, mediaRedirectUrl, downloadBilibili, IMPORT_LIMIT } from './knowledge-bilibili.js';
 
 const url = 'https://www.bilibili.com/video/BV1LTpi69Efh/';
 const view = { bvid: 'BV1LTpi69Efh', title: '八字课程', duration: 90, owner: { name: '作者' }, pages: [{ page: 1, cid: 12, duration: 90 }, { page: 2, cid: 13, duration: 30, part: '第二节' }] };
@@ -25,6 +25,12 @@ test('canonical Bilibili links accept share text, AV/BV and selected part; rejec
   assert.equal(mediaUrl('https://txl5.nexitech.cn/upgcxcode/a'), 'https://txl5.nexitech.cn/upgcxcode/a');
   for (const value of ['https://nexitech.cn/a', 'https://txl.nexitech.cn/a', 'https://txl5.nexitech.cn.evil.example/a',
     'https://evil-txl5.nexitech.cn/a', 'https://txl5.nexitech.cn:8082/a', 'http://txl5.nexitech.cn/a']) assert.throws(() => mediaUrl(value));
+});
+test('B站 PCDN 节点 zzN.yirujs.com 重写到官方镜像', () => {
+  assert.equal(mediaRedirectUrl('https://zz13.yirujs.com/upgcxcode/a?x=1', 'https://upos-sz-mirrorcos.bilivideo.com/x'),
+    'https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/a?x=1');
+  assert.throws(() => mediaRedirectUrl('https://evil.yirujs.com/a', 'https://upos-sz-mirrorcos.bilivideo.com/x'), /允许范围/);
+  assert.throws(() => mediaRedirectUrl('https://zz13.yirujs.com:8443/a', 'https://upos-sz-mirrorcos.bilivideo.com/x'), /允许范围/);
 });
 test('metadata preserves UTF8, derives topic/tags, and binds the selected part rather than whole playlist', async () => {
   const m = await inspectBilibili(url + '?p=2', { fetcher });

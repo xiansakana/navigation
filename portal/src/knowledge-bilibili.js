@@ -93,10 +93,13 @@ export function mediaUrl(value) {
 // Bilibili mirror, preserving path and query (the signed /upgcxcode URL). Never
 // trust arbitrary redirected hosts and never widen the allowlist itself.
 const pcdnNodeSuffixes = ['.szbdyd.com', '.mountaintoys.cn', '.nexusedgeio.com', '.ahdohpiechei.com'];
+// 2026-12 PCDN nodes observed as zzN.yirujs.com. Allow only this exact node
+// family (not the whole yirujs.com root), and only for rewriting to the mirror.
+const pcdnNodeHost = /^zz\d{1,3}\.yirujs\.com$/;
 const officialMediaMirror = 'upos-sz-mirrorcosov.bilivideo.com';
-function mediaRedirectUrl(value, base) {
+export function mediaRedirectUrl(value, base) {
   const u = new URL(value, base);
-  if (pcdnNodeSuffixes.some(suffix => u.hostname.endsWith(suffix))) {
+  if (pcdnNodeSuffixes.some(suffix => u.hostname.endsWith(suffix)) || pcdnNodeHost.test(u.hostname)) {
     u.protocol = 'https:';
     u.host = officialMediaMirror;
   }
