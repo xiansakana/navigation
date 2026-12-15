@@ -22,7 +22,17 @@ for file in "$root/data/codex.json" "$root/data/integrations.json" "$root/piclis
     if [[ -f "$file" && ! -L "$file" ]]; then setfacl -m "u:$account:r--" "$file"; fi
 done
 
-for directory in "$root/portal/data/knowledge" "$root/portal/data/blog-media"; do
+# Cloud-upload secrets and transfer state. The key is created once by root and
+# only read by the Portal; upload jobs stay under the ACL-protected data tree.
+cloud_upload_key="$root/portal/data/cloud-upload.key"
+if [[ ! -f "$cloud_upload_key" ]]; then
+    (umask 077; head -c 32 /dev/urandom > "$cloud_upload_key")
+fi
+chown root:root "$cloud_upload_key"
+chmod 600 "$cloud_upload_key"
+setfacl -m "u:$account:r--" "$cloud_upload_key"
+
+for directory in "$root/portal/data/knowledge" "$root/portal/data/blog-media" "$root/portal/data/cloud-upload"; do
     mkdir -p -- "$directory"
     [[ ! -L "$directory" ]]
     setfacl -RP -m "u:$account:rwX" "$directory"
@@ -30,7 +40,7 @@ for directory in "$root/portal/data/knowledge" "$root/portal/data/blog-media"; d
 done
 
 for file in "$root/portal/src/server.js" "$root/portal/config.json" "$root/piclist/data" "$root/piclist/data/config.json" \
-    "$root/stock-manage/config.json" /run/docker.sock /root/.pm2/rpc.sock; do
+    "$root/stock-manage/config.json" "$root/portal/data/cloud-upload.key" /run/docker.sock /root/.pm2/rpc.sock; do
     if runuser -u "$account" -- test -w "$file"; then
         echo "Unexpected Portal write access to $file" >&2
         exit 1
