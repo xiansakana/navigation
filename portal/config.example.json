@@ -28,7 +28,10 @@
     }
   },
   "cloudUpload": {
-    "115": { "clientId": "" },
+    "115": {
+      "clientId": "",
+      "openlist": { "enabled": true, "rootPath": "/115/Navigation-Uploads" }
+    },
     "baidu": { "appKey": "", "secretKey": "", "redirectUri": "oob" }
   },
   "services": [

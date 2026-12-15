@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { create115Client, create115Login, ossSignature } from './cloud-upload-115.js';
 import { baiduAuthorizeUrl, createBaiduClient } from './cloud-upload-baidu.js';
+import { createOpenList115Client, openList115Config } from './cloud-upload-openlist.js';
 import { assembleParts, hashUploadFile, runCloudUploadJob } from './cloud-upload-engine.js';
 import {
   createJobStore, normalizeFileName, normalizeFolderPath, sealAccount, unsealAccount
@@ -240,4 +241,61 @@ test('任务存储只返回当前账号的任务', async () => {
   assert.equal(list.entries[0].id, 'c'.repeat(32));
   assert.equal(await store.get('usr_a', 'd'.repeat(32)), null);
   await fs.rm(root, { recursive: true, force: true });
+});
+
+test('115 复用知识库网关时使用独立上传根目录并拒绝落在知识库目录', async () => {
+  const directory = await temporary('cu-openlist-');
+  const configFile = path.join(directory, 'knowledge-storage.json');
+  await fs.writeFile(configFile, JSON.stringify({ users: { usr_admin: {
+    baseUrl: 'http://127.0.0.1:15244', token: 'private-token', rootPath: '/115/Navigation-Knowledge'
+  } } }));
+  const previous = process.env.KNOWLEDGE_STORAGE_CONFIG;
+  process.env.KNOWLEDGE_STORAGE_CONFIG = configFile;
+  try {
+    const reused = openList115Config('usr_admin', {});
+    assert.equal(reused.rootPath, '/115/Navigation-Uploads');
+    assert.equal(reused.token, 'private-token');
+    assert.equal(openList115Config('usr_other', {}), null);
+    assert.equal(openList115Config('usr_admin', { cloudUpload: { '115': { openlist: { enabled: false } } } }), null);
+    assert.equal(openList115Config('usr_admin', { cloudUpload: { '115': { openlist: { rootPath: '/115/Navigation-Knowledge/sub' } } } }), null);
+    assert.equal(openList115Config('usr_admin', { cloudUpload: { '115': { openlist: { rootPath: '/other/uploads' } } } }), null);
+
+    const dirs = new Set(['/', '/115', '/115/Navigation-Uploads']);
+    const mkdirs = [], puts = [];
+    const fetcher = async (requestUrl, init) => {
+      const target = String(requestUrl);
+      const payload = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+      if (target.endsWith('/api/fs/list')) {
+        const children = [...dirs].filter(item => item !== '/' && path.posix.dirname(item) === payload.path)
+          .map(item => ({ name: path.posix.basename(item), is_dir: true }));
+        if (payload.path === '/115/Navigation-Uploads/电影/2026') children.push({ name: '已有.mp4', is_dir: false });
+        return jsonResponse({ code: 200, data: { content: children } });
+      }
+      if (target.endsWith('/api/fs/mkdir')) { dirs.add(payload.path); mkdirs.push(payload.path); return jsonResponse({ code: 200, data: {} }); }
+      if (target.endsWith('/api/fs/put')) {
+        puts.push({ headers: init.headers });
+        init.body?.destroy?.();
+        return jsonResponse({ code: 200, data: {} });
+      }
+      throw new Error('unexpected ' + target);
+    };
+    const client = createOpenList115Client({ config: reused, fetchImpl: fetcher });
+    const file = path.join(directory, 'source.mp4');
+    await fs.writeFile(file, 'video-bytes');
+    await client.upload(file, '/电影/2026/新片.mp4', { bytes: 11, sha1: 'sha1-value' });
+    assert.ok(mkdirs.includes('/115/Navigation-Uploads/电影'));
+    assert.ok(mkdirs.includes('/115/Navigation-Uploads/电影/2026'));
+    assert.equal(puts.length, 1);
+    assert.equal(puts[0].headers['File-Path'], encodeURIComponent('/115/Navigation-Uploads/电影/2026/新片.mp4'));
+    assert.equal(puts[0].headers['X-File-Sha1'], 'sha1-value');
+    assert.equal(puts[0].headers.Overwrite, 'false');
+    assert.equal(puts[0].headers.Authorization, 'private-token');
+    await assert.rejects(() => client.upload(file, '/电影/2026/已有.mp4', { bytes: 11, sha1: 'x' }), /同名文件/);
+    const listing = await client.list('/');
+    assert.deepEqual(listing.folders, [{ name: '电影', path: '/电影' }]);
+  } finally {
+    if (previous === undefined) delete process.env.KNOWLEDGE_STORAGE_CONFIG;
+    else process.env.KNOWLEDGE_STORAGE_CONFIG = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
 });

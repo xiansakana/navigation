@@ -108,24 +108,28 @@ function renderAccounts() {
     title.textContent = providers[provider];
     const badge = document.createElement('span');
     badge.className = 'cu-badge ' + (account?.bound ? 'ok' : 'warn');
-    badge.textContent = account?.bound ? (account.status === 'connected' ? '已绑定' : account.status) : '未绑定';
+    badge.textContent = account?.bound ? (account.source === 'gateway' ? '已复用知识库网关' : account.status === 'connected' ? '已绑定' : account.status) : '未绑定';
     header.append(title, badge);
 
     const info = document.createElement('p');
     info.className = 'cu-hint';
-    info.textContent = account?.bound
-      ? '账号：' + (account.account || '未命名') + (account.appReady ? '' : '（服务器未配置开放平台应用，仅支持刷新令牌）')
-      : (account?.appReady ? '可通过扫码/授权码绑定，也可填写刷新令牌。' : '服务器尚未配置开放平台应用凭据，只能填写刷新令牌绑定。');
+    if (account?.source === 'gateway') {
+      info.textContent = '复用知识库已授权的 115 账号，无需重复配置 AppID 或刷新令牌。上传根目录：' + (account.rootPath || '/115/Navigation-Uploads') + '（界面路径相对此目录）。';
+    } else if (account?.bound) {
+      info.textContent = '账号：' + (account.account || '未命名') + (account.appReady ? '' : '（服务器未配置开放平台应用，仅支持刷新令牌）');
+    } else {
+      info.textContent = account?.appReady ? '可通过扫码/授权码绑定，也可填写刷新令牌。' : '服务器尚未配置开放平台应用凭据，只能填写刷新令牌绑定。';
+    }
 
     const actions = document.createElement('div');
     actions.className = 'cu-actions';
     const bind = document.createElement('button');
     bind.type = 'button';
     bind.className = 'btn ghost';
-    bind.textContent = account?.bound ? '重新绑定' : '绑定账号';
+    bind.textContent = account?.source === 'gateway' ? '绑定其他 115 账号' : account?.bound ? '重新绑定' : '绑定账号';
     bind.addEventListener('click', () => openBindDialog(provider));
     actions.append(bind);
-    if (account?.bound) {
+    if (account?.bound && account.canUnbind !== false) {
       const unlink = document.createElement('button');
       unlink.type = 'button';
       unlink.className = 'btn ghost danger';
