@@ -148,6 +148,7 @@ async function validateTarget(accounts, uid, provider, targetPath) {
   const status = await accounts.status(uid, provider);
   if (!status.bound) throw Object.assign(new Error(status.gatewayError || '请先绑定' + PROVIDERS[provider].name), { status: 409 });
   const client = await accounts.client(uid, provider);
+  client.checkTarget?.(targetPath);
   try { await client.list(targetPath); }
   catch (error) {
     // The last path segment is created before upload; only the parent must exist.

@@ -29,14 +29,15 @@ function publicAccount(provider, record, gateway = null) {
       provider, name: PROVIDERS[provider].name, bound: true, status: 'connected',
       account: provider === '115' ? '知识库 115 网关' : 'OpenList 百度网关',
       error: '', updatedAt: 0, expiresAt: 0, source: 'gateway', canUnbind: false,
-      rootPath: gateway.rootPath, mountPath: gateway.mountPath, gatewayConfigured, gatewayError: ''
+      rootPath: gateway.rootPath, mountPath: gateway.mountPath, defaultPath: gateway.defaultPath || '/',
+      gatewayConfigured, gatewayError: ''
     };
   }
   return {
     provider, name: PROVIDERS[provider].name,
     bound: !!record?.cipher, status: record?.status || 'unbound', account: record?.name || '',
     error: record?.error || '', updatedAt: record?.updatedAt || 0, expiresAt: record?.expiresAt || 0,
-    source: 'account', canUnbind: true, rootPath: '', mountPath: '', gatewayConfigured, gatewayError
+    source: 'account', canUnbind: true, rootPath: '', mountPath: '', defaultPath: '/', gatewayConfigured, gatewayError
   };
 }
 

@@ -12,7 +12,8 @@ const state = {
   active: 0,
   uploading: false,
   polling: null,
-  busy: false
+  busy: false,
+  pathTouched: false
 };
 
 const $ = id => document.getElementById(id);
@@ -114,7 +115,8 @@ function renderAccounts() {
     const info = document.createElement('p');
     info.className = 'cu-hint';
     if (account?.source === 'gateway') {
-      info.textContent = '复用 OpenList 已授权的' + providers[provider] + '账号，无需重复配置授权。上传根目录：' + (account.rootPath || '') + '（界面路径相对此目录）。';
+      info.textContent = '复用 OpenList 已授权的' + providers[provider] + '账号，可浏览并选择网盘任意已有目录；默认上传到 '
+        + (account.defaultPath || '/') + '（物理路径 ' + (account.rootPath || '') + '）。';
     } else if (account?.bound) {
       info.textContent = '账号：' + (account.account || '未命名') + (account.appReady ? '' : '（服务器未配置开放平台应用，仅支持刷新令牌）');
     } else if (account?.gatewayConfigured && account.gatewayError) {
@@ -159,6 +161,15 @@ async function loadAccounts() {
   state.accounts = data.accounts || [];
   renderBadges();
   renderAccounts();
+  applyDefaultPath();
+}
+
+function applyDefaultPath() {
+  if (state.pathTouched) return;
+  const account = accountOf(state.provider);
+  const next = account?.bound ? (account.defaultPath || '/') : '/';
+  state.path = next;
+  $('target-path').value = next;
 }
 
 function renderFavorites() {
@@ -183,7 +194,7 @@ function renderFavorites() {
     const pathLabel = document.createElement('span');
     pathLabel.textContent = item.path;
     pick.append(pathLabel);
-    pick.addEventListener('click', () => { $('target-path').value = item.path; state.path = item.path; });
+    pick.addEventListener('click', () => { state.pathTouched = true; $('target-path').value = item.path; state.path = item.path; });
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'remove';
@@ -373,7 +384,9 @@ function setMode(mode) {
 
 function setProvider(provider) {
   state.provider = provider;
+  state.pathTouched = false;
   for (const button of $('provider-tabs').querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.provider === provider));
+  applyDefaultPath();
   loadFavorites().catch(error => showError(error.message));
 }
 
@@ -482,7 +495,7 @@ async function uploadLinks() {
 
 /* ---------- Folder picker ---------- */
 
-async function openFolderDialog(path = state.path) {
+async function openFolderDialog(path = '/') {
   if (!ensureBound()) return;
   state.folderPath = normalizePath(path);
   $('folder-dialog').showModal();
@@ -491,7 +504,7 @@ async function openFolderDialog(path = state.path) {
 
 async function loadFolder(path) {
   state.folderPath = normalizePath(path);
-  $('folder-path').textContent = state.folderPath;
+  $('folder-path').textContent = state.folderPath === '/' ? '/（网盘根目录）' : state.folderPath;
   $('folder-list').textContent = '';
   $('folder-status').textContent = '正在读取目录…';
   $('folder-up').disabled = state.folderPath === '/';
@@ -634,7 +647,7 @@ function bindEvents() {
     const button = event.target.closest('button[data-mode]');
     if (button) setMode(button.dataset.mode);
   });
-  $('target-path').addEventListener('change', () => { state.path = normalizePath($('target-path').value); });
+  $('target-path').addEventListener('change', () => { state.pathTouched = true; state.path = normalizePath($('target-path').value); });
   $('save-favorite').addEventListener('click', saveFavorite);
   $('accounts-refresh').addEventListener('click', () => loadAccounts().catch(error => showError(error.message)));
 
@@ -654,9 +667,11 @@ function bindEvents() {
   $('next-page').addEventListener('click', () => { state.offset += 50; loadJobs().catch(error => showError(error.message)); });
 
   $('browse').addEventListener('click', () => openFolderDialog());
+  $('folder-root').addEventListener('click', () => loadFolder('/'));
   $('folder-up').addEventListener('click', () => loadFolder(parentPath(state.folderPath)));
   $('folder-create').addEventListener('click', createFolder);
   $('folder-choose').addEventListener('click', () => {
+    state.pathTouched = true;
     $('target-path').value = state.folderPath;
     state.path = state.folderPath;
     $('folder-dialog').close();

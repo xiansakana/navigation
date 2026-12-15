@@ -256,6 +256,7 @@ test('百度网盘可复用同一 OpenList 网关，未挂载时明确不可用'
     const reused = openListGatewayConfig('usr_admin', 'baidu', {});
     assert.equal(reused.mountPath, '/baidu');
     assert.equal(reused.rootPath, '/baidu/Navigation-Uploads');
+    assert.equal(reused.defaultPath, '/Navigation-Uploads');
     assert.equal(reused.token, 'gateway-token');
     assert.equal(openListGatewayConfig('usr_admin', 'baidu', { cloudUpload: { baidu: { openlist: { enabled: false } } } }), null);
     assert.equal(openListGatewayConfig('usr_admin', 'baidu', { cloudUpload: { baidu: { openlist: { mountPath: '/115/other' } } } }), null);
@@ -289,7 +290,7 @@ test('百度网盘可复用同一 OpenList 网关，未挂载时明确不可用'
     const file = path.join(directory, 'a.mp4');
     await fs.writeFile(file, 'x');
     await client.upload(file, '/视频/a.mp4', { bytes: 1, sha1: 'abc' });
-    assert.equal(puts[0]['File-Path'], encodeURIComponent('/baidu/Navigation-Uploads/视频/a.mp4'));
+    assert.equal(puts[0]['File-Path'], encodeURIComponent('/baidu/视频/a.mp4'));
   } finally {
     if (previous === undefined) delete process.env.KNOWLEDGE_STORAGE_CONFIG;
     else process.env.KNOWLEDGE_STORAGE_CONFIG = previous;
@@ -330,6 +331,7 @@ test('百度未挂载时账号列表显示网关提示，挂载后自动变为�
     assert.equal(onlineBaidu.bound, true);
     assert.equal(onlineBaidu.source, 'gateway');
     assert.equal(onlineBaidu.rootPath, '/baidu/Navigation-Uploads');
+    assert.equal(onlineBaidu.defaultPath, '/Navigation-Uploads');
     assert.equal(onlineBaidu.canUnbind, false);
     const client = await online.client('usr_admin', 'baidu');
     assert.equal(client.id, 'baidu');
@@ -352,6 +354,8 @@ test('115 复用知识库网关时使用独立上传根目录并拒绝落在知�
   try {
     const reused = openList115Config('usr_admin', {});
     assert.equal(reused.rootPath, '/115/Navigation-Uploads');
+    assert.equal(reused.mountPath, '/115');
+    assert.equal(reused.defaultPath, '/Navigation-Uploads');
     assert.equal(reused.token, 'private-token');
     assert.equal(openList115Config('usr_other', {}), null);
     assert.equal(openList115Config('usr_admin', { cloudUpload: { '115': { openlist: { enabled: false } } } }), null);
@@ -366,7 +370,7 @@ test('115 复用知识库网关时使用独立上传根目录并拒绝落在知�
       if (target.endsWith('/api/fs/list')) {
         const children = [...dirs].filter(item => item !== '/' && path.posix.dirname(item) === payload.path)
           .map(item => ({ name: path.posix.basename(item), is_dir: true }));
-        if (payload.path === '/115/Navigation-Uploads/电影/2026') children.push({ name: '已有.mp4', is_dir: false });
+        if (payload.path === '/115/电影/2026') children.push({ name: '已有.mp4', is_dir: false });
         return jsonResponse({ code: 200, data: { content: children } });
       }
       if (target.endsWith('/api/fs/mkdir')) { dirs.add(payload.path); mkdirs.push(payload.path); return jsonResponse({ code: 200, data: {} }); }
@@ -381,16 +385,20 @@ test('115 复用知识库网关时使用独立上传根目录并拒绝落在知�
     const file = path.join(directory, 'source.mp4');
     await fs.writeFile(file, 'video-bytes');
     await client.upload(file, '/电影/2026/新片.mp4', { bytes: 11, sha1: 'sha1-value' });
-    assert.ok(mkdirs.includes('/115/Navigation-Uploads/电影'));
-    assert.ok(mkdirs.includes('/115/Navigation-Uploads/电影/2026'));
+    assert.ok(mkdirs.includes('/115/电影'));
+    assert.ok(mkdirs.includes('/115/电影/2026'));
     assert.equal(puts.length, 1);
-    assert.equal(puts[0].headers['File-Path'], encodeURIComponent('/115/Navigation-Uploads/电影/2026/新片.mp4'));
+    assert.equal(puts[0].headers['File-Path'], encodeURIComponent('/115/电影/2026/新片.mp4'));
     assert.equal(puts[0].headers['X-File-Sha1'], 'sha1-value');
     assert.equal(puts[0].headers.Overwrite, 'false');
     assert.equal(puts[0].headers.Authorization, 'private-token');
     await assert.rejects(() => client.upload(file, '/电影/2026/已有.mp4', { bytes: 11, sha1: 'x' }), /同名文件/);
+    await assert.rejects(() => client.upload(file, '/Navigation-Knowledge/x.mp4', { bytes: 11, sha1: 'x' }), /知识库专用/);
+    await assert.rejects(() => client.mkdir('/Navigation-Knowledge/new'), /知识库专用/);
+    assert.throws(() => client.checkTarget('/Navigation-Knowledge'), /知识库专用/);
+    assert.doesNotThrow(() => client.checkTarget('/电影'));
     const listing = await client.list('/');
-    assert.deepEqual(listing.folders, [{ name: '电影', path: '/电影' }]);
+    assert.deepEqual(listing.folders.map(item => item.name).sort(), ['Navigation-Uploads', '电影']);
   } finally {
     if (previous === undefined) delete process.env.KNOWLEDGE_STORAGE_CONFIG;
     else process.env.KNOWLEDGE_STORAGE_CONFIG = previous;

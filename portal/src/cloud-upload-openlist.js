@@ -38,12 +38,14 @@ export function openListGatewayConfig(uid, provider = '115', config = {}) {
   try { storage = storageConfig(uid); } catch { return null; }
   if (!storage) return null;
 
-  let mountPath, rootPath;
+  let mountPath, rootPath, protectedPaths = [];
   if (provider === '115') {
     mountPath = '/' + storage.rootPath.split('/').filter(Boolean)[0];
     rootPath = process.env.CLOUD_UPLOAD_115_OPENLIST_ROOT || settings.rootPath || DEFAULT_OPENLIST_UPLOAD_ROOTS['115'];
     if (!validRootPath(rootPath, mountPath)) return null;
-    // The knowledge original-video tree must never become an upload target.
+    // The knowledge original-video tree stays browse-only and is never a default
+    // upload target. Other existing folders remain selectable.
+    protectedPaths = [storage.rootPath];
     if (rootPath === storage.rootPath || rootPath.startsWith(storage.rootPath + '/')) return null;
   } else {
     mountPath = String(process.env.CLOUD_UPLOAD_BAIDU_OPENLIST_MOUNT || settings.mountPath || '/baidu').trim().replace(/\/+$/, '');
@@ -51,7 +53,8 @@ export function openListGatewayConfig(uid, provider = '115', config = {}) {
     if (!validMountPath(mountPath) || !validRootPath(rootPath, mountPath)) return null;
     if (mountPath === '/' || mountPath.startsWith('/115')) return null;
   }
-  return { provider, baseUrl: storage.baseUrl, token: storage.token, mountPath, rootPath, source: 'gateway' };
+  return { provider, baseUrl: storage.baseUrl, token: storage.token, mountPath, rootPath,
+    defaultPath: rootPath.slice(mountPath.length) || '/', protectedPaths, source: 'gateway' };
 }
 
 export function openList115Config(uid, config = {}) {
@@ -88,7 +91,15 @@ export function createOpenListGatewayClient({ config, fetchImpl = fetch } = {}) 
     if (clean && (!clean.startsWith('/') || clean.split('/').some(segment => segment === '..' || segment === '.'))) {
       throw failure('目标路径无效');
     }
-    return config.rootPath + clean;
+    return config.mountPath + clean;
+  }
+
+  function guardProtected(target) {
+    for (const protectedPath of config.protectedPaths || []) {
+      if (target === protectedPath || target.startsWith(protectedPath + '/')) {
+        throw failure('该目录由知识库专用，请选择其他目录');
+      }
+    }
   }
 
   async function ensureObjectDir(directory) {
@@ -117,12 +128,7 @@ export function createOpenListGatewayClient({ config, fetchImpl = fetch } = {}) 
     },
     async list(logicalPath) {
       const target = objectPath(logicalPath);
-      let listing;
-      try { listing = await api('/fs/list', { path: target, password: '', page: 1, per_page: 0, refresh: false }); }
-      catch (error) {
-        if (logicalPath === '/') return { path: '/', folders: [] };
-        throw failure('目标文件夹不存在或不可访问：' + logicalPath + '（' + error.message + '）');
-      }
+      const listing = await api('/fs/list', { path: target, password: '', page: 1, per_page: 0, refresh: false });
       return {
         path: logicalPath,
         folders: (listing?.content || []).filter(item => item.is_dir).map(item => ({
@@ -132,10 +138,16 @@ export function createOpenListGatewayClient({ config, fetchImpl = fetch } = {}) 
       };
     },
     async mkdir(logicalPath) {
-      await ensureObjectDir(objectPath(logicalPath));
+      const objectDir = objectPath(logicalPath);
+      guardProtected(objectDir);
+      await ensureObjectDir(objectDir);
+    },
+    checkTarget(logicalPath) {
+      guardProtected(objectPath(logicalPath));
     },
     async upload(file, logicalFilePath, { bytes, sha1 } = {}) {
       const target = objectPath(logicalFilePath);
+      guardProtected(target);
       const directory = path.posix.dirname(target), name = path.posix.basename(target);
       await ensureObjectDir(directory);
       const listing = await api('/fs/list', { path: directory, password: '', page: 1, per_page: 0, refresh: true });
