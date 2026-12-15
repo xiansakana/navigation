@@ -21,8 +21,8 @@ services:
       - -k
       - ${PICLIST_SERVER_KEY:-changeme}
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:36677/').then(r => { if (r.status >= 500) process.exit(1) }, () => process.exit(1))"]
-      interval: 30s
+      test: ["CMD", "wget", "-q", "--spider", "-T", "5", "http://127.0.0.1:36677/"]
+      interval: 60s
       timeout: 10s
       retries: 3
       start_period: 30s
