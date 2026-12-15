@@ -53,6 +53,11 @@ test('default personal access keeps entries, assets and preferences isolated and
       return {status,result};
     };
     const own=await call('/state');assert.equal(own.status,200);assert.deepEqual(own.result.accounts,[]);assert.deepEqual(own.result.entries,[]);
+    const assetsOnly=await call('/state?assetsOnly=1','GET',null,session('a'));
+    assert.equal(assetsOnly.status,200);
+    assert.deepEqual(assetsOnly.result.accounts.map(a=>a.id),[a]);
+    assert.equal(assetsOnly.result.entries,undefined);
+    assert.equal(assetsOnly.result.analysis,undefined);
     assert.equal((await call('/entries/'+entry)).status,404);
     const detail=await call('/entries/'+entry,'GET',null,session('a'));
     assert.equal(detail.status,200);assert.equal(detail.result.entry.id,entry);

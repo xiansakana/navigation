@@ -4,7 +4,7 @@ export function createPostgresPool(Pool, connectionString, applicationName) {
     application_name: applicationName,
     connectionTimeoutMillis: 5000,
     statement_timeout: 15000,
-    max: 4,
+    max: 8,
   });
   pool.on('error', error => console.error('[postgres idle client]', error.code || error.name));
   return {

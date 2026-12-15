@@ -260,11 +260,14 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if (!assetsOnly) { ui.setLoading(true); $('error').classList.add('hidden'); }
     try {
       const params = query(); params.set('limit',String(pageSize)); params.set('offset',append?String(state.entries.length):'0');
-      const data = await api('/state?' + params, { signal });
+      if (assetsOnly) params.set('assetsOnly','1');
+      let data = await api('/state?' + params, { signal });
       if (assetsOnly) {
         if (loadSequence !== seqAtStart || document.hidden || activeTab !== 'accounts') return;
         const previous = state;
-        if (previous?.entries?.length > data.entries.length) data.entries = previous.entries;
+        data = { ...previous, ...data };
+        if (!Array.isArray(data.entries)) data.entries = previous?.entries || [];
+        else if (previous?.entries?.length > data.entries.length) data.entries = previous.entries;
         state = data;
         patchAssetValues(previous);
         return;

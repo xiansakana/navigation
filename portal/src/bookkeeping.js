@@ -91,6 +91,11 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
       const destinations = allOriginal.filter(e => e.toAccountId && e.toAmount != null).map(e => ({ ...e, currency: permittedAccounts?.find(a => a.id === e.toAccountId)?.currency || 'CNY' }));
       const ledgerAccount = permittedAccounts?.find(a => a.id === url.searchParams.get('accountId'));
       const ledgerQuotes = ledgerAccount ? allOriginal.filter(e => e.accountId === ledgerAccount.id || e.toAccountId === ledgerAccount.id).map(e => ({ ...e, currency: ledgerAccount.currency })) : [];
+      // The accounts tab polls every 15s only for balances; skip the expensive
+      // analysis, asset history and trade-return calculations for that path.
+      if (url.searchParams.get('assetsOnly') === '1') {
+        return json(res, 200, { ok: true, accounts: permittedAccounts || [], count: allOriginal.length });
+      }
       await history.ensure([...allOriginal, ...destinations, ...ledgerQuotes]);
       const settings = await store.settings(uid), fx = effectiveBookkeepingFx(settings);
       const scope = analyticsScope(permittedAccounts || [], settings.analysisScope);

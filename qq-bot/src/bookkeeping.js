@@ -24,7 +24,7 @@ export function createQqCommandReceiver({ getConfig, send, request=fetch, Socket
   const limits=new Map();
   async function portal(body) {
     const c=getConfig(), url=c.bookkeeping?.portalUrl || 'http://127.0.0.1:8080';
-    const r=await request(url+'/api/internal/bookkeeping/qq',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.server.notifyToken},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+    const r=await request(url+'/api/internal/bookkeeping/qq',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.server.notifyToken},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
     const data=await r.json();if(!r.ok || !data.ok)throw new Error(data.error || '记账服务暂时不可用');return data;
   }
   async function receive(event) {
