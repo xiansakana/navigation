@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { storageConfig } from './knowledge-storage.js';
+import { sanitizeUploadError } from './cloud-upload-store.js';
 
 const agent = 'NavigationCloudUpload/1.0';
 export const DEFAULT_OPENLIST_UPLOAD_ROOTS = Object.freeze({
@@ -11,7 +12,7 @@ export const DEFAULT_OPENLIST_UPLOAD_ROOTS = Object.freeze({
 const mountCache = new Map();
 
 function failure(message) {
-  return Object.assign(new Error(message), { provider: 'openlist' });
+  return Object.assign(new Error(sanitizeUploadError(message || 'OpenList 网关请求失败')), { provider: 'openlist' });
 }
 
 function progressStream(file, bytes, onProgress) {

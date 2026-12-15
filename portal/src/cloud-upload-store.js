@@ -248,6 +248,12 @@ export function createJobStore({ root = cloudUploadRoot(), now = Date.now } = {}
   };
 }
 
+export function sanitizeUploadError(message, limit = 2000) {
+  return String(message || '')
+    .replace(/([?&](?:access_token|refresh_token|client_secret|client_id)=)[^&\s"'<>]+/gi, '$1***')
+    .slice(0, limit);
+}
+
 /**
  * Jobs may target one or two providers. Older job files only have a single
  * provider/targetPath, so normalize them to the targets array on load.
@@ -261,7 +267,8 @@ export function normalizeTargets(job) {
       targetPath: safePath(target.targetPath),
       state: ['queued', 'uploading', 'done', 'failed'].includes(target.state) ? target.state : 'queued',
       progress: Math.max(0, Math.min(100, Number(target.progress) || 0)),
-      error: String(target.error || '').slice(0, 400),
+      bytesSent: Math.max(0, Number(target.bytesSent) || 0),
+      error: String(target.error || '').slice(0, 2000),
       remotePath: String(target.remotePath || '')
     }));
   if (!targets.length && job.provider && PROVIDERS[job.provider]) {
@@ -269,7 +276,8 @@ export function normalizeTargets(job) {
       provider: job.provider, targetPath: safePath(job.targetPath),
       state: job.state === 'done' ? 'done' : job.state === 'failed' ? 'failed' : 'queued',
       progress: Math.max(0, Math.min(100, Number(job.progress) || 0)),
-      error: String(job.error || '').slice(0, 400), remotePath: String(job.remotePath || '')
+      bytesSent: 0,
+      error: String(job.error || '').slice(0, 2000), remotePath: String(job.remotePath || '')
     });
   }
   job.targets = targets;
@@ -282,6 +290,7 @@ export function publicJob(job) {
   const targets = (job.targets || []).map(target => ({
     provider: target.provider, providerName: PROVIDERS[target.provider]?.name || target.provider,
     targetPath: target.targetPath, state: target.state, progress: target.progress,
+    bytesSent: Math.max(0, Number(target.bytesSent) || 0),
     error: target.error || '', remotePath: target.remotePath || ''
   }));
   const received = Number(job.received) || 0;

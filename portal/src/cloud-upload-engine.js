@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { once } from 'node:events';
-import { CHUNK_BYTES } from './cloud-upload-store.js';
+import { CHUNK_BYTES, sanitizeUploadError } from './cloud-upload-store.js';
 
 const HEAD_BYTES = 128 * 1024;
 const BLOCK_BYTES = 4 * 1024 * 1024;
@@ -109,15 +109,16 @@ function averageProgress(job) {
 
 function reporter(store, job, target) {
   let last = 0;
+  const label = target.provider === '115' ? '115 网盘' : '百度网盘';
   return (fraction, sent) => {
-    const progress = Math.max(0, Math.min(100, Math.round((fraction || 0) * 1000) / 10));
+    const progress = Math.max(0, Math.min(99, Math.round((fraction || 0) * 1000) / 10));
     const time = Date.now();
-    if (progress < 100 && time - last < 2000) return;
+    if (progress < 99 && time - last < 2000) return;
     last = time;
     target.progress = progress;
+    target.bytesSent = Math.max(Number(target.bytesSent) || 0, Number(sent) || 0);
     job.progress = averageProgress(job);
-    job.bytesSent = sent || 0;
-    job.stage = '正在上传到' + (target.provider === '115' ? '115 网盘' : '百度网盘');
+    job.stage = target.bytesSent >= job.bytes ? '已传输到网关，等待写入' + label : '正在上传到' + label;
     store.save(job).catch(() => {});
   };
 }
@@ -175,11 +176,11 @@ export async function runCloudUploadJob({ store, accounts, job, authorize, signa
           bytes: stat.size, sha1: hashes.sha1, sha1128k: hashes.sha1128k, blockMd5s: hashes.blockMd5s,
           signal, onProgress: reporter(store, job, target)
         });
-        Object.assign(target, { state: 'done', progress: 100, remotePath: remote, error: '' });
+        Object.assign(target, { state: 'done', progress: 100, bytesSent: stat.size, remotePath: remote, error: '' });
       } catch (error) {
         if (error?.name === 'AbortError') throw error;
-        Object.assign(target, { state: 'failed', progress: 0,
-          error: String(error.message || '上传失败').slice(0, 400) });
+        Object.assign(target, { state: 'failed', progress: Math.min(99, Number(target.progress) || 0),
+          error: sanitizeUploadError(error.message || '上传失败') });
         failures.push(target.provider);
       }
       job.progress = averageProgress(job);
@@ -202,10 +203,10 @@ export async function runCloudUploadJob({ store, accounts, job, authorize, signa
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     for (const target of job.targets) {
-      if (target.state === 'uploading') Object.assign(target, { state: 'failed', progress: 0,
-        error: String(error.message || '上传失败').slice(0, 400) });
+      if (target.state === 'uploading') Object.assign(target, { state: 'failed',
+        error: sanitizeUploadError(error.message || '上传失败') });
     }
-    Object.assign(job, { state: 'failed', stage: '上传失败', error: String(error.message || '上传失败').slice(0, 400) });
+    Object.assign(job, { state: 'failed', stage: '上传失败', error: sanitizeUploadError(error.message || '上传失败') });
     await store.save(job).catch(() => {});
     throw error;
   }

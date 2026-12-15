@@ -9,7 +9,7 @@ import { baiduAuthorizeUrl, createBaiduClient } from './cloud-upload-baidu.js';
 import { createOpenList115Client, createOpenListGatewayClient, openList115Config, openListGatewayConfig, probeOpenListMount } from './cloud-upload-openlist.js';
 import { assembleParts, hashUploadFile, runCloudUploadJob } from './cloud-upload-engine.js';
 import {
-  createJobStore, normalizeFileName, normalizeFolderPath, sealAccount, unsealAccount
+  createJobStore, normalizeFileName, normalizeFolderPath, sanitizeUploadError, sealAccount, unsealAccount
 } from './cloud-upload-store.js';
 import { canCloudUpload, coveredProviders } from './cloud-upload.js';
 import { cloudUploadAccounts } from './cloud-upload-accounts.js';
@@ -272,6 +272,30 @@ test('B站链接去重按网盘独立计算，失败任务只保留已完成网�
   ] };
   assert.deepEqual([...coveredProviders([queued], url)].sort(), ['115', 'baidu']);
   assert.deepEqual([...coveredProviders([], url)], []);
+});
+
+test('上传失败保留完整原因并隐藏地址里的访问令牌', async () => {
+  const root = await temporary('cu-error-');
+  const store = createJobStore({ root });
+  const directory = path.join(root, 'f'.repeat(32));
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(path.join(directory, 'source'), 'payload');
+  const job = await store.create({ id: 'f'.repeat(32), userId: 'usr_a',
+    targets: [{ provider: 'baidu', targetPath: '/bilibili/x' }], name: 'x.bin', bytes: 7, source: 'local', state: 'queued' });
+  const message = 'Post "https://c2.pcs.baidu.com/rest/2.0/pcs/superfile2?access_token=SECRET-TOKEN&method=upload&partseq=2": '
+    + 'context deadline exceeded (Client.Timeout exceeded while awaiting headers) ' + 'x'.repeat(800);
+  await runCloudUploadJob({ store, job, authorize: async () => true,
+    accounts: { client: async () => ({ mkdir: async () => {}, upload: async () => { throw new Error(message); } }) } });
+  assert.equal(job.state, 'failed');
+  const targetError = job.targets[0].error;
+  assert.ok(targetError.length > 400);
+  assert.match(targetError, /context deadline exceeded/);
+  assert.ok(!targetError.includes('SECRET-TOKEN'));
+  assert.match(targetError, /access_token=\*\*\*/);
+  const sanitized = sanitizeUploadError(message);
+  assert.ok(!sanitized.includes('SECRET-TOKEN'));
+  assert.match(sanitized, /context deadline exceeded/);
+  await fs.rm(root, { recursive: true, force: true });
 });
 
 test('任务存储只返回当前账号的任务', async () => {

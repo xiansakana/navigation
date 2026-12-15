@@ -178,7 +178,43 @@ function requestedTargets(input) {
 }
 
 function queuedTargets(targets) {
-  return targets.map(target => ({ ...target, state: 'queued', progress: 0, error: '', remotePath: '' }));
+  return targets.map(target => ({ ...target, state: 'queued', progress: 0, bytesSent: 0, error: '', remotePath: '' }));
+}
+
+const previewRequests = new Map();
+
+async function previewLinkTitles(uid, urls) {
+  const now = Date.now();
+  for (const [key, value] of previewRequests) if (now - value.since > 60000 && !value.busy) previewRequests.delete(key);
+  const rate = previewRequests.get(uid) || { since: now, count: 0, busy: false };
+  if (rate.busy || rate.count + urls.length > 40) throw Object.assign(new Error('标题解析过于频繁，请稍后重试'), { status: 429 });
+  rate.busy = true; rate.count += urls.length; previewRequests.set(uid, rate);
+  try {
+    const { bilibiliUrl, inspectBilibili } = await import('./knowledge-bilibili.js');
+    let cookie = '';
+    try {
+      const { getKnowledgeDatabase } = await import('./knowledge-runtime.js');
+      const { bilibiliAccount } = await import('./knowledge-bilibili-account.js');
+      cookie = await bilibiliAccount(getKnowledgeDatabase()).credentials(uid);
+    } catch { /* Preview also works without a bound B站 account. */ }
+    const results = [];
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < urls.length) {
+        const index = cursor++;
+        const raw = String(urls[index] || '').trim();
+        try {
+          const url = bilibiliUrl(raw);
+          const info = await inspectBilibili(url, { cookie });
+          results[index] = { index, url: info.sourceUrl, title: info.title, duration: info.duration };
+        } catch (error) {
+          results[index] = { index, url: raw.slice(0, 1500), error: error.message };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, urls.length) }, worker));
+    return results;
+  } finally { rate.busy = false; }
 }
 
 const DEDUPE_STATES = ['queued', 'uploading', 'done', 'failed'];
@@ -220,29 +256,42 @@ async function handleJobs(req, res, url, session, json, accounts) {
     json(res, 201, { ok: true, job: publicJob(job), chunkBytes: CHUNK_BYTES });
     return true;
   }
+  if (route === '/links/preview' && req.method === 'POST') {
+    if (!allowed(session, 'upload:edit', json, res, '无上传权限')) return true;
+    const input = await body(req, 262144);
+    const urls = Array.isArray(input.urls) ? input.urls.map(item => String(item || '').trim()).filter(Boolean) : [];
+    if (!urls.length || urls.length > 20) throw new Error('每批支持 1 到 20 条B站链接');
+    json(res, 200, { ok: true, results: await previewLinkTitles(session.userId, urls) });
+    return true;
+  }
   if (route === '/links' && req.method === 'POST') {
     if (!allowed(session, 'upload:edit', json, res, '无上传权限')) return true;
     const input = await body(req, 262144);
     const targets = requestedTargets(input);
     const urls = Array.isArray(input.urls) ? input.urls : [];
-    if (!urls.length || urls.length > 20) throw new Error('每批支持 1 到 20 条B站链接');
+    const entries = Array.isArray(input.items) && input.items.length
+      ? input.items.map(item => ({ url: item?.url, name: item?.name }))
+      : urls.map(url => ({ url }));
+    if (!entries.length || entries.length > 20) throw new Error('每批支持 1 到 20 条B站链接');
     const { bilibiliUrl } = await import('./knowledge-bilibili.js');
     for (const target of targets) await validateTarget(accounts, session.userId, target.provider, target.targetPath);
     const jobs = store.all().filter(job => job.userId === session.userId && job.sourceUrl && DEDUPE_STATES.includes(job.state));
     const results = [];
-    for (const raw of urls) {
+    for (const entry of entries) {
       let url;
-      try { url = bilibiliUrl(String(raw || '').trim()); }
-      catch (error) { results.push({ status: 'invalid', error: error.message, url: String(raw || '').slice(0, 1500) }); continue; }
+      try { url = bilibiliUrl(String(entry.url || '').trim()); }
+      catch (error) { results.push({ status: 'invalid', error: error.message, url: String(entry.url || '').slice(0, 1500) }); continue; }
+      const customName = entry.name ? normalizeFileName(String(entry.name)) : '';
       const covered = coveredProviders(jobs, url);
       const missing = targets.filter(target => !covered.has(target.provider));
       if (!missing.length) { results.push({ status: 'duplicate', url }); continue; }
       const job = await store.create({ id: newJobId(), userId: session.userId, targets: queuedTargets(missing),
         provider: missing[0].provider, targetPath: missing[0].targetPath,
-        name: 'B站视频-' + bilibiliLabel(url) + '.mp4', bytes: 0, source: 'bilibili', sourceUrl: url,
+        name: customName || 'B站视频-' + bilibiliLabel(url) + '.mp4', customName,
+        bytes: 0, source: 'bilibili', sourceUrl: url,
         state: 'queued', stage: '等待下载B站视频' });
       jobs.push(job);
-      results.push({ status: 'accepted', id: job.id, url, providers: missing.map(target => target.provider),
+      results.push({ status: 'accepted', id: job.id, url, name: job.name, providers: missing.map(target => target.provider),
         partial: missing.length < targets.length });
     }
     resumeWorker();
@@ -304,7 +353,7 @@ async function handleJobs(req, res, url, session, json, accounts) {
     if (!job) { json(res, 404, { ok: false, error: '上传任务不存在' }); return true; }
     if (job.state !== 'failed') { json(res, 409, { ok: false, error: '仅失败任务可以重试' }); return true; }
     for (const target of job.targets) {
-      if (target.state !== 'done') Object.assign(target, { state: 'queued', progress: 0, error: '' });
+      if (target.state !== 'done') Object.assign(target, { state: 'queued', progress: 0, bytesSent: 0, error: '' });
     }
     const pending = job.targets.some(target => target.state !== 'done');
     const average = Math.round(job.targets.reduce((sum, target) => sum + (Number(target.progress) || 0), 0) / Math.max(1, job.targets.length));

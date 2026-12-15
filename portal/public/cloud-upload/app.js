@@ -61,6 +61,13 @@ function formatBytes(bytes) {
   return value + ' B';
 }
 
+function formatDuration(seconds) {
+  const value = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (!value) return '';
+  const hours = Math.floor(value / 3600), minutes = Math.floor((value % 3600) / 60), secs = value % 60;
+  return (hours ? hours + ':' + String(minutes).padStart(2, '0') : String(minutes)) + ':' + String(secs).padStart(2, '0');
+}
+
 function normalizePath(value) {
   let text = String(value || '').trim().replace(/\\/g, '/');
   if (!text.startsWith('/')) text = '/' + text;
@@ -345,13 +352,6 @@ function jobStateLabel(stateName) {
   return ({ done: '已完成', failed: '失败', cancelled: '已取消', receiving: '等待分片', queued: '排队中', uploading: '上传中' })[stateName] || stateName;
 }
 
-function targetStateLabel(target) {
-  if (target.state === 'done') return '已完成';
-  if (target.state === 'failed') return '失败';
-  if (target.state === 'uploading') return Math.round(Number(target.progress) || 0) + '%';
-  return '等待';
-}
-
 function renderJobs() {
   const host = $('jobs');
   host.textContent = '';
@@ -394,9 +394,15 @@ function renderJobs() {
     const bar = document.createElement('i');
     bar.style.width = Math.max(0, Math.min(100, Number(job.progress) || 0)) + '%';
     progress.append(bar);
+    const progressText = document.createElement('p');
+    progressText.className = 'cu-hint';
+    progressText.textContent = job.state === 'receiving'
+      ? '已接收 ' + formatBytes(job.received) + ' / ' + formatBytes(job.bytes)
+      : '整体进度 ' + Math.round(Number(job.progress) || 0) + '%';
 
     const targetList = document.createElement('div');
     targetList.className = 'cu-job-targets';
+    const totalBytes = Number(job.bytes) || 0;
     for (const target of jobTargets) {
       const row = document.createElement('div');
       row.className = 'cu-job-target';
@@ -405,16 +411,26 @@ function renderJobs() {
       left.textContent = (target.providerName || providers[target.provider] || target.provider) + ' · ' + (target.targetPath || '/');
       const right = document.createElement('span');
       right.className = target.state === 'done' ? 'done' : target.state === 'failed' ? 'failed' : target.state === 'uploading' ? 'active' : '';
-      right.textContent = targetStateLabel(target) + (target.error ? '：' + target.error : '');
+      const sent = Math.min(Number(target.bytesSent) || 0, totalBytes);
+      if (target.state === 'done') right.textContent = '已完成 · ' + formatBytes(totalBytes);
+      else if (target.state === 'failed') right.textContent = '失败 · 已上传 ' + formatBytes(sent) + ' / ' + formatBytes(totalBytes);
+      else if (target.state === 'uploading') right.textContent = Math.round(Number(target.progress) || 0) + '% · ' + formatBytes(sent) + ' / ' + formatBytes(totalBytes);
+      else right.textContent = '等待';
       row.append(left, right);
       targetList.append(row);
+      if (target.error) {
+        const error = document.createElement('p');
+        error.className = 'cu-error-text cu-target-error';
+        error.textContent = target.error;
+        targetList.append(error);
+      }
     }
 
     const stage = document.createElement('p');
     stage.className = job.state === 'failed' ? 'cu-error-text' : 'cu-hint';
     stage.textContent = job.error || job.stage || '';
 
-    card.append(head, meta, progress, targetList, stage);
+    card.append(head, meta, progress, progressText, targetList, stage);
 
     if (job.sourceUrl) {
       const link = document.createElement('p');
@@ -520,8 +536,55 @@ async function uploadChunk(path, blob) {
   return data;
 }
 
-async function uploadOne(file, selectedTargets) {
-  const uploadName = String(file.uploadName || file.name).trim() || file.name;
+let nameResolve = null;
+
+function openNameDialog(title, hint, rows) {
+  $('name-dialog-title').textContent = title;
+  $('name-dialog-hint').textContent = hint || '';
+  $('name-status').textContent = '';
+  const host = $('name-list');
+  host.textContent = '';
+  for (const row of rows) {
+    const wrap = document.createElement('div');
+    wrap.className = 'cu-name-row';
+    const source = document.createElement('span');
+    source.className = 'cu-name-source';
+    source.textContent = row.label + (row.extra ? ' · ' + row.extra : '');
+    const input = document.createElement('input');
+    input.dataset.key = row.key;
+    input.value = row.value;
+    input.maxLength = 180;
+    input.setAttribute('aria-label', '文件名');
+    wrap.append(source, input);
+    host.append(wrap);
+  }
+  $('name-dialog').showModal();
+  return new Promise(resolve => { nameResolve = resolve; });
+}
+
+function closeNameDialog(result) {
+  const resolve = nameResolve;
+  nameResolve = null;
+  $('name-dialog').close();
+  resolve?.(result);
+}
+
+function confirmNameDialog() {
+  const names = {};
+  for (const input of $('name-list').querySelectorAll('input[data-key]')) {
+    const value = input.value.trim();
+    if (!value) { $('name-status').textContent = '文件名不能为空'; input.focus(); return; }
+    if (/[\\/\u0000-\u001f\u007f]/.test(value) || value === '.' || value === '..') {
+      $('name-status').textContent = '文件名不能包含 / \\ 或控制字符';
+      input.focus();
+      return;
+    }
+    names[input.dataset.key] = value;
+  }
+  closeNameDialog(names);
+}
+
+async function uploadOne(file, selectedTargets) {  const uploadName = String(file.uploadName || file.name).trim() || file.name;
   const key = JSON.stringify(selectedTargets);
   let job = null, chunkBytes = CHUNK_BYTES;
   if (file.cloudJobId && file.cloudJobKey === key) {
@@ -562,6 +625,13 @@ async function uploadFiles() {
   if (state.uploading) return;
   if (!ensureBound()) return;
   if (!state.files.length) return;
+  const rows = state.files.map((file, index) => ({
+    key: String(index), label: file.name, extra: formatBytes(file.size), value: file.uploadName || file.name
+  }));
+  const names = await openNameDialog('确认上传文件名', '可统一修改，确认后开始上传。', rows);
+  if (!names) return;
+  state.files.forEach((file, index) => { file.uploadName = names[String(index)]; });
+  renderFiles();
   const selectedTargets = targets();
   state.uploading = true;
   renderFiles();
@@ -593,15 +663,37 @@ async function uploadLinks() {
   const urls = $('links').value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (!urls.length) { showError('请粘贴至少一条B站链接'); return; }
   if (urls.length > 20) { showError('每批最多 20 条链接'); return; }
-  setStatus('正在提交链接…', 'link-status');
+  setStatus('正在解析B站视频标题…', 'link-status');
   try {
-    const data = await api('/links', { method: 'POST', json: { targets: selectedTargets, urls } });
-    const invalid = data.results.filter(item => item.status === 'invalid');
+    const preview = await api('/links/preview', { method: 'POST', json: { urls } });
+    const results = preview.results || [];
+    const valid = results.filter(item => !item.error);
+    const invalid = results.filter(item => item.error);
+    if (!valid.length) {
+      showError(invalid.map(item => item.error).slice(0, 3).join('；') || '没有可用的B站链接');
+      setStatus('', 'link-status');
+      return;
+    }
+    const rows = valid.map((item, index) => ({
+      key: String(index),
+      label: item.url,
+      extra: item.duration ? '时长 ' + formatDuration(item.duration) : '',
+      value: String(item.title || 'B站视频').slice(0, 160) + '.mp4'
+    }));
+    const names = await openNameDialog('确认B站视频文件名', '已解析默认标题，可修改；确认后加入上传队列。', rows);
+    if (!names) { setStatus('', 'link-status'); return; }
+    setStatus('正在加入上传队列…', 'link-status');
+    const data = await api('/links', { method: 'POST', json: {
+      targets: selectedTargets,
+      items: valid.map((item, index) => ({ url: item.url, name: names[String(index)] }))
+    } });
+    const invalidResult = data.results.filter(item => item.status === 'invalid');
     const duplicate = data.results.filter(item => item.status === 'duplicate');
     const partial = Number(data.partial) || 0;
     setStatus('已加入 ' + data.accepted + ' 条' + (partial ? '（' + partial + ' 条仅补充缺失网盘）' : '')
-      + '，重复 ' + duplicate.length + ' 条，无效 ' + invalid.length + ' 条', 'link-status');
-    if (invalid.length) showError(invalid.map(item => item.error).slice(0, 3).join('；'));
+      + '，重复 ' + duplicate.length + ' 条，无效 ' + (invalid.length + invalidResult.length) + ' 条', 'link-status');
+    const errors = invalid.map(item => item.error).concat(invalidResult.map(item => item.error));
+    if (errors.length) showError(errors.slice(0, 3).join('；'));
     else showError('');
     if (data.accepted) $('links').value = '';
     await loadJobs();
@@ -816,6 +908,14 @@ function bindEvents() {
   $('bind-baidu-save').addEventListener('click', () => saveBindToken('baidu'));
   $('bind-baidu-close').addEventListener('click', () => $('bind-baidu').close());
   $('bind-115').addEventListener('close', stopBindPoll);
+  $('name-confirm').addEventListener('click', confirmNameDialog);
+  $('name-cancel').addEventListener('click', () => closeNameDialog(null));
+  $('name-dialog').addEventListener('close', () => {
+    if (!nameResolve) return;
+    const resolve = nameResolve;
+    nameResolve = null;
+    resolve(null);
+  });
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadJobs().catch(() => {}); });
   window.addEventListener('online', () => loadJobs().catch(() => {}));
