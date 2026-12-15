@@ -277,6 +277,7 @@ export function publicJob(job) {
     targetPath: targets[0]?.targetPath || '/', targets,
     name: job.name, bytes: job.bytes || 0, received, source: job.source, sourceUrl: job.sourceUrl || '',
     state: job.state, stage: job.stage || '', error: job.error || '', progress,
+    downloaded: !!job.downloaded,
     remotePath: targets[0]?.remotePath || '', createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || 0
   };
 }

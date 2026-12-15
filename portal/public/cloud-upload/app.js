@@ -430,7 +430,9 @@ function renderJobs() {
 
     const actions = document.createElement('div');
     actions.className = 'cu-actions';
-    if (['receiving', 'queued', 'failed'].includes(job.state)) {
+    const canRename = ['receiving', 'queued', 'failed'].includes(job.state)
+      || (job.source === 'bilibili' && job.state === 'uploading' && !job.downloaded);
+    if (canRename) {
       actions.append(jobButton('重命名', async () => {
         const next = await window.portalUI.prompt('新的文件名', job.name);
         if (next === null) return;
