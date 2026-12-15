@@ -7,6 +7,7 @@ const help = '私聊：记账 支出 35 餐饮 微信 备注=午餐\n收入：�
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const qqNumber = value => /^\d{5,20}$/.test(String(value || ''));
 const today = now => new Date(now + 8 * 3600000).toISOString().slice(0, 19);
+export const qqEventSent = value => value === true || value === 1 || value === '1';
 
 export function createPostgresQqBookkeeping(db, store, { resolveUser, clock = Date.now } = {}) {
   const permission = (uid, name = 'entries:edit') => {
@@ -68,7 +69,7 @@ export function createPostgresQqBookkeeping(db, store, { resolveUser, clock = Da
         const current = await status(old.user_id);
         if (current.qqId !== event.qqId) throw new Error('请重新绑定账号。');
         if (event.type === 'group' && !(current.settings.groups || []).includes(event.groupId)) throw new Error('此群未授权。');
-        return { ...JSON.parse(old.result), duplicate: true, sent: !!old.sent, eventKey: key };
+        return { ...JSON.parse(old.result), duplicate: true, sent: qqEventSent(old.sent), eventKey: key };
       }
       let binding = (await client.query('SELECT * FROM navigation.bookkeeping_qq_bindings WHERE qq_id=$1', [event.qqId])).rows[0];
       if (event.type === 'group' && event.locationOnly && (!binding || !(JSON.parse(binding.settings).groups || []).includes(event.groupId))) {
