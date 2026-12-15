@@ -149,12 +149,12 @@ test('百度授权地址包含 basic,netdisk scope，上传按 precreate → 分
       calls.push({ type: 'part', url: target });
       return jsonResponse({ md5: 'm', request_id: 1 });
     }
-    if (body.includes('method=precreate')) {
-      calls.push({ type: 'precreate', form: body });
+    if (target.includes('method=precreate')) {
+      calls.push({ type: 'precreate', url: target, form: body });
       return jsonResponse({ errno: 0, uploadid: 'up-1', return_type: 1, block_list: [0, 1] });
     }
-    if (body.includes('method=create')) {
-      calls.push({ type: 'create', form: body });
+    if (target.includes('method=create')) {
+      calls.push({ type: 'create', url: target, form: body });
       return jsonResponse({ errno: 0, fs_id: 9, path: '/target/source' });
     }
     throw new Error('unexpected ' + target);
@@ -162,7 +162,7 @@ test('百度授权地址包含 basic,netdisk scope，上传按 precreate → 分
   const client = createBaiduClient({ tokens: { accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3600000 }, fetcher });
   await client.upload(file, '/target/source', { bytes: content.length, blockMd5s: ['a', 'b'] });
   assert.equal(calls.filter(item => item.type === 'part').length, 2);
-  assert.match(calls[0].form, /method=precreate/);
+  assert.match(calls[0].url, /method=precreate/);
   assert.match(decodeURIComponent(calls[0].form), /"a","b"/);
   assert.match(calls[1].url, /partseq=0/);
   assert.match(calls[2].url, /partseq=1/);
@@ -174,7 +174,7 @@ test('百度秒传 return_type=2 时不再上传分片', async () => {
   let parts = 0;
   const fetcher = async (requestUrl, init) => {
     const body = typeof init?.body === 'string' ? init.body : '';
-    if (body.includes('method=precreate')) return jsonResponse({ errno: 0, return_type: 2 });
+    if (String(requestUrl).includes('method=precreate')) return jsonResponse({ errno: 0, return_type: 2 });
     if (String(requestUrl).includes('superfile2')) { parts++; return jsonResponse({ md5: 'm' }); }
     throw new Error('unexpected ' + requestUrl);
   };

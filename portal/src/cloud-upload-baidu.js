@@ -118,11 +118,22 @@ export function createBaiduClient({ tokens, appKey, secretKey, saveTokens = asyn
 
   async function api(route, { method = 'GET', form, retried = false } = {}) {
     const token = await ensureToken();
-    const query = new URLSearchParams({ ...(method === 'GET' ? form || {} : {}), access_token: token });
+    const params = form || {};
+    // Baidu xpan expects `method` in the query string even for POST; putting it
+    // in the form body makes the gateway answer "Unsupported open api".
+    const query = new URLSearchParams(method === 'GET'
+      ? { ...params, access_token: token }
+      : { ...(params.method ? { method: params.method } : {}), access_token: token });
     const url = PAN + '/rest/2.0/xpan/' + route + '?' + query;
+    let body;
+    if (method === 'POST') {
+      body = { ...params };
+      delete body.method;
+      delete body.access_token;
+    }
     const payload = await request(fetcher, url, {
       method, signal: AbortSignal.timeout(30000),
-      form: method === 'POST' ? form : undefined
+      form: body
     });
     if (!retried && [-6, 110, 111].includes(Number(payload?.errno))) {
       current = { ...current, accessToken: '', expiresAt: 0 };
