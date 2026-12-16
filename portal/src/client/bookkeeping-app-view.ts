@@ -339,6 +339,7 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
     ]),
     h('div', { class: 'bk-filters' }, [
       h('label', null, ['资产分组', h('select', { id: 'asset-group', 'aria-label': '资产分组筛选' })]),
+      h('label', null, ['账户币种', h('select', { id: 'asset-currency', 'aria-label': '账户币种筛选' }, [h('option', { value: '' }, '全部币种')])]),
       h('label', { class: 'bk-search' }, ['查找账户', h('input', { id: 'asset-search', type: 'search', placeholder: '账户名称或备注' })]),
       h('label', { class: 'bk-check' }, [h('input', { id: 'show-archived-accounts', type: 'checkbox' }), '显示归档账户']),
       h('button', { class: 'btn ghost hidden', id: 'manage-groups' }, '管理分组')

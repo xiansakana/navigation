@@ -90,3 +90,28 @@ test('default personal access keeps entries, assets and preferences isolated and
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });
+
+test('state reports currency counts without letting the currency filter hide other options',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bookkeeping-currency-')),previous=process.env.NAVIGATION_DB_PATH;
+  process.env.NAVIGATION_DB_PATH=path.join(dir,'test.db');
+  try {
+    const store=createBookkeepingStore(getDatabase());
+    store.saveEntry('a',{date:'2026-10-16T12:00:00',type:'支出',amount:1,currency:'CNY',category:'餐饮'});
+    store.saveEntry('a',{date:'2026-10-16T13:00:00',type:'支出',amount:2,currency:'USD',category:'餐饮'});
+    const session={userId:'a',username:'a',isGuest:false,permissions:resolveLoggedInPermissions({roles:[]},{id:'a',username:'a'})};
+    const call=async url=>{
+      let status,result;
+      const req={method:'GET',headers:{},async *[Symbol.asyncIterator](){}};
+      await handleBookkeepingApi(req,{setHeader(){}},new URL('http://localhost/api/bookkeeping'+url),session,(_,s,b)=>{status=s;result=b;});
+      assert.equal(status,200);
+      return result;
+    };
+    assert.deepEqual((await call('/state')).currencyCounts,{CNY:1,USD:1});
+    const filtered=await call('/state?currency=USD');
+    assert.equal(filtered.count,1);
+    assert.deepEqual(filtered.currencyCounts,{CNY:1,USD:1});
+  } finally {
+    closeDatabase();if(previous==null)delete process.env.NAVIGATION_DB_PATH;else process.env.NAVIGATION_DB_PATH=previous;
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});

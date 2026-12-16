@@ -66,6 +66,7 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
     } else throw new Error('Unexpected request '+url);
     return {ok:true,json:async()=>JSON.parse(JSON.stringify(data))};
   };
+
   for(const name of ['periods','period-dock','scope','candles','analysis','management','details'])w.eval(fs.readFileSync(new URL('../public/bookkeeping/'+name+'.js',import.meta.url),'utf8'));
   // The page shell always injects the UI facade; without it every delete would
   // throw instead of falling back to the stubbed native confirm.
@@ -258,5 +259,20 @@ test('asset polling patches changed balances without rebuilding the list or losi
     assert.equal(f.w.scrollY,1200);
     assert.match(f.$('assets-summary').textContent,/¥169\.00/);
     assert.match(f.$('account-groups').textContent,/¥120\.00/);
+  } finally {f.dom.window.close();}
+});
+
+test('account list filters by currency and keeps the choice in the URL',async()=>{
+  const f=await fixture({},['*']);
+  try {
+    const select=f.$('asset-currency');
+    assert.ok(select,'资产页应有账户币种筛选');
+    select.value='USD';
+    select.dispatchEvent(new f.w.Event('change'));
+    const ids=[...f.$('account-groups').querySelectorAll('[data-account-id]')].map(node=>node.dataset.accountId);
+    assert.deepEqual(ids,['usd']);
+    assert.equal(new f.w.URL(f.w.location.href).searchParams.get('accountCurrency'),'USD');
+    assert.match(select.textContent,/CNY（1）/);
+    assert.match(select.textContent,/USD（1）/);
   } finally {f.dom.window.close();}
 });

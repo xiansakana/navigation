@@ -44,6 +44,19 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     }).join('');
   }
   function populate(id, values, empty) { const selected = $(id).value; $(id).innerHTML = options(values, selected, empty); }
+  function currencyChoices(counts, label) {
+    const values = [...new Set([...currencies, ...Object.keys(counts || {})])].map(c => ({ value:c, label:c + '（' + ((counts || {})[c] || 0) + '）' }));
+    const total = Object.values(counts || {}).reduce((sum, n) => sum + n, 0);
+    return { values, empty:label + '（' + total + '）' };
+  }
+  function syncCurrencyUrl() {
+    const url = new URL(location.href);
+    const selected = $('currency').value || analysis?.query?.().currency || '';
+    if (selected) url.searchParams.set('currency', selected); else url.searchParams.delete('currency');
+    const accountCurrency = $('asset-currency')?.value || '';
+    if (accountCurrency) url.searchParams.set('accountCurrency', accountCurrency); else url.searchParams.delete('accountCurrency');
+    history.replaceState(null, '', url);
+  }
   function showError(message) { const node = $('error'); node.textContent = message; node.classList.remove('hidden'); }
   function query() {
     const p = new URLSearchParams();
@@ -163,13 +176,20 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
   function assetGroups() {
     const grouped = {};
     const selectedGroup = state.accountGroups.some(g => g.name === $('asset-group').value) ? $('asset-group').value : '';
-    for (const a of state.accounts) if ((!a.archived || $('show-archived-accounts').checked) && (!selectedGroup || a.group === selectedGroup) && (!$('asset-search').value || (a.name + ' ' + a.note).toLowerCase().includes($('asset-search').value.toLowerCase()))) (grouped[a.group] ||= []).push(a);
+    const selectedCurrency = $('asset-currency')?.value || '';
+    for (const a of state.accounts) if ((!a.archived || $('show-archived-accounts').checked) && (!selectedGroup || a.group === selectedGroup) && (!selectedCurrency || a.currency === selectedCurrency) && (!$('asset-search').value || (a.name + ' ' + a.note).toLowerCase().includes($('asset-search').value.toLowerCase()))) (grouped[a.group] ||= []).push(a);
     return { grouped, selectedGroup };
   }
   function renderAccounts() {
     $('assets-summary').innerHTML = assetMetricItems().map(assetMetricHtml).join('') || metric('净资产',m(0),'新增账户，建立资产基准');
     const { grouped, selectedGroup } = assetGroups();
     $('asset-group').innerHTML = options(state.accountGroups.map(g => g.name),selectedGroup,'全部分组');
+    const assetCounts = state.accounts.reduce((counts, account) => { counts[account.currency] = (counts[account.currency] || 0) + 1; return counts; }, {});
+    const assetCurrencies = Object.keys(assetCounts), assetSelect = $('asset-currency');
+    if (assetSelect) {
+      if (assetCurrencies.length && !assetCurrencies.includes(assetSelect.value)) assetSelect.value = '';
+      populate('asset-currency', assetCurrencies.map(c => ({ value:c, label:c + '（' + assetCounts[c] + '）' })), '全部币种（' + state.accounts.length + '）');
+    }
     $('account-groups').innerHTML = Object.entries(grouped).map(([g,list]) => '<details open class="bk-panel bk-account-group" data-account-group="' + esc(g) + '"><summary>' + esc(g) + ' · ' + list.length + ' 个账户</summary><p class="bk-muted" data-group-total data-group-total-key="' + esc(assetGroupKey(list)) + '">' + assetGroupTotal(list) + '（当前列表余额）</p>' + list.map(a => '<div class="bk-account" data-account-id="' + esc(a.id) + '"><span class="bk-badge">' + esc(a.icon || '◈') + '</span><div class="bk-entry-main"><strong>' + esc(a.name) + (a.balanceSource==='portfolio'?' <small class="bk-muted">证券联动</small>':'') + (a.archived?' <small class="bk-muted">已归档</small>':'') + (!a.included?' <small class="bk-muted">不计入</small>':'') + '</strong><p>' + esc(a.currency + ' · ' + a.accountType + (a.note?' · '+a.note:'')) + '</p>' + (a.creditLimit ? '<p>可用额度 ' + m(a.creditLimit+a.balance,a.currency) + (a.billDay?' · 账单日 '+a.billDay+' 日':'') + (a.dueDay?' · 还款日 '+a.dueDay+' 日':'') + '</p>':'') + '<div class="bk-asset-controls"><button data-account-ledger="' + a.id + '">明细</button>' + (a.investment && (me.permissions.includes('*') || me.permissions.includes('service:stock-manage:edit') || me.permissions.includes('service:stock-manage:accounts:view'))?'<a href="/stock-manage/?accountId='+encodeURIComponent(a.investment.id)+'&showAccounts=1">证券明细／现金核对</a>':'') + (can('accounts:edit')?'<button data-account-edit="' + a.id + '">编辑</button>' + (!a.archived && !a.investment?'<button data-account-adjust="' + a.id + '">核对余额</button>':'') + management.accountActions(a):'') + '</div></div><div class="bk-entry-amount ' + (a.balance<0?'bk-expense':'') + '" data-account-balance="' + esc(a.id) + '" data-balance="' + (a.balance==null?'':esc(String(a.balance))) + ':' + esc(a.currency) + '">' + (a.balance==null?'行情待补齐':m(a.balance,a.currency)) + '</div></div>').join('') + '</details>').join('') || '<p class="bk-empty">暂无账户。可新增账户或导入账户快照。</p>';
   }
   const assetGroupKey = list => list.map(a => a.id + ':' + (a.balance == null ? 'null' : a.balance) + ':' + a.currency).join('|');
@@ -278,6 +298,9 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       window.initQqBookkeeping?.(can,state);
       for(const id of ['add-entry','add-account','add-category'])$(id).disabled=false;
       populate('book',state.books,'所有账本'); populate('category',state.categories,'所有分类'); populate('account',state.accounts.map(a => ({ value:a.id, label:a.name })),'所有账户');
+      const choices = currencyChoices(state.currencyCounts, '全部货币');
+      populate('currency', choices.values, choices.empty);
+      syncCurrencyUrl();
       renderEntries(); renderAccounts(); management.render();accountScope.render(state.analysisScope);
     } catch (e) {
       if (!assetsOnly && seq === loadSequence) showError(errorPrefix + (e.name === 'TimeoutError' ? '请求超时，请刷新页面。' : e.message));
@@ -467,10 +490,11 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if(b.dataset.accountAdjust)openEditor('adjust',state.accounts.find(a=>a.id===b.dataset.accountAdjust));
   });
   for(const id of ['month','book','currency','type','category','account'])$(id).addEventListener('change',()=>{analysis.clearFocus();load();});
+  $('asset-currency')?.addEventListener('change',()=>{renderAccounts();syncCurrencyUrl();});
   let searchTimer; $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(),250);});
   $('reset-filters').onclick=()=>{
     clearTimeout(searchTimer);
-    for(const id of ['book','currency','type','category','account','search'])$(id).value='';
+    for(const id of ['book','currency','type','category','account','search','asset-currency'])if($(id))$(id).value='';
     periods.choose('all');
   };
   $('all-dates').onclick=()=>periods.choose('all'); $('more').onclick=()=>load(true);
@@ -613,7 +637,11 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       me = await (window.portalPage?.user() ?? fetch('/api/me').then(response => response.json()));
       if (me.isGuest || !me.ok) throw new Error('请登录后访问记账模块');
       ui.setOwner(me.dataContext && me.dataContext.scope !== 'self' ? me.dataContext.label : me.username);
-      populate('currency',currencies,'全部货币');$('currency').value='';populate('type',[...types,'余额调整'],'所有类型');$('month').value=now().slice(0,7);
+      const initialParams = new URLSearchParams(location.search);
+      populate('currency',currencies,'全部货币');
+      if (initialParams.get('currency')) $('currency').value = initialParams.get('currency');
+      if (initialParams.get('accountCurrency') && $('asset-currency')) $('asset-currency').value = initialParams.get('accountCurrency');
+      populate('type',[...types,'余额调整'],'所有类型');$('month').value=now().slice(0,7);
       $('extra-filters').open = window.innerWidth > 760;
       for(const [id,p] of [['add-entry','entries:edit'],['add-account','accounts:edit'],['settings','settings:edit'],['import-label','import:edit'],['snapshot-label','accounts:edit'],['export','export:view'],['import-shortcut','import:edit']])$(id).classList.toggle('hidden',!can(p));
       for (const id of ['refresh-fx','refresh-asset-fx']) $(id).classList.toggle('hidden', !can('fx:edit'));

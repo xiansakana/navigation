@@ -100,6 +100,10 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
       const settings = await store.settings(uid), fx = effectiveBookkeepingFx(settings);
       const scope = analyticsScope(permittedAccounts || [], settings.analysisScope);
       const excluded = new Set(scope.excludedAccountIds);
+      const countable = await store.entries(uid, { ...entryFilter, currency: '' });
+      const counted = url.searchParams.get('analysisScope') === '1' ? scopedBills(countable, excluded) : countable;
+      const currencyCounts = {};
+      for (const item of counted) currencyCounts[item.currency] = (currencyCounts[item.currency] || 0) + 1;
       const listed = (await store.entries(uid, entryFilter)).map(history.enrich);
       const entries = url.searchParams.get('analysisScope') === '1' ? scopedBills(listed, excluded) : listed;
       const balances = await ledgerForAccount(backend, uid, allOriginal, ledgerAccount, history.quote, session);
@@ -137,7 +141,7 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
         accounts: accounts || [], settings: permittedAccounts ? settings : { ...settings, analysisScope: undefined }, fx, analysisScope: scope,
         analysis: canBookkeep(session, 'analysis:view') ? calculation : null,
         categoryTree: canBookkeep(session, 'categories:view') ? await store.catalog.list(uid) : [], accountGroups: accountsVisible ? await store.catalog.groupList(uid) : [],
-        books: [...new Set(all.map(e => e.book))], categories: [...new Set(all.map(e => e.category))],
+        books: [...new Set(all.map(e => e.book))], categories: [...new Set(all.map(e => e.category))], currencyCounts,
         months: [...new Set(all.map(e => e.date.slice(0, 7)))].sort().reverse() });
     }
     if (route === '/accounts' && method === 'GET') return json(res, 200, { ok: true, accounts: publicAccounts(await store.accounts(uid), session) });
