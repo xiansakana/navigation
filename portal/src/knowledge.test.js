@@ -210,6 +210,24 @@ test('document status counts span pages and selected statuses but respect owner,
   assert.deepEqual(other.payload.statusCounts, { uploading: 1 });
 }));
 
+test('document list filters by summary backend without losing per-backend or matching status counts', async () => fixture(async ({ call, store, db }) => {
+  const codex = store.create('a', upload({ title: '甲', backend: 'codex' }));
+  const gemini = store.create('a', upload({ title: '乙', backend: 'gemini' }));
+  store.create('a', upload({ title: '丙', backend: 'openai' }));
+  db.prepare("UPDATE knowledge_documents SET status='ready' WHERE id=?").run(codex.id);
+  db.prepare("UPDATE knowledge_documents SET status='failed' WHERE id=?").run(gemini.id);
+  const all = await call('/documents');
+  assert.deepEqual(all.payload.backendCounts, { codex: 1, gemini: 1, openai: 1 });
+  const selected = await call('/documents?backend=gemini');
+  assert.equal(selected.payload.total, 1);
+  assert.deepEqual(selected.payload.documents.map(d => d.id), [gemini.id]);
+  assert.deepEqual(selected.payload.statusCounts, { failed: 1 });
+  assert.deepEqual(selected.payload.backendCounts, { codex: 1, gemini: 1, openai: 1 });
+  const status = await call('/documents?backend=gemini&status=ready');
+  assert.equal(status.payload.total, 0);
+  assert.equal((await call('/documents?backend=unknown')).status, 400);
+}));
+
 test('source duplicates are blocked across preview, legacy import and file upload before network or disk checks, without leaking another owner', async () => fixture(async ({ call, store, db }) => {
   const sourceUrl = 'http://m.bilibili.com/video/BV1LTpi69Efh?p=1&share_source=copy';
   const saved = store.create('a', upload({ sourceUrl }));

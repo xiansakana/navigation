@@ -9,7 +9,7 @@ import { getKnowledgeDatabase } from './knowledge-runtime.js';
 import { createPostgresKnowledgeStore } from './knowledge-postgres-store.js';
 import { storageConfig } from './knowledge-storage.js';
 import { hasPermission } from './rbac.js';
-import { createKnowledgeStore, CHUNK_BYTES, MAX_VIDEO_BYTES, MODEL_FIELDS } from './knowledge-store.js';
+import { createKnowledgeStore, CHUNK_BYTES, MAX_VIDEO_BYTES, MODEL_FIELDS, backendName } from './knowledge-store.js';
 import { sendWorkerPackage } from './knowledge-worker-package.js';
 import { sendWorkerExe } from './knowledge-worker-exe.js';
 import { inspectBilibili, inspectBilibiliQuality, qualityLabel } from './knowledge-bilibili.js';
@@ -227,11 +227,15 @@ async function knowledgeApi(req, res, url, session, json) {
       const accepted = results.filter(r => r.accepted).length;
       return json(res, 202, { ok: true, accepted, skipped: results.length - accepted, results });
     }
-    if (route === '/documents' && method === 'GET') return json(res, 200, { ok: true, ...await store.list(uid, {
-      search: url.searchParams.get('search') || '', topic: url.searchParams.get('topic') || '', status: url.searchParams.get('status') || '',
-      offset: Math.floor(Math.min(100000, Math.max(0, Number(url.searchParams.get('offset')) || 0))), limit: 30,
-      includeTranscript: canKnowledge(session, 'transcript:view')
-    }) });
+    if (route === '/documents' && method === 'GET') {
+      const backend = url.searchParams.get('backend') || '';
+      if (backend) backendName(backend);
+      return json(res, 200, { ok: true, ...await store.list(uid, {
+        search: url.searchParams.get('search') || '', topic: url.searchParams.get('topic') || '', status: url.searchParams.get('status') || '', backend,
+        offset: Math.floor(Math.min(100000, Math.max(0, Number(url.searchParams.get('offset')) || 0))), limit: 30,
+        includeTranscript: canKnowledge(session, 'transcript:view')
+      }) });
+    }
     if (route === '/documents' && method === 'POST') {
       const input = await body(req, 8192);
       if (!canKnowledge(session, 'process:edit')) return json(res, 403, { ok: false, error: '上传视频还需生成笔记权限' });

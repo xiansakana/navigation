@@ -158,13 +158,18 @@ function renderList() {
 }
 async function load(offset, quiet = false) {
   const [result] = await Promise.all([
-    quiet ? notePager.refresh() : notePager.load({ search: $('search').value, topic: $('topic-filter').value, status: $('status-filter').value }, offset),
+    quiet ? notePager.refresh() : notePager.load({ search: $('search').value, topic: $('topic-filter').value, status: $('status-filter').value, backend: $('backend-filter')?.value || '' }, offset),
     prepareNotesView()
   ]);
   if (!result) return;
   if (result.offset !== state.offset || result.filterChanged) $('documents').scrollTop = 0;
   state.offset = result.offset; state.documents = result.documents; state.total = result.total;
   state.statusCounts = result.statusCounts || {};
+  const backendCounts = result.backendCounts || {}, backendLabels = { codex: 'Codex CLI', openai: '兼容 API', gemini: 'Gemini API' };
+  for (const option of $('backend-filter')?.options || []) {
+    const count = option.value ? backendCounts[option.value] || 0 : Object.values(backendCounts).reduce((sum, n) => sum + n, 0);
+    option.textContent = (option.value ? backendLabels[option.value] : '全部总结方式') + '（' + count + '）';
+  }
   const statusLabels = { '': '全部状态', ready: '已生成', queued: '等待处理', processing: '处理中', failed: '失败', uploading: '上传中', importing: '链接下载中' };
   for (const option of $('status-filter').options) {
     const count = option.value ? state.statusCounts[option.value] || 0 : Object.values(state.statusCounts).reduce((sum, n) => sum + n, 0);
@@ -389,6 +394,7 @@ bindVideoDrop({ zone: $('video-drop'), input: $('video-file'), busy: () => state
 $('upload-form').addEventListener('reset', () => { text('selected-video', '支持拖拽或多选视频，每批最多100个'); queueMicrotask(() => linkImport.reset()); });
 $('search-form').onsubmit = event => { event.preventDefault(); load(0).catch(error); };
 $('topic-filter').onchange = $('status-filter').onchange = () => load(0).catch(error);
+if ($('backend-filter')) $('backend-filter').onchange = () => load(0).catch(error);
 $('notes-prev').onclick = () => { if (can('notes:view')) load(state.offset - 30).catch(error); };
 $('notes-next').onclick = () => { if (can('notes:view')) load(state.offset + 30).catch(error); };
 $('batch-all').onclick = () => { for (const d of state.documents) if (d.status === 'ready' && state.selected.size < 100) state.selected.set(d.id, d.revision); renderList(); };

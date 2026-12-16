@@ -79,14 +79,19 @@ export function createPostgresKnowledgeDocuments(db) {
         return get(uid, id, client);
       });
     },
-    async list(uid, { search = '', topic = '', status = '', offset = 0, limit = 30, includeTranscript = true } = {}) {
+    async list(uid, { search = '', topic = '', status = '', backend = '', offset = 0, limit = 30, includeTranscript = true } = {}) {
       await expireKnowledgeLeases(db, uid);
       return db.transaction(async client => {
         const pattern = '%' + String(search).slice(0, 120).replace(/[A-Z]/g, letter => letter.toLowerCase()).replace(/[!%_]/g, '!$&') + '%';
         const searchFields = ['title', 'notes', 'tags_json', ...(includeTranscript ? ['transcript_json'] : [])];
-        const where = `d.user_id=$1 AND d.status<>'deleting' AND ($3='' OR d.topic=$3)
+        const baseWhere = `d.user_id=$1 AND d.status<>'deleting' AND ($3='' OR d.topic=$3)
           AND (${searchFields.map(field => `translate(d.${field},'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz') LIKE $2 ESCAPE '!'`).join(' OR ')})`;
-        const params = [uid, pattern, String(topic).slice(0, 60)];
+        const baseParams = [uid, pattern, String(topic).slice(0, 60)];
+        const backendCountsResult = await client.query(`SELECT d.backend,count(*) AS count FROM navigation.knowledge_documents d
+          WHERE ${baseWhere} GROUP BY d.backend`, baseParams);
+        const backendCounts = Object.fromEntries(backendCountsResult.rows.map(row => [row.backend, Number(row.count)]));
+        const where = baseWhere + ` AND ($4='' OR d.backend=$4)`;
+        const params = [...baseParams, backend ? backendName(backend) : ''];
         const counts = await client.query(`SELECT d.status,count(*) AS count FROM navigation.knowledge_documents d
           WHERE ${where} GROUP BY d.status`, params);
         const statusCounts = Object.fromEntries(counts.rows.map(row => [row.status, Number(row.count)]));
@@ -95,15 +100,15 @@ export function createPostgresKnowledgeDocuments(db) {
           d.mime_type,d.fingerprint,d.backend,d.model_settings_json,d.status,d.stage,d.processing_phase,d.progress,d.error,d.duration,d.language,
           substr(d.notes,1,240) AS notes,'[]' AS transcript_json,'[]' AS frames_json,d.provenance_json,d.revision,d.attempt,d.created_at,d.updated_at,
           jsonb_array_length(d.frames_json::jsonb) AS frame_count,jsonb_array_length(d.transcript_json::jsonb) AS segment_count,${relatedFields}
-          FROM navigation.knowledge_documents d ${related} WHERE ${where} AND ($4='' OR d.status=$4)
-          ORDER BY d.updated_at DESC,d.id LIMIT $5 OFFSET $6`, [...params, status, limit, offset]);
+          FROM navigation.knowledge_documents d ${related} WHERE ${where} AND ($5='' OR d.status=$5)
+          ORDER BY d.updated_at DESC,d.id LIMIT $6 OFFSET $7`, [...params, status, limit, offset]);
         const documents = rows.map(row => {
           const { notes, transcript, frames, ...document } = read(row);
           return { ...document, preview: notes.replace(/[#*`>]/g, '').slice(0, 180), frameCount: row.frame_count, segmentCount: row.segment_count };
         });
         const topics = await client.query(`SELECT topic,count(*) AS count FROM navigation.knowledge_documents
           WHERE user_id=$1 AND topic<>'' GROUP BY topic ORDER BY topic COLLATE "C"`, [uid]);
-        return { documents, total, offset, limit, topics: topics.rows.map(row => ({ ...row, count: Number(row.count) })), statusCounts };
+        return { documents, total, offset, limit, topics: topics.rows.map(row => ({ ...row, count: Number(row.count) })), statusCounts, backendCounts };
       }, { readOnly: true });
     },
   };

@@ -218,12 +218,14 @@ function initializeKnowledgeStore(db) {
         .run(uid, workerId, time, label, capabilities);
       db.prepare('DELETE FROM knowledge_worker_instances WHERE user_id=? AND last_seen<?').run(uid, new Date(Date.now() - 7 * 86400000).toISOString());
     },
-    list(uid, { search = '', topic = '', status = '', offset = 0, limit = 30, includeTranscript = true } = {}) {
+    list(uid, { search = '', topic = '', status = '', backend = '', offset = 0, limit = 30, includeTranscript = true } = {}) {
       expire(uid);
       const pattern = '%' + String(search).slice(0, 120).replace(/[!%_]/g, '!$&') + '%';
       let where = "user_id=? AND status<>'deleting' AND (title LIKE ? ESCAPE '!' OR notes LIKE ? ESCAPE '!' OR tags_json LIKE ? ESCAPE '!'" + (includeTranscript ? " OR transcript_json LIKE ? ESCAPE '!'" : '') + ')';
       const args = [uid, pattern, pattern, pattern, ...(includeTranscript ? [pattern] : [])];
       if (topic) { where += ' AND topic=?'; args.push(String(topic).slice(0, 60)); }
+      const backendCounts = Object.fromEntries(db.prepare('SELECT backend,count(*) AS count FROM knowledge_documents WHERE ' + where + ' GROUP BY backend').all(...args).map(row => [row.backend, row.count]));
+      if (backend) { where += ' AND backend=?'; args.push(backendName(backend)); }
       const statusCounts = Object.fromEntries(db.prepare('SELECT status,count(*) AS count FROM knowledge_documents WHERE ' + where + ' GROUP BY status').all(...args).map(row => [row.status, row.count]));
       if (status) { where += ' AND status=?'; args.push(status); }
       const total = db.prepare('SELECT count(*) AS n FROM knowledge_documents WHERE ' + where).get(...args).n;
@@ -233,7 +235,7 @@ function initializeKnowledgeStore(db) {
         FROM knowledge_documents WHERE ` + where + ' ORDER BY updated_at DESC,id LIMIT ? OFFSET ?').all(...args, limit, offset)
         .map(row => { const { notes, transcript, frames, ...d } = read(row); return { ...d, preview: notes.replace(/[#*`>]/g, '').slice(0, 180), frameCount: row.frame_count, segmentCount: row.segment_count }; });
       const topics = db.prepare("SELECT topic,count(*) AS count FROM knowledge_documents WHERE user_id=? AND topic<>'' GROUP BY topic ORDER BY topic").all(uid);
-      return { documents, total, offset, limit, topics, statusCounts };
+      return { documents, total, offset, limit, topics, statusCounts, backendCounts };
     },
     duplicateSource(uid, url, options) { return findSourceDuplicate(db, uid, url, options); },
     create(uid, raw, { queueId = '' } = {}) {
