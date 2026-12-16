@@ -19,8 +19,10 @@ services:
       - listen_addresses=127.0.0.1
       - -c
       - shared_buffers=32MB
+      # 八个服务各有一个最大 8 连接的连接池，20 个槽位连同 3 个超级用户保留位
+      # 会在业务同时活动时耗尽，导致 Portal 权限读取报 RBAC_DB_UNAVAILABLE。
       - -c
-      - max_connections=20
+      - max_connections=50
     healthcheck:
       test: [CMD, pg_isready, -h, 127.0.0.1, -U, navigation_db_admin, -d, navigation]
       interval: 5s

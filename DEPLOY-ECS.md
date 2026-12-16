@@ -28,7 +28,7 @@ Portal 通过 `navigation-piclist-config.socket` 保存当前上传配置，并�
 
 AList 网盘模块已移除。部署 Portal 时会从 `portal/config.json` 清除旧服务入口，重启并验收 Portal 后停止并移除 `alist` 容器、未被其他容器使用的 AList 标记镜像和空的 AList Docker 网络，并删除 AList 专用的 `.env` 与 `tokens.env`。为避免误删用户文件，旧目录 `/opt/navigation/alist/data` 和 `/opt/navigation/alist/files` 会保留在 ECS，但不再被容器挂载或服务访问；确认不需要恢复后再单独清理。知识库的 115 归档由独立的回环 OpenList 服务提供，仍使用本机 `127.0.0.1:15244`。
 
-PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。
+PostgreSQL 的镜像定义在 `shared/db/postgres/compose.yml`。先用 `docker compose -f shared/db/postgres/compose.yml build postgres` 构建，再在数据库维护时段运行 `docker compose -f shared/db/postgres/compose.yml up -d --wait postgres`。维护前备份数据库，维护后确认各业务服务的就绪接口。连接槽位按多服务连接池预留 50 个（另有 3 个超级用户保留位）；修改 `max_connections` 需要重建容器，维护后核对 `show max_connections`、容器健康状态和 Portal 就绪接口。
 
 使用 `--only postgres-backup-role` 为 115 备份配置 `navigation_backup` 的完整只读导出权限。该操作沿用已有的 libpq 服务和凭据。恢复到新实例后先安装该角色授权，再运行备份并核对上传回执。
 
