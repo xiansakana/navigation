@@ -56,10 +56,11 @@ test('history falls back, caches successes, and retries failures', async () => {
   assert.throws(() => parseCnyHistory({ data: { sz159509: { qfqday: rows.slice(0, 59) } } }, 'tencent'), /不足60/);
 });
 
-test('percentage renderer keeps unavailable values distinct from a true zero', () => {
-  const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  const fn = source.match(/function fmtPct\(n, digits = 2\) \{[\s\S]*?\n\}/)[0];
-  const format = vm.runInNewContext(`(${fn})`);
+test('Vue percentage formatter keeps unavailable values distinct from a true zero', () => {
+  const source = readFileSync(new URL('../../stock-manage/src/client/dip-format.ts', import.meta.url), 'utf8');
+  const fn = source.match(/export function fmtPct\(n: any, digits = 2\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(fn, 'Vue percentage formatter exists');
+  const format = vm.runInNewContext(`(${fn.replace(/^export /, '').replace('n: any', 'n')})`);
   for (const value of [null, undefined, '', NaN]) assert.equal(format(value), '—');
   assert.equal(format(0), '0.00%');
   assert.equal(format(-25), '-25.00%');
