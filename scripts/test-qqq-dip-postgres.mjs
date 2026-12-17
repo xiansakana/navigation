@@ -39,7 +39,8 @@ await withTestDatabase(async ({ url, client, pg }) => {
     await store.markExecuted('T1', { usd: 12, cashUsd: 12, cashCny: 0, complete: false });
     assertEqual(store.getRound().executed.T1.usd, 12, '执行记录');
 
-    const { rows: [row] } = await client.query("SELECT data FROM navigation.qqq_dip_state WHERE id='default'");
+    // Multi-owner migration made usr_admin the default state owner.
+    const { rows: [row] } = await client.query("SELECT data FROM navigation.qqq_dip_state WHERE id='usr_admin'");
     assert(JSON.parse(row.data).settings.intervalSeconds === 45, '状态行持久化');
 
     const restored = await createPostgresStore(config, pool);
@@ -99,7 +100,7 @@ async function verifyHttpReadiness({ url, client, dir }) {
     assertEqual((await request('/readyz')).status, 503, 'schema 不符时未就绪');
     assertEqual((await request('/api/health')).status, 200, '数据库异常时进程存活');
     assertEqual((await write()).status, 503, 'schema 不符时拒绝写入');
-    const blocked = await client.query("SELECT data FROM navigation.qqq_dip_state WHERE id='default'");
+    const blocked = await client.query("SELECT data FROM navigation.qqq_dip_state WHERE id='usr_admin'");
     assert(!JSON.parse(blocked.rows[0].data).actions.some(row => row.message === 'fixture HTTP write'), '被拒绝的操作没有落库');
     await client.query(fs.readFileSync(migration, 'utf8'));
     assertEqual((await request('/readyz')).status, 200, 'schema 恢复后重新就绪');
