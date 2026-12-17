@@ -1,6 +1,6 @@
 var state = { rbac: null, me: null };
 var tableView;
-var tableViewReady = import('./generated/admin-tables-view.js?v=1').then(function(mod) {
+var tableViewReady = import('./generated/admin-tables-view.js?v=module-roles-20261217').then(function(mod) {
     tableView = mod.mountAdminTables({
         users: document.querySelector('#users-table tbody'),
         roles: document.getElementById('roles-list'),

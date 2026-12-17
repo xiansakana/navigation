@@ -12,6 +12,7 @@ export interface AdminRole {
   name: string;
   description?: string;
   permissions?: string[];
+  moduleRole?: boolean;
 }
 
 export interface AdminMenu {
@@ -53,10 +54,10 @@ export function mountAdminTables(
       + ((role.permissions || []).length > 10 ? ' …' : '');
     return h('article', { key: role.id, class: 'admin-role-card' }, [
       h('div', { class: 'admin-role-head' }, [
-        h('h3', role.name),
+        h('h3', [role.name, role.moduleRole ? h('span', { class: 'admin-badge', title: '内置模块角色，不能删除' }, '系统') : null]),
         h('div', { class: 'admin-actions' }, actions.canEdit('roles') ? [
           h('button', { type: 'button', class: 'btn ghost sm-btn', 'data-edit-role': role.id }, '编辑'),
-          ['role_admin', 'role_user'].includes(role.id) ? null
+          role.moduleRole || ['role_admin', 'role_user'].includes(role.id) ? null
             : h('button', { type: 'button', class: 'btn ghost sm-btn danger', 'data-del-role': role.id }, '删除')
         ] : [h('span', { class: 'sm-muted' }, '只读')])
       ]),

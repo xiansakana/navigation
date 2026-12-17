@@ -8,6 +8,7 @@ import { hasPermission, resolveUserPermissions } from '../../shared/auth/permiss
 export { hasPermission, resolveUserPermissions } from '../../shared/auth/permissions.js';
 import { PORTAL_MODULES, moduleMenu } from './modules.js';
 import { ensureAccessPolicy } from './access-policy.js';
+import { ensureModuleRoles, isModuleRole } from './module-roles.js';
 import crypto from 'node:crypto';
 import { getDatabase } from '../../shared/db/connection.js';
 import { loadRbacBlob, saveRbacBlob, rbacRevision, copyRbac } from '../../shared/db/rbac-store.js';
@@ -295,6 +296,7 @@ function createDefaultRbac(config) {
     };
     ensureGuestAccess(created, config);
     ensureAccessPolicy(created);
+    ensureModuleRoles(created);
     return created;
 }
 
@@ -387,6 +389,7 @@ export function syncRbacPermissions(data, config, { persist = true } = {}) {
     }
     if (!data.userPrefs) data.userPrefs = {};
     ensureGuestAccess(data, config);
+    ensureModuleRoles(data);
     if (persist && JSON.stringify(data) !== before) {
         saveRbac(data);
     }
@@ -610,7 +613,8 @@ export function sanitizeRbac(data) {
                 id: role.id,
                 name: role.name,
                 description: role.description || '',
-                permissions: role.permissions || []
+                permissions: role.permissions || [],
+                moduleRole: isModuleRole(role)
             };
         }),
         menus: (data.menus || []).map(function(menu) {
@@ -688,7 +692,7 @@ export function upsertRole(data, payload) {
 }
 
 export function deleteRole(data, roleId) {
-    if (roleId === 'role_admin' || roleId === 'role_user') {
+    if (roleId === 'role_admin' || roleId === 'role_user' || isModuleRole((data.roles || []).find(function(r) { return r.id === roleId; }))) {
         throw new Error('不能删除内置角色');
     }
     if ((data.users || []).some(function(u) { return (u.roleIds || []).includes(roleId); })) {
