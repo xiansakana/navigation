@@ -502,3 +502,24 @@ cd portal && "/c/Program Files/nodejs/node.exe" ../scripts/build-vue.mjs public/
 **修复**：在 `bookkeeping-app-view.ts` 的 `bk-filters` 中同步加 `asset-currency` select，重新 `npm run build:views`（或单入口 `node ../scripts/build-vue.mjs public/generated src/client/bookkeeping-app-view.ts`）；index.html 仍保留兜底版本。对通过 ID 取节点的启动代码加 `$(id)?.` 兜底，避免兜底 DOM 与 Vue DOM 不一致时整页崩。
 
 **教训**：① 记账/股票管理这类 Vue island 页面，新增按 ID 取用的 DOM 控件必须同时改 `public/*.html` 和 `src/client/*-view.ts`，只改一边线上不会生效；② 排查「元素明明在 HTML 里却取不到」时，要在 Vue mount 之后再查一次真实 DOM，别只看原始 HTML；③ 本地改完 TS 模板要重建 generated 包，部署时 ecs-update.sh 会重新 build，但本地 jsdom 测试用的是本地生成包。
+
+
+## 2026-12-17 · 浏览器验证用户弹窗时用猜坐标点到了「保存」，误改生产用户角色
+
+**现象**：验证"模块角色勾选框是否可见"后，生产账号 `google:saltedfishcj@gmail.com` 的角色从 `[role_guest]` 变成了 17 个 `role_module_*`，且 `role_guest` 被取消。用户数据范围因此可能被放大到全部模块。
+
+**根因**：用户编辑弹窗（`<dialog>`）里角色勾选框很多、需要滚动。我用 `cua_execute` 传了一组**估算的屏幕坐标**去点复选框，其中一次落在了弹窗底部的「保存」按钮上，把当时所有选中状态提交到了 `/api/admin/users`；当时 `role_guest` 恰好已被误点取消、模块角色被误点选中。DOM 节点 id 每次点击后会变（`dom_cua_get_visible_dom` 重新分配），按旧 id 连续点也会 `stale`。
+
+**修复**：点「取消」丢弃弹窗状态后，用事务直接改 PostgreSQL `navigation.rbac_snapshot`：
+
+```sql
+BEGIN;
+SELECT payload, revision FROM navigation.rbac_snapshot WHERE id=1 FOR UPDATE;
+-- JSON.parse(payload)，定位 user.username 后把 roleIds 恢复为 ["role_guest"]
+UPDATE navigation.rbac_snapshot SET payload=$1, revision=revision+1 WHERE id=1;
+COMMIT;
+```
+
+revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失效重载。改完核对全部用户 roleIds 与 module roles 数量（17）无误。
+
+**教训**：① 在带「保存」按钮的表单弹窗里**绝不用猜坐标**点击，要么用 `dom_cua_get_visible_dom` 拿到精确 node_id 逐个点并每次重新抓取，要么只做只读验证（打开看一眼截图就取消）；② 验证"控件是否可见"和"保存功能是否正常"是两件事，前者不需要点保存；③ 生产 RBAC 的权威源是 PostgreSQL（`NAVIGATION_DATABASE_ENGINE=postgres` → `navigation.rbac_snapshot`），本地 `data/navigation.db` 不是；④ 误改用户角色后按 revision 版本机制原子恢复，不要 pm2 restart 碰运气。
