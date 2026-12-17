@@ -533,3 +533,13 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 **修复**：删除 0.172.0~0.177.3 七个旧 Codex 版本（保留 0.177.4 可回滚 + 当前 0.178.0），执行 `npm cache clean --force`、`dnf clean all`、journal vacuum；磁盘 96%→85%，`codex-cli 0.178.0` 与 portal `/readyz` 正常。临时把 `vm.swappiness` 60→10 观察（重启后恢复默认，未写入 sysctl.d）。
 
 **教训**：① 自动升级脚本每次落盘完整 node_modules 必须带保留策略（当前+上一版），否则半年撑爆 40G 系统盘；② 排查「卡」先看 `free -h`/`swapon --show`/`vmstat 1` 的 si/so，再看 `du -xh --max-depth=2 /`，不要只盯应用日志；③ 1.8GiB 机器不要同时跑多个桌面/网关进程，Siyuan 已在 12-15 触发 cgroup OOM；④ 页面耗时区分本机回环（3~30ms）与 Cloudflare 路径（2~4s），两者不是同一个问题。
+
+## 2026-12-17 · 别把 NapCat 依赖的 QQNT 当成可停的「QQ 桌面」进程
+
+**现象**：排查卡顿给出优化建议时，看到 `/opt/QQ/qq --no-sandbox -q 2942493314` 及其 Node 子进程常驻，误当成「有人开的桌面 QQ 聊天窗口」，建议不需要就停掉省内存。
+
+**根因**：该进程是 `navigation-napcat` 容器（`image: navigation-napcat:jammy-security`，`./ntqq:/app/.config/QQ` 配置挂载）里的 QQNT 客户端。NapCat 以它为 QQ 协议端，`qq-bot`（`ws://127.0.0.1:3001`）再通过 NapCat 收发消息；停掉它等于停掉整条 QQ 机器人链路。父进程链是 `bash entrypoint.sh` → `/opt/QQ/qq`，cgroup 属于 containerd，不是登录会话里的桌面应用。
+
+**修复**：没有执行停止；更正为「只有确认不再需要 NapCat / qq-bot 时才考虑停这个容器，否则必须保留」。
+
+**教训**：给「停进程省资源」类建议前，先看 `ps -o pid,ppid,cmd` 的父进程链、`/proc/<pid>/cgroup` 和对应 docker-compose，确认它是独立应用还是某个服务的必需依赖；容器里跑的 GUI 进程不等于人工桌面应用。
