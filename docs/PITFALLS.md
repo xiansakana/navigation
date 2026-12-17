@@ -553,3 +553,17 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 **处理**：当前任务等其完成；根治方向是把分片上传改为 `fs.createReadStream` + `ReadableStream` 流式提交，或把上传 worker 从 portal 进程拆出，避免大 buffer 分配阻塞事件循环。
 
 **教训**：① 小内存机器判断「卡」要看进程级周期突发（`pidstat -u 1 -p <pid>`），整机平均 CPU 会掩盖问题；② 大文件上传避免 `Buffer.alloc(块大小)` + Blob/FormData 二次拷贝，优先流式；③ 磁盘/网络都没打满时，先怀疑 CPU 突发与内存抖动。
+
+## 2026-12-17 · Gemini 视频分段 503 后原地重试，第二次请求挂起被误判为任务失败
+
+**现象**：知识库任务「盲派教你看暗象｜暗夹的含义与用法」（`7e8e813d3cb42f9dc158c4ea92327e57`，10 分钟 1080p）反复失败，最终错误是 `Gemini 第 2 段证据响应超时，重试时会保留已完成的分段`；用户手动重试到 attempt=11，历史成功任务也普遍需要 2~10 次尝试。
+
+**根因**：服务器实测同一视频第 2 段证据请求，`gemini-3.5-flash-lite` 直接返回 `503 This model is currently experiencing high demand`（13.7 秒）；代码对生成请求的 503 只等 4 秒后用**同一模型**再试一次，第二次请求容易长时间挂起，撞上 180 秒 `AbortSignal.timeout`。这个超时只被包装成普通 `Error`，没有 `circuit` 标记，因此 `runGeminiJob` 走 `store.fail()` 把任务判成失败，用户必须点重试；而超时不写冷却，下一次 `claim()` 又选回同一个过载模型，形成死循环。
+
+**修复**：提交 `4e45206 fix(knowledge): fall back when Gemini segment requests stall`，部署 `--only portal`：
+- `GENERATE_TIMEOUT_MS` 180s→300s，字幕转写 90s→180s；
+- 生成请求返回 503 时不再原地重试，直接抛带 `circuit:true` 的错误，`pauseGeminiJob()` 把任务退回队列并冷却该模型，`claim()` 立即选择备用模型；
+- 请求超时/连接中断也标记为 `circuit:true`（连接中断按账号级 `*` 冷却），自动续跑而非判死；
+- 新增 2 个单测：503 只发一次请求、超时错误带熔断标记；`knowledge-gemini.test.js` 11/11 通过。
+
+**教训**：① 模型侧 503 表示「现在别用这个模型」，不要短延迟重试同一个模型，应直接交给多模型熔断调度；② 任何 `AbortSignal.timeout` 产生的错误都要显式继承现有熔断语义，否则会绕过自动续跑变成用户可见失败；③ 诊断「总是失败」要同时看任务 `error`、`attempt`、冷却表 strikes 和**真实视频分段请求**的状态码——简单文本请求 200 不代表视频分段请求可用。
