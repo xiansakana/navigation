@@ -7,7 +7,7 @@ import { CompanyMonitor } from './company-monitor.js';
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
 import { loadPostgresCompanyMonitorSnapshot, savePostgresCompanyMonitorSnapshot } from './company-monitor-store.js';
-import { maskWatcherForClient, mergeWatcherConfig, normalizeCompanyWatchers } from './watchers.js';
+import { maskWatcherForClient, mergeWatcherConfig, normalizeCompanyWatchers, requestOwner, watchersForOwner, mergeOwnedWatchers } from './watchers.js';
 import { loadCompanyDetails } from './company-details.js';
 import { createCompanyDetailsHistoryStore, recordCompanyHistory } from './company-details-history.js';
 import {
@@ -93,33 +93,51 @@ function stopHistoryScheduler() {
 var authorize = createAuthGuard(getConfig);
 var serveStatic = createStaticHandler(PUBLIC_DIR, SHARED_DIR);
 
+function ownedState(state, owner) {
+    if (!owner) return state;
+    const ids = new Set(watchersForOwner(config.company?.watchers, owner).map(function(w) { return w.id; }));
+    if (!ids.size) return null;
+    const watchers = (state.watchers || []).filter(function(w) { return ids.has(w.id); });
+    const applications = (state.applications || []).filter(function(a) { return ids.has(a.watcherId); });
+    return { ...state, checks: watchers.reduce(function(s, w) { return s + (w.checks || 0); }, 0),
+        apps: watchers.reduce(function(s, w) { return s + (w.apps || 0); }, 0), watchers, applications };
+}
+function ownedApplications(applications, owner) {
+    if (!owner) return applications;
+    const ids = new Set(watchersForOwner(config.company?.watchers, owner).map(function(w) { return w.id; }));
+    return (applications || []).filter(function(a) { return ids.has(a.watcherId); });
+}
+
 ['state', 'applications', 'error'].forEach(function(eventName) {
     companyMonitor.on(eventName, function(data) {
-        if (eventName === 'state') sse.broadcast('company', data);
-        else if (eventName === 'applications') sse.broadcast('companyApps', data);
-        else if (eventName === 'error') sse.broadcast('error', { source: 'company', message: data });
+        if (eventName === 'state') sse.broadcastOwned('company', function(owner) { return ownedState(data, owner); }, data);
+        else if (eventName === 'applications') sse.broadcastOwned('companyApps', function(owner) { return ownedApplications(data, owner); }, data);
+        else if (eventName === 'error') sse.broadcastOwned('error', function() { return { source: 'company', message: data }; }, { source: 'company', message: data });
     });
 });
 
 async function handleApi(req, res) {
     var url = new URL(req.url, 'http://127.0.0.1');
+    var owner = requestOwner(req);
+    var ownWatchers = function() { return watchersForOwner(config.company?.watchers, owner); };
 
     if (req.method === 'GET' && url.pathname === '/api/state') {
+        var state = ownedState(companyMonitor.getState(), owner);
         return json(res, 200, {
             ok: true,
             config: {
                 company: {
                     intervalSeconds: config.company?.intervalSeconds,
-                    watchers: (config.company?.watchers || []).map(maskWatcherForClient)
+                    watchers: ownWatchers().map(maskWatcherForClient)
                 },
                 notify: maskNotifyForClient(config.notify)
             },
-            company: companyMonitor.getState()
+            company: state || { ...companyMonitor.getState(), watchers: [], applications: [], checks: 0, apps: 0 }
         });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/company/details') {
-        var watchers = normalizeCompanyWatchers(config);
+        var watchers = normalizeCompanyWatchers(owner ? { company: { watchers: ownWatchers() } } : config);
         var watcherId = url.searchParams.get('watcherId');
         var watcher = watcherId
             ? watchers.find(function(item) { return item.id === watcherId; })
@@ -144,25 +162,36 @@ async function handleApi(req, res) {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/events') {
-        return sse.attach(req, res, [
-            { event: 'company', data: companyMonitor.getState() },
-            { event: 'companyApps', data: companyMonitor.applications }
-        ]);
+        var fullState = companyMonitor.getState(), fullApps = companyMonitor.applications;
+        return sse.attach(req, res, function(roomOwner) {
+            if (!roomOwner) return [
+                { event: 'company', data: fullState },
+                { event: 'companyApps', data: fullApps }
+            ];
+            return [
+                { event: 'company', data: ownedState(fullState, roomOwner) || { ...fullState, watchers: [], applications: [], checks: 0, apps: 0 } },
+                { event: 'companyApps', data: ownedApplications(fullApps, roomOwner) }
+            ];
+        }, owner);
     }
 
     if (req.method === 'POST' && url.pathname === '/api/config') {
         try {
             var body = await readJson(req);
             if (body.company) {
-                var prevCompanyWatchers = config.company?.watchers || [];
-                config.company = { ...config.company, ...body.company };
+                var prevWatchers = config.company?.watchers || [];
+                var prevOwn = watchersForOwner(prevWatchers, owner);
+                var nextConfig = { ...body.company };
+                delete nextConfig.intervalSeconds;
+                delete nextConfig.autoStart;
                 if (Array.isArray(body.company.watchers)) {
-                    config.company.watchers = body.company.watchers.map(function(watcher, index) {
-                        var prev = prevCompanyWatchers.find(function(item) { return item.id === watcher.id; })
-                            || prevCompanyWatchers[index]
+                    var mergedOwn = body.company.watchers.map(function(watcher, index) {
+                        var prev = prevOwn.find(function(item) { return item.id === watcher.id; })
+                            || prevOwn[index]
                             || {};
-                        return mergeWatcherConfig({ ...watcher, notify: prev.notify || watcher.notify }, prev, config.tornApiKey);
+                        return mergeWatcherConfig({ ...watcher, notify: prev.notify || watcher.notify }, prev, config.tornApiKey, owner);
                     });
+                    config.company = { ...config.company, watchers: mergeOwnedWatchers(prevWatchers, mergedOwn, owner) };
                 }
             }
             saveServiceConfig('company', config);
@@ -177,6 +206,7 @@ async function handleApi(req, res) {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/company/start') {
+        if (owner && !ownWatchers().length) return json(res, 403, { ok: false, error: '请先添加你自己的监听账号' });
         try {
             config.company = { ...config.company, autoStart: true };
             saveServiceConfig('company', config);

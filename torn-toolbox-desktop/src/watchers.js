@@ -54,7 +54,7 @@ function mergeWatcherNotify(incoming, previous) {
     };
 }
 
-export function mergeWatcherConfig(incoming, previous, fallbackApiKey) {
+export function mergeWatcherConfig(incoming, previous, fallbackApiKey, ownerId) {
     var prev = previous || {};
     var apiKey = (incoming.apiKey && String(incoming.apiKey).trim())
         ? incoming.apiKey.trim()
@@ -67,6 +67,9 @@ export function mergeWatcherConfig(incoming, previous, fallbackApiKey) {
         label: incoming.label || prev.label || '未命名',
         enabled: incoming.enabled !== false,
         apiKey: apiKey,
+        // ownerId is assigned by the server from the authenticated Portal identity,
+        // never from the incoming payload. Preserve an existing owner when no identity is supplied.
+        ownerId: ownerId || prev.ownerId || '',
         notify: mergeWatcherNotify(incoming, prev)
     };
 }
@@ -76,6 +79,7 @@ export function maskWatcherForClient(watcher) {
         id: watcher.id,
         label: watcher.label,
         enabled: watcher.enabled !== false,
+        ownerId: watcher.ownerId || '',
         hasApiKey: !!(watcher.apiKey && String(watcher.apiKey).trim()),
         apiKey: watcher.apiKey ? '***' + String(watcher.apiKey).slice(-4) : '',
         notify: {
@@ -99,6 +103,7 @@ export function normalizeCompanyWatchers(config) {
                     id: w.id || 'w-' + Math.random().toString(36).slice(2, 8),
                     label: w.label || '未命名',
                     apiKey: (w.apiKey || '').trim(),
+                    ownerId: w.ownerId || '',
                     notify: w.notify || {}
                 };
             })
@@ -109,6 +114,7 @@ export function normalizeCompanyWatchers(config) {
             id: 'default',
             label: '默认',
             apiKey: config.tornApiKey.trim(),
+            ownerId: '',
             notify: config.notify || {}
         }];
     }
@@ -133,6 +139,7 @@ export function normalizeUndercutWatchers(config) {
                     id: w.id || 'w-' + Math.random().toString(36).slice(2, 8),
                     label: w.label || '未命名',
                     apiKey: (w.apiKey || '').trim(),
+                    ownerId: w.ownerId || '',
                     watchBazaar: w.watchBazaar !== false,
                     watchItemMarket: w.watchItemMarket !== false,
                     selectedItems: selectedItems,
@@ -146,6 +153,7 @@ export function normalizeUndercutWatchers(config) {
             id: 'default',
             label: '默认',
             apiKey: config.tornApiKey.trim(),
+            ownerId: '',
             watchBazaar: legacy.watchBazaar !== false,
             watchItemMarket: legacy.watchItemMarket !== false,
             selectedItems: legacy.selectedItems || [],
@@ -155,8 +163,8 @@ export function normalizeUndercutWatchers(config) {
     return [];
 }
 
-export function mergeUndercutWatcherConfig(incoming, previous, fallbackApiKey) {
-    var base = mergeWatcherConfig(incoming, previous, fallbackApiKey);
+export function mergeUndercutWatcherConfig(incoming, previous, fallbackApiKey, ownerId) {
+    var base = mergeWatcherConfig(incoming, previous, fallbackApiKey, ownerId);
     var prev = previous || {};
     return {
         ...base,
@@ -180,4 +188,22 @@ export function maskUndercutWatcherForClient(watcher) {
         selectedItems: watcher.selectedItems || [],
         selectedItemIds: (watcher.selectedItems || []).map(function(item) { return item.id; })
     };
+}
+
+// Portal identity is injected as x-portal-user-id. When absent (standalone desktop
+// use), ownerId is empty and legacy watchers remain fully visible.
+export function requestOwner(req) {
+    return String(req.headers?.['x-portal-user-id'] || '');
+}
+
+export function watchersForOwner(watchers, ownerId) {
+    if (!ownerId) return Array.isArray(watchers) ? watchers : [];
+    return (Array.isArray(watchers) ? watchers : []).filter(function(w) { return w && (w.ownerId || '') === ownerId; });
+}
+
+export function mergeOwnedWatchers(existing, incoming, ownerId) {
+    var others = (Array.isArray(existing) ? existing : []).filter(function(w) {
+        return !w || (w.ownerId || '') !== ownerId;
+    });
+    return others.concat(Array.isArray(incoming) ? incoming : []);
 }

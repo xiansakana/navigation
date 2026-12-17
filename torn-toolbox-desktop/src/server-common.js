@@ -112,20 +112,36 @@ export function denyAccess(res) {
 
 export function createSseBroadcaster() {
     var sseClients = new Set();
+    var send = function(client, event, data) {
+        client.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
+    };
     return {
         clients: sseClients,
         broadcast: function(event, data) {
-            var payload = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
-            sseClients.forEach(function(client) { client.write(payload); });
+            sseClients.forEach(function(client) { send(client, event, data); });
         },
-        attach: function(req, res, initialEvents) {
+        // Owner-scoped broadcast: `dataForOwner(ownerId)` returns the payload for
+        // that room, or null to skip. Clients without an owner (standalone) get the
+        // unfiltered payload so local desktop use is unchanged.
+        broadcastOwned: function(event, dataForOwner, fallback) {
+            sseClients.forEach(function(client) {
+                var owner = client.__portalOwner || '';
+                var data = owner ? dataForOwner(owner) : fallback;
+                if (data !== null && data !== undefined) send(client, event, data);
+            });
+        },
+        attach: function(req, res, initialEvents, ownerId) {
             res.writeHead(200, {
                 'Content-Type': 'text/event-stream; charset=utf-8',
                 'Cache-Control': 'no-cache',
                 Connection: 'keep-alive'
             });
-            (initialEvents || []).forEach(function(item) {
-                res.write('event: ' + item.event + '\ndata: ' + JSON.stringify(item.data) + '\n\n');
+            res.__portalOwner = ownerId ? String(ownerId) : '';
+            var initial = typeof initialEvents === 'function'
+                ? initialEvents(res.__portalOwner)
+                : initialEvents;
+            (initial || []).forEach(function(item) {
+                if (item.data !== null && item.data !== undefined) send(res, item.event, item.data);
             });
             sseClients.add(res);
             req.on('close', function() { sseClients.delete(res); });

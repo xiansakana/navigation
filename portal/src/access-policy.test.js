@@ -110,3 +110,26 @@ test('read-only data scopes retain view prerequisites and stateless calculation 
   const rbac = { permissions: [{ id: 'mingli:chart:calculate', serviceId: 'mingli', action: 'execute' }, { id: 'mingli:cases:edit', serviceId: 'mingli', action: 'edit' }] };
   assert.deepEqual(permissionsForDataAccess(rbac, ['mingli:chart:calculate', 'mingli:cases:edit'], { moduleId: 'mingli', writable: false }), ['mingli:chart:calculate']);
 });
+
+test('owner-aware proxy instances default to self and support explicit user grants and independent instances', () => {
+  const rbac = fixture(), services = [
+    { id: 'torn-undercut', type: 'proxy', title: '压价助手', path: '/torn-toolbox/undercut' },
+    { id: 'torn-company', type: 'proxy', title: '公司监听', path: '/torn-toolbox/company' },
+    { id: 'company-team', type: 'proxy', title: '团队实例', path: '/team-company' }
+  ];
+  const actor = rbac.users[0], other = rbac.users[1];
+  const policy = modulePolicy(rbac, 'torn-company', services);
+  assert.equal(policy.defaultScope, 'self');
+  const session = { userId: actor.id };
+  assert.equal(resolveDataAccess(rbac, session, 'torn-company', undefined, 'read', services).ownerId, actor.id);
+  assert.throws(() => resolveDataAccess(rbac, session, 'torn-company', 'user:' + other.id, 'read', services));
+  const input = { version: 1, revision: rbac.accessPolicy.revision, memberPermissions: rbac.accessPolicy.memberPermissions, teams: [],
+    modules: { 'torn-company': { ...policy, instances: ['company-team'], grants: [{ kind: 'user', id: actor.id, scope: 'user:' + other.id, read: true, write: true }] } } };
+  rbac.accessPolicy = validateAccessPolicy(input, rbac, services);
+  assert.equal(resolveDataAccess(rbac, session, 'torn-company', 'user:' + other.id, 'read', services).ownerId, other.id);
+  assert.ok(listDataAccess(rbac, session, 'torn-company', services).some(item => item.scope === 'self'));
+  assert.ok(listDataAccess(rbac, session, 'torn-company', services).some(item => item.scope === 'service'));
+  const bound = { ...rbac.accessPolicy, modules: { 'torn-company': { ...policy, instances: ['company-team'], grants: [{ kind: 'user', id: actor.id, scope: 'instance:company-team', read: true, write: false }] } } };
+  rbac.accessPolicy = bound;
+  assert.equal(resolveDataAccess(rbac, session, 'torn-company', 'instance:company-team', 'read', services).binding?.id, 'company-team');
+});

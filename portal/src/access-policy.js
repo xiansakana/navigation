@@ -2,6 +2,11 @@ import { DEFAULT_PERSONAL_PERMISSIONS } from './access-defaults.js';
 
 const native = ['torn-company-alerts', 'torn-users', 'torn-shopping', 'bookkeeping', 'knowledge', 'cloud-upload', 'mingli', 'stock-manage', 'torn-chain', 'torn-factions', 'codex-cli', 'qq-codex'];
 const titles = { 'torn-company-alerts': '公司经营提醒', 'torn-users': '用户监控', 'torn-shopping': '扫货助手', bookkeeping: '记账', knowledge: '知识库', 'cloud-upload': '云盘上传', mingli: '命理', 'stock-manage': '股票管理（含量化）', 'torn-chain': '监控', 'torn-factions': '帮派筛选', 'codex-cli': 'Codex CLI', 'qq-codex': 'QQ Codex', blog: '博客', resources: '资源管理' };
+// Proxy services whose upstream keeps data per Portal owner. They remain `instance`
+// kind (so independent upstream bindings keep working), but additionally support
+// self / user: / team: scopes for per-owner isolation and explicit sharing.
+const ownerAwareInstances = new Set(['torn-undercut', 'torn-company']);
+export const isOwnerAwareInstance = id => ownerAwareInstances.has(id);
 const fail = message => { throw Object.assign(new Error(message), { status: 403 }); };
 const key = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const bools = value => value && typeof value.read === 'boolean' && typeof value.write === 'boolean';
@@ -25,7 +30,7 @@ export function ensureAccessPolicy(rbac) {
 export function modulePolicy(rbac, id, services = []) {
   const module = accessModules(services).find(m => m.id === id);
   if (!module) fail('模块未注册数据访问策略');
-  return { enabled: true, defaultScope: module.kind === 'personal' ? 'self' : module.kind === 'publication' ? 'public' : 'service',
+  return { enabled: true, defaultScope: module.kind === 'personal' || ownerAwareInstances.has(id) ? 'self' : module.kind === 'publication' ? 'public' : 'service',
     own: { read: true, write: true }, service: { read: true, write: true }, grants: [], instances: [], ...rbac.accessPolicy?.modules?.[id] };
 }
 
@@ -48,9 +53,11 @@ export function validateAccessPolicy(input, rbac, services = []) {
     const module = modules.find(m => m.id === id);
     if (!module || typeof policy.enabled !== 'boolean' || !bools(policy.own) || !bools(policy.service) || !Array.isArray(policy.grants) || policy.grants.length > 500 || !Array.isArray(policy.instances)) throw new Error('模块访问配置无效');
     if (policy.instances.some(instance => instance === id || !key(instance) || !services.some(s => s.id === instance && s.type === 'proxy'))) throw new Error('请先在服务配置中注册不同于当前服务的独立实例');
-    const validScope = scope => scope === 'self' && module.kind === 'personal' || scope === 'public' && module.kind === 'publication'
-      || scope === 'service' && module.kind === 'instance' || typeof scope === 'string' && (scope.startsWith('team:') && module.kind !== 'instance' && teams.has(scope.slice(5))
-      || scope.startsWith('user:') && module.kind !== 'instance' && users.has(scope.slice(5)) || scope.startsWith('instance:') && module.kind === 'instance' && policy.instances.includes(scope.slice(9)));
+    const ownerAware = ownerAwareInstances.has(id);
+    const perOwner = module.kind === 'personal' || ownerAware;
+    const validScope = scope => scope === 'self' && perOwner || scope === 'public' && module.kind === 'publication'
+      || scope === 'service' && module.kind === 'instance' || typeof scope === 'string' && (scope.startsWith('team:') && (module.kind !== 'instance' || ownerAware) && teams.has(scope.slice(5))
+      || scope.startsWith('user:') && (module.kind !== 'instance' || ownerAware) && users.has(scope.slice(5)) || scope.startsWith('instance:') && module.kind === 'instance' && policy.instances.includes(scope.slice(9)));
     if (!validScope(policy.defaultScope)) throw new Error('模块默认数据范围无效');
     const grants = policy.grants.map(g => {
       if (!['user', 'role'].includes(g.kind) || !(g.kind === 'user' ? users : roles).has(g.id) || !validScope(g.scope) || !bools(g) || g.write && !g.read) throw new Error('共享授权无效；修改必须同时允许查看');
@@ -69,14 +76,15 @@ export function resolveDataAccess(rbac, session, moduleId, scope, action = 'read
   scope = scope || policy.defaultScope;
   const granted = policy.grants.some(g => g.scope === scope && g[action] && (g.kind === 'user' ? g.id === actor.id : actor.roleIds?.includes(g.id)));
   let ownerId = actor.id, label = '我的数据', allowed = false, binding = null;
-  if (scope === 'self' && module.kind === 'personal') allowed = policy.own[action] || granted;
+  const ownerAware = ownerAwareInstances.has(moduleId);
+  if (scope === 'self' && (module.kind === 'personal' || ownerAware)) allowed = policy.own[action] || granted;
   else if (scope === 'public' && module.kind === 'publication') { label = '博客动态'; allowed = policy.service[action] || granted; }
   else if (scope === 'service' && module.kind === 'instance') { label = '共享服务'; allowed = policy.service[action] || granted; }
   else {
     const grant = policy.grants.filter(g => g.scope === scope && g[action] && (g.kind === 'user' ? g.id === actor.id : actor.roleIds?.includes(g.id)));
     if (!grant.length) fail('没有此数据范围的' + (action === 'write' ? '修改' : '查看') + '授权');
-    if (scope.startsWith('user:') && module.kind !== 'instance') { ownerId = scope.slice(5); label = (rbac.users || []).find(u => u.id === ownerId)?.username || ''; }
-    else if (scope.startsWith('team:') && module.kind !== 'instance') { const team = rbac.accessPolicy?.teams.find(t => t.id === scope.slice(5)); if (!team) fail('共享空间不存在'); ownerId = team.ownerId; label = team.name; }
+    if (scope.startsWith('user:') && (module.kind !== 'instance' || ownerAware)) { ownerId = scope.slice(5); label = (rbac.users || []).find(u => u.id === ownerId)?.username || ''; }
+    else if (scope.startsWith('team:') && (module.kind !== 'instance' || ownerAware)) { const team = rbac.accessPolicy?.teams.find(t => t.id === scope.slice(5)); if (!team) fail('共享空间不存在'); ownerId = team.ownerId; label = team.name; }
     else if (scope.startsWith('instance:') && module.kind === 'instance' && policy.instances.includes(scope.slice(9))) { binding = services.find(s => s.id === scope.slice(9) && s.type === 'proxy'); if (!binding) fail('服务实例未配置'); label = binding.title || binding.id; }
     else fail('数据范围与模块不兼容');
     allowed = true;
@@ -90,6 +98,7 @@ export function listDataAccess(rbac, session, moduleId, services = []) {
   const scopes = new Set([policy.defaultScope, ...policy.grants.map(g => g.scope)]);
   const kind = accessModules(services).find(m => m.id === moduleId)?.kind;
   scopes.add(kind === 'personal' ? 'self' : kind === 'publication' ? 'public' : 'service');
+  if (ownerAwareInstances.has(moduleId)) scopes.add('self');
   return [...scopes].flatMap(scope => {
     try {
       const access = resolveDataAccess(rbac, session, moduleId, scope, 'read', services);

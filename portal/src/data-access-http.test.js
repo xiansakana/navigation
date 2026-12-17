@@ -56,6 +56,10 @@ test('real Portal enforces shared read/write scopes, spoofing protection, policy
     assert.ok(scopedPermissions.includes('service:stock-manage:pnl:view'));
     assert.ok(!scopedPermissions.includes('service:stock-manage:edit'));
     assert.equal((await f.request('/stock-manage/api/state', { scope: target, method: 'POST', body: {} })).status, 403);
+    const company = await f.request('/torn-toolbox/company/api/state', { headers: { 'X-Portal-User-Id': 'forged' } });
+    assert.equal(company.status, 200);
+    assert.equal(company.data.owner, f.a.id);
+    assert.notEqual(company.data.permissions, 'forged');
     const post = (headers) => f.request('/stock-manage/api/state', { method: 'POST', body: {}, headers });
     assert.equal((await post({ Origin: f.baseUrl })).status, 200);
     assert.equal((await post({ Origin: 'https://foreign.example' })).status, 403);

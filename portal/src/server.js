@@ -670,8 +670,9 @@ async function handleProxyRouteAsync(req, res, presetCtx) {
     }
 
     stripPortalIdentity(req);
-    if (['stock-manage', 'qqq-dip'].includes(ctx.service.id) && proxySession) {
-        if (portfolioProxyKey) {
+    const identityService = ['stock-manage', 'qqq-dip', 'torn-undercut', 'torn-company'].includes(ctx.service.id);
+    if (identityService && proxySession) {
+        if (portfolioProxyKey && ['stock-manage', 'qqq-dip'].includes(ctx.service.id)) {
             if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(ctx.service.internalUrl).hostname)) {
                 sendError(req, res, browserUrl, 503, '股票服务代理目标必须绑定本机');
                 return true;

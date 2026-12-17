@@ -214,6 +214,7 @@ cd "$ROOT"
 TORN_WORKER=false
 if node --input-type=module -e "import {loadConfig} from './portal/src/config.js';process.exit(loadConfig().runtime?.tornMonitorWorker?0:1)"; then TORN_WORKER=true; fi
 if should_run torn-monitor-worker || { [ "$TORN_WORKER" = true ] && { should_run undercut || should_run company; }; }; then
+    node "$ROOT/scripts/migrate-torn-toolbox-owner.mjs" --root "$ROOT"
     bash "$ROOT/scripts/start-torn-monitor-worker.sh"
     TORN_WORKER=true
 fi

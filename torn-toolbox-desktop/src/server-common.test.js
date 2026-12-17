@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { once } from 'node:events';
-import { createStaticHandler } from './server-common.js';
+import { createStaticHandler, createSseBroadcaster } from './server-common.js';
 
 test('static handler rejects sibling-prefix traversal paths', async t => {
   const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'static-root-boundary-'));
@@ -32,4 +32,17 @@ test('static handler rejects sibling-prefix traversal paths', async t => {
   });
   assert.equal(traversal.statusCode, 403);
   traversal.resume();
+});
+
+test('SSE owner rooms only receive their owner payload', () => {
+  const sse = createSseBroadcaster();
+  const chunks = [];
+  const makeClient = owner => ({ __portalOwner: owner, write: data => chunks.push({ owner, data }) });
+  const a = makeClient('u1'), b = makeClient('u2'), local = makeClient('');
+  sse.clients.add(a); sse.clients.add(b); sse.clients.add(local);
+  sse.broadcastOwned('state', owner => ({ owner, secret: owner === 'u1' ? 'A' : 'B' }), { owner: 'local' });
+  assert.equal(chunks.length, 3);
+  assert.match(chunks.find(c => c.owner === 'u1').data, /"owner":"u1","secret":"A"/);
+  assert.match(chunks.find(c => c.owner === 'u2').data, /"owner":"u2","secret":"B"/);
+  assert.match(chunks.find(c => c.owner === '').data, /"owner":"local"/);
 });
