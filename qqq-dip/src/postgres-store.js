@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { currentPortfolioUserId } from '../../shared/portfolio-user.js';
 import { resolveRoot } from './config.js';
 import { DEFAULT_EVENTS, emptyRound } from './playbook.js';
 import { portfolioDipLots } from './portfolio-lots.js';
@@ -36,61 +35,43 @@ function normalizeData(config, raw) {
   return data;
 }
 
-export async function createPostgresStore(config, db, options = {}) {
+export async function createPostgresStore(config, db) {
   const dbPath = path.resolve(resolveRoot(), config.dbPath || 'data/qqq-dip.db');
   const jsonPath = dbPath.replace(/\.db$/i, '.json');
-  const defaultUserId = typeof options.defaultUserId === 'function'
-    ? options.defaultUserId
-    : () => Promise.resolve(options.defaultUserId || 'usr_admin');
-  const resolveOwner = async explicit => explicit || currentPortfolioUserId() || await defaultUserId();
-
-  // One state document per Portal owner. Legacy `default` is migrated to the
-  // original portfolio owner (admin) by scripts/migrate-qqq-dip-owner.mjs.
-  const cache = new Map();
-  async function ensureUser(explicit) {
-    const userId = await resolveOwner(explicit);
-    if (cache.has(userId)) return userId;
-    const readState = "SELECT data FROM navigation.qqq_dip_state WHERE id=$1";
-    let row = (await db.query(readState, [userId])).rows[0];
-    if (!row) {
-      const legacy = userId === await defaultUserId() && fs.existsSync(jsonPath)
-        ? parseJson(fs.readFileSync(jsonPath, 'utf8'), {}) : {};
-      const payload = JSON.stringify(normalizeData(config, legacy));
-      row = (await db.query(`INSERT INTO navigation.qqq_dip_state(id,data,updated_at) VALUES($1,$2,$3)
-        ON CONFLICT(id) DO NOTHING RETURNING data`, [userId, payload, new Date().toISOString()])).rows[0];
-      row ??= (await db.query(readState, [userId])).rows[0];
-    }
-    cache.set(userId, normalizeData(config, parseJson(row.data, {})));
-    return userId;
+  const readState = "SELECT data FROM navigation.qqq_dip_state WHERE id='default'";
+  let row = (await db.query(readState)).rows[0];
+  if (!row) {
+    const legacy = fs.existsSync(jsonPath) ? parseJson(fs.readFileSync(jsonPath, 'utf8'), {}) : {};
+    const payload = JSON.stringify(normalizeData(config, legacy));
+    row = (await db.query(`INSERT INTO navigation.qqq_dip_state(id,data,updated_at) VALUES('default',$1,$2)
+      ON CONFLICT(id) DO NOTHING RETURNING data`, [payload, new Date().toISOString()])).rows[0];
+    row ??= (await db.query(readState)).rows[0];
   }
-  await ensureUser(await defaultUserId());
   const canonicalQqToken = String(config?.notify?.qq?.token || '').trim();
   const resolveNotifyToken = stored => {
     const saved = String(stored || '').trim();
     return canonicalQqToken || saved;
   };
-  const dataOf = userId => cache.get(userId) || emptyData(config);
-  const currentData = () => dataOf(currentPortfolioUserId() || cache.keys().next().value);
-  await migrateDipCashOnce(currentData().cash);
+  let data = normalizeData(config, parseJson(row.data, {}));
+  await migrateDipCashOnce(data.cash);
 
   let writeChain = Promise.resolve();
-  function update(change, explicit) {
+  function update(change) {
     const write = writeChain.then(async () => {
-      const userId = await ensureUser(explicit);
       const { payload, result } = await db.transaction(async client => {
-        const { rows: [current] } = await client.query("SELECT data FROM navigation.qqq_dip_state WHERE id=$1 FOR UPDATE", [userId]);
+        const { rows: [current] } = await client.query(readState + ' FOR UPDATE');
         if (!current) throw new Error('抄底监控状态不存在');
         const draft = normalizeData(config, parseJson(current.data, {}));
         if (canonicalQqToken) draft.notify.qq.token = canonicalQqToken;
         const result = change(draft);
         const payload = JSON.stringify(draft);
         if (payload !== current.data) {
-          await client.query("UPDATE navigation.qqq_dip_state SET data=$1, updated_at=$2 WHERE id=$3",
-            [payload, new Date().toISOString(), userId]);
+          await client.query("UPDATE navigation.qqq_dip_state SET data=$1, updated_at=$2 WHERE id='default'",
+            [payload, new Date().toISOString()]);
         }
         return { payload, result };
       });
-      cache.set(userId, JSON.parse(payload));
+      data = JSON.parse(payload);
       return result;
     });
     // A rejected transaction leaves the cache intact and the next write can retry.
@@ -113,14 +94,14 @@ export async function createPostgresStore(config, db, options = {}) {
     // The portfolio owns cash. The state document keeps the original migration input.
     return { ...defaultCash(), ...next };
   }
-  function getRound() { return structuredClone({ ...emptyRound(), ...currentData().round }); }
+  function getRound() { return structuredClone({ ...emptyRound(), ...data.round }); }
   function setRound(round) {
     return update(draft => {
       draft.round = round;
       return round;
     });
   }
-  function getSettings() { return { ...defaultSettings(), ...currentData().settings }; }
+  function getSettings() { return { ...defaultSettings(), ...data.settings }; }
   function setSettings(patch) {
     return update(draft => {
       draft.settings = { ...draft.settings, ...patch };
@@ -128,7 +109,7 @@ export async function createPostgresStore(config, db, options = {}) {
     });
   }
   function getNotify() {
-    const n = defaultNotify(structuredClone(currentData().notify));
+    const n = defaultNotify(structuredClone(data.notify));
     n.qq.token = resolveNotifyToken(n.qq.token);
     return n;
   }
@@ -152,7 +133,7 @@ export async function createPostgresStore(config, db, options = {}) {
       return draft.notify;
     });
   }
-  function getQuotes() { return structuredClone(currentData().quotes || {}); }
+  function getQuotes() { return structuredClone(data.quotes || {}); }
   function setQuotes(quotes) {
     return update(draft => {
       draft.quotes = quotes || {};
@@ -170,7 +151,7 @@ export async function createPostgresStore(config, db, options = {}) {
     });
   }
   function listActionRows({ limit = 100, offset = 0, source = 'all' } = {}) {
-    return structuredClone(paginateActions(currentData().actions, { limit, offset, source }));
+    return structuredClone(paginateActions(data.actions, { limit, offset, source }));
   }
   function patchAction(id, patch) {
     return update(draft => {
@@ -189,9 +170,8 @@ export async function createPostgresStore(config, db, options = {}) {
   }
   async function getLots() {
     const { trades } = await (await getPortfolioStore()).read();
-    const current = currentData();
-    const next = reconcileLots(current, trades);
-    if (JSON.stringify(next) === JSON.stringify(current.lots)) return structuredClone(current.lots);
+    const next = reconcileLots(data, trades);
+    if (JSON.stringify(next) === JSON.stringify(data.lots)) return structuredClone(data.lots);
     return update(draft => {
       draft.lots = reconcileLots(draft, trades);
       return draft.lots;
@@ -245,7 +225,7 @@ export async function createPostgresStore(config, db, options = {}) {
   }
   function roundMoneyLocal(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 
-  return { dbPath: jsonPath, mode: 'postgres', ensureUser, getCash, setCash, getRound, setRound, getSettings, setSettings,
+  return { dbPath: jsonPath, mode: 'postgres', getCash, setCash, getRound, setRound, getSettings, setSettings,
     getNotify, setNotify, getQuotes, setQuotes, addAction, listActionRows, patchAction, getLots, saveLot, removeLot,
     markFired, markExecuted };
 }

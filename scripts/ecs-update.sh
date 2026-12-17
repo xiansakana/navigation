@@ -329,7 +329,6 @@ if should_run qqq-dip; then
                 if [[ "$ROOT" == /opt/navigation ]]; then
                     if [[ -n "$ONLY" ]]; then bash "$ROOT/scripts/provision-postgres-runtime-role.sh" qqq-dip; fi
                     load_qqq_dip_postgres_env
-                    node "$ROOT/scripts/migrate-qqq-dip-owner.mjs"
                 fi
                 identities="$(bash "$ROOT/scripts/configure-market-service-user.sh" qqq-dip)"
                 read -r NAVIGATION_QQQ_UID NAVIGATION_QQQ_GID <<< "$identities"

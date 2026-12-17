@@ -50,8 +50,7 @@ const portfolioBackend = await createPortfolioBackend({
 });
 configurePortfolioBackend(portfolioBackend);
 
-const defaultDipOwner = await portfolioBackend.defaultUserId();
-const store = await openStore(config, monitorDatabase, { defaultUserId: () => Promise.resolve(defaultDipOwner) });
+const store = await openStore(config, monitorDatabase);
 // Repair the legacy use of a strategy instruction as the security name. Only
 // metadata changes; preserve IDs, fills, cash and all user-authored trade names.
 {
@@ -178,16 +177,14 @@ app.get('/api/internal/notification-settings', createInternalNotificationSetting
 }));
 app.use(createPortfolioIdentityMiddleware());
 app.use(express.json({ limit: '1mb' }));
-// Warm the per-owner state document so the synchronous getters below see the
-// current request owner. Identity is verified by createPortfolioIdentityMiddleware.
 app.use(async (req, res, next) => {
-  if (!req.path.startsWith('/api/') || req.path === '/api/health') return next();
-  try {
-    if (store.ensureUser) await store.ensureUser(currentPortfolioUserId());
-    next();
-  } catch (error) {
-    res.status(500).json({ error: '抄底监控状态加载失败' });
+  // The existing monitoring round/lots/notifications are a single-owner service.
+  // Until those are multi-user too, never expose them or their cash bridge to others.
+  if (req.path.startsWith('/api/') && req.path !== '/api/health'
+      && currentPortfolioUserId() !== await portfolioBackend.defaultUserId()) {
+    return res.status(403).json({ error: '该抄底监控属于原账户，暂不支持其他用户访问' });
   }
+  next();
 });
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api/') || req.path === '/api/health') return next();
