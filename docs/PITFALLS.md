@@ -569,3 +569,16 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 **教训**：① 模型侧 503 表示「现在别用这个模型」，不要短延迟重试同一个模型，应直接交给多模型熔断调度；② 任何 `AbortSignal.timeout` 产生的错误都要显式继承现有熔断语义，否则会绕过自动续跑变成用户可见失败；③ 诊断「总是失败」要同时看任务 `error`、`attempt`、冷却表 strikes 和**真实视频分段请求**的状态码——简单文本请求 200 不代表视频分段请求可用。
 
 **补充（同日）**：上线后任务会自动冷却续跑，但备用模型 strikes 已累积到 5/6，一次 503 就要等 16/32 分钟。根因是成功时只清掉「本次使用的模型」和 `*`，其他冷却行的 `strikes` 跨任务永不清零。提交 `d1c953d fix(knowledge): reset Gemini cooldown strikes after success`：成功时保留仍在生效的 `retry_at`（不能提前放行旧任务、插到其他账号前面），但把所有模型的 `strikes` 归零，让下一次失败从 1 分钟重新退避。生产冷却行已手工重置为 strikes=0 / retry_at=now，任务 attempt=15 自动重新领取。教训：熔断计数是「连续失败」语义，必须和冷却窗口一起做生命周期管理，否则历史成功任务也会把下次失败拖成长时间等待。
+
+## 2026-12-17 · CI 从 12/13 起一直红：多用户改造后 qqq-dip 测试未同步 + test job 超时过短
+
+**现象**：GitHub Actions `Navigation checks` 连续多次失败：`postgres-rehearsal` 里 `scripts/test-qqq-dip-postgres.mjs` 断言 `qqq_dip_state` 主键 `default`，以及 `scripts/test-qqq-dip-postgres-role.mjs` 仍按「单账户 restrictive RLS」要求 qqq-dip 角色只能看 `owner` 行；`test (22)` 跑到 10 分钟被超时取消。
+
+**根因**：当天上线的 qqq-dip 多用户改造把默认 state 主键改为 `usr_admin`，并删掉 `qqq_dip_owner_scope` RLS 策略（跨用户隔离改由应用层按 `x-portal-user-id` 保证）。两个 rehearsal 测试还停留在旧模型；根测试脚本现在有 1187 个用例，CI runner 上超过原 10 分钟 job 限制。
+
+**修复**：
+- `fe89066 test(qqq-dip): expect usr_admin state row in postgres rehearsal`：测试改查 `usr_admin`。
+- `29747f9 test(qqq-dip): verify multi-owner grants instead of removed RLS`：角色测试改为验证「可读所有用户、可写 portfolio_users、可 INSERT meta，但不能改 key / 改账本 / 删 state」，并清理测试插入行。
+- `92f24c4 ci: widen test timeout and align qqq-dip role multi-owner check`：`.github/workflows/checks.yml` 的 `test` job `timeout-minutes` 10→20。
+
+**教训**：① 安全模型从「DB RLS 隔离」改成「应用层按用户过滤」时，必须同步改权限测试，否则 CI 会按旧边界误报；② 多用户迁移同时改变了主键默认值（`default`→`usr_admin`），所有直接查 `id='default'` 的 rehearsal 脚本都要一起扫；③ 根测试数量增长后要复核 CI job 超时，本地 82 秒不代表共享 runner 也能在 10 分钟内跑完。
