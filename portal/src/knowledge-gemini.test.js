@@ -42,6 +42,33 @@ test('Gemini quota during transcription keeps segment evidence and reaches the q
   assert.deepEqual(saved.captions, {});
 });
 
+test('Gemini 503 on a segment stops immediately and falls back instead of retrying the overloaded model', async () => {
+  const state = { remoteName: 'files/video', evidence: {}, captions: {} };
+  let generateCalls = 0;
+  await assert.rejects(generateGeminiVideo({
+    apiKey: 'test-key', model: 'gemini-busy', title: '视频', duration: 40, mimeType: 'video/mp4',
+    signal: AbortSignal.timeout(5000), progress: async () => {}, checkpoint: { state, save: async () => {} },
+    async fetcher(url, options) {
+      if (options.method === 'GET') return Response.json({ name: 'files/video', uri: url, state: 'ACTIVE' });
+      generateCalls++;
+      return Response.json({ error: { message: 'high demand' } }, { status: 503 });
+    },
+  }), error => error.status === 503 && error.circuit === true);
+  assert.equal(generateCalls, 1);
+});
+
+test('Gemini generate timeout is a circuit error so the queue can continue with a backup model', async () => {
+  const state = { remoteName: 'files/video', evidence: {}, captions: {} };
+  await assert.rejects(generateGeminiVideo({
+    apiKey: 'test-key', model: 'gemini-hung', title: '视频', duration: 40, mimeType: 'video/mp4',
+    signal: AbortSignal.timeout(5000), progress: async () => {}, checkpoint: { state, save: async () => {} },
+    async fetcher(url, options) {
+      if (options.method === 'GET') return Response.json({ name: 'files/video', uri: url, state: 'ACTIVE' });
+      throw Object.assign(new Error('request timed out'), { name: 'TimeoutError' });
+    },
+  }), error => error.code === 'GEMINI_TRANSPORT' && error.circuit === true && /切换可用模型/.test(error.message));
+});
+
 test('Gemini retries malformed captions once, continues later segments, and passes timed evidence to assembly', async () => {
   const state = { remoteName: 'files/video', evidence: {}, captions: {} };
   const captionCalls = [];
