@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { SOCIAL_ACCOUNT_GROUP } from './bookkeeping-scope.js';
+import { SOCIAL_ACCOUNT_GROUP, SALARY_CATEGORIES, isSalaryOnly } from './bookkeeping-scope.js';
 import { decorateInvestmentBalances, assertUnboundLedgerAccount, investmentRows } from '../../shared/investment-accounts.js';
 import { createBookkeepingCatalog, categoryKind } from './bookkeeping-catalog.js';
 import { connectionStore } from './connection-store.js';
@@ -246,6 +246,10 @@ function initializeBookkeepingStore(db) {
     if (filter.month) { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(filter.month)) fail('月份无效'); clauses.push('substr(e.date,1,7)=?'); args.push(filter.month); }
     for (const [key, column] of [['type', 'e.type'], ['currency', 'e.currency'], ['book', 'e.book'], ['category', 'e.category'], ['subcategory', 'e.subcategory']]) {
       if (filter[key]) { clauses.push(column + '=?'); args.push(filter[key]); }
+    }
+    if (isSalaryOnly(filter.salaryOnly)) {
+      clauses.push('e.category IN (' + SALARY_CATEGORIES.map(() => '?').join(',') + ')');
+      args.push(...SALARY_CATEGORIES);
     }
     for(const [key,op] of [['start','>='],['end','<=']])if(filter[key]){entryDate(filter[key]+'T00:00:00');clauses.push('substr(e.date,1,10)'+op+'?');args.push(filter[key]);}
     if(filter.start && filter.end && filter.start>filter.end)fail('开始日期不能晚于结束日期');

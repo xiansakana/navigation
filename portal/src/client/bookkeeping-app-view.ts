@@ -250,7 +250,8 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
         h('label', null, ['分类', h('select', { id: 'category', 'aria-label': '分类' })]),
         h('label', { id: 'account-filter-label' }, ['账户', h('select', { id: 'account', 'aria-label': '账户' })]),
         h('button', { class: 'btn ghost', id: 'all-dates' }, '全部日期'),
-        h('button', { type: 'button', class: 'btn ghost', id: 'reset-filters' }, '重置')
+        h('button', { type: 'button', class: 'btn ghost', id: 'reset-filters' }, '重置'),
+        h('label', { class: 'bk-check', title: '只看以下薪资类收入：企业年金、养老保险、医疗保险、公积金、工资、奖金' }, [h('input', { type: 'checkbox', id: 'salary-only' }), '仅薪资'])
       ])
     ])
   ]);

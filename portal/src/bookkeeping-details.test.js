@@ -21,6 +21,7 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
     accountName:'现金',note:'<img src=x onerror=alert(1)>',tags:'午餐',location:'天津',book:'个人账本',fee:1.23,refund:0,discount:2,historical:false,cnyAmount:10,cnyFee:1.23,historicalRate:1,rateDate:'2026-10-17',...extra};
   const accounts=[{id:'cash',name:'现金',currency:'CNY',balance:100,included:true,group:'资金账户',...(linked?{balanceSource:'portfolio',investment:{id:'broker',name:'证券',cash:100,marketValue:50,positions:[],movements:[],missingQuotes:[]}}:{})}, {id:'usd',name:'美元卡',currency:'USD',balance:7,included:true,group:'资金账户'}];
   let usd = 7, stateRequests = 0;
+  const stateUrls = [];
   const state=()=>{
     const entries=entry?[entry,...additionalEntries]:additionalEntries,settings={budgets:{},rates:{CNY:1,USD:usd}},analysis=analyzeBookkeeping(entries,entries,accounts,settings,{},'2026-10-17');
     return {ok:true,entries:entries.slice(0,pageLimit),accounts:accounts.map(a=>({...a})),summary:summarize(entries),equivalentSummary:analysis.equivalentSummary,analysis,settings,fx:{rates:settings.rates,quotes:{}},books:['个人账本'],categories:['餐饮'],categoryTree:[{id:'cat',name:'餐饮',kind:'expense',parentId:null,icon:'◈',count:1}],accountGroups:[{id:'group',name:'资金账户',count:2}],count:entries.length};
@@ -48,7 +49,7 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
     let data;
     if(url==='/api/me')data={ok:true,username:'test',userId:'test',permissions};
     else if(url.includes('/preferences'))data={ok:true,period:null};
-    else if(url.includes('/state')){stateRequests++;if(writes.length)await refreshAfterWrite?.();data=state();}
+    else if(url.includes('/state')){stateRequests++;stateUrls.push(url);if(writes.length)await refreshAfterWrite?.();data=state();}
     else if(url.endsWith('/fx')){
       usd=refreshedUsd;
       data={ok:true,fx:{...state().fx,quotes:{USD:{rate:usd,source:'automatic'}},errors:[]}};
@@ -85,7 +86,7 @@ async function fixture(extra={},permissions=['*'],{additionalEntries=[],pageLimi
   $('entry-list').querySelector('[data-entry]').click();
   const edit=key=>$('entry-detail-view').querySelector('[data-detail-field="'+key+'"]:not(.btn)').click();
   const submit=async()=>{$('editor-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await wait(()=>!$('editor').open);};
-  return {dom,w,$,writes,notices,edit,submit,wait,advanceFrame,pendingFrames:()=>frames.size,stateRequests:()=>stateRequests,
+  return {dom,w,$,writes,notices,edit,submit,wait,advanceFrame,pendingFrames:()=>frames.size,stateRequests:()=>stateRequests,stateUrls,
     setBalance:value=>{accounts[0].balance=value;},
     triggerInterval:async ms=>{const item=intervals.find(entry=>entry.ms===ms);if(!item)throw new Error('interval '+ms+' not found');await item.callback();}};
 }
@@ -274,5 +275,28 @@ test('account list filters by currency and keeps the choice in the URL',async()=
     assert.equal(new f.w.URL(f.w.location.href).searchParams.get('accountCurrency'),'USD');
     assert.match(select.textContent,/CNY（1）/);
     assert.match(select.textContent,/USD（1）/);
+  } finally {f.dom.window.close();}
+});
+
+test('仅薪资 checkbox sits after reset, drives salaryOnly requests and URL, and is cleared by reset',async()=>{
+  const f=await fixture({},['*']);
+  try {
+    const box=f.$('salary-only');
+    assert.ok(box,'应提供仅薪资勾选框');
+    assert.equal(box.type,'checkbox');
+    const reset=f.$('reset-filters');
+    const extra=reset.closest('.bk-extra-fields');
+    assert.ok(extra,'重置按钮应在更多筛选内');
+    const boxLabel=box.closest('label');
+    assert.equal([...extra.children].indexOf(boxLabel),[...extra.children].indexOf(reset)+1,'仅薪资应紧跟在重置按钮右侧');
+    assert.match(boxLabel.getAttribute('title'),/企业年金.*奖金/);
+    const urlHasSalary=()=>new f.w.URL(f.w.location.href).searchParams.get('salaryOnly')==='1';
+    box.checked=true;box.dispatchEvent(new f.w.Event('change'));
+    await f.wait(urlHasSalary);
+    assert.ok(f.stateUrls.some(url=>/[?&]salaryOnly=1/.test(url)),'应发送带 salaryOnly=1 的 state 请求');
+    const beforeReset=f.stateUrls.length;
+    reset.click();
+    await f.wait(()=>f.stateUrls.length>beforeReset && !urlHasSalary());
+    assert.equal(box.checked,false);
   } finally {f.dom.window.close();}
 });

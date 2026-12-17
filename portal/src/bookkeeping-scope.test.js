@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { analyticsScope, scopedBills, SOCIAL_ACCOUNT_GROUP } from './bookkeeping-scope.js';
+import { analyticsScope, scopedBills, SOCIAL_ACCOUNT_GROUP, SALARY_CATEGORIES, isSalaryOnly } from './bookkeeping-scope.js';
 import { createBookkeepingStore } from './bookkeeping-store.js';
 import { createAssetHistory } from './bookkeeping-asset-history.js';
 import { getDatabase, closeDatabase } from '../../shared/db/index.js';
@@ -83,6 +83,46 @@ test('API scopes statistics, assets and drill-through while ordinary details rem
     const denied=await request('PUT','analysis-scope',{enabled:true,accountIds:[p]},{userId:uid,permissions:['bookkeeping:view']});assert.equal(denied.status,403);
     const other=(await request('GET','state',null,{...session,userId:'other-owner'})).data;assert.equal(other.analysisScope.enabled,false);assert.deepEqual(other.accounts,[]);
     await request('PUT','analysis-scope',{enabled:false,accountIds:[p]});assert.equal((await request('GET','state')).data.analysis.asset.current,original.analysis.asset.current);
+  } finally {closeDatabase();if(prior==null)delete process.env.NAVIGATION_DB_PATH;else process.env.NAVIGATION_DB_PATH=prior;fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('salaryOnly filters entries to the six salary categories and stacks with account exclusion',async()=>{
+  assert.deepEqual(SALARY_CATEGORIES,['企业年金','养老保险','医疗保险','公积金','工资','奖金']);
+  assert.equal(isSalaryOnly('1'),true);assert.equal(isSalaryOnly(true),true);assert.equal(isSalaryOnly('true'),true);
+  assert.equal(isSalaryOnly('0'),false);assert.equal(isSalaryOnly(undefined),false);assert.equal(isSalaryOnly('工资'),false);
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bookkeeping-salary-')),prior=process.env.NAVIGATION_DB_PATH;
+  process.env.NAVIGATION_DB_PATH=path.join(dir,'test.db');
+  try {
+    const s=createBookkeepingStore(getDatabase()),uid='salary-owner';
+    s.accounts(uid); // trigger catalog seed
+    for(const name of SALARY_CATEGORIES.concat(['其他收入'])) if(!s.catalog.list(uid).some(c=>c.kind==='income'&&c.name===name)) s.catalog.save(uid,{kind:'income',name});
+    const cash=s.saveAccount(uid,{name:'现金',balance:0}),fund=s.saveAccount(uid,{name:'公积金',group:SOCIAL_ACCOUNT_GROUP,balance:0});
+    s.saveEntry(uid,{date:'2026-10-02T12:00:00',type:'收入',amount:500,currency:'CNY',accountId:cash,category:'工资'});
+    s.saveEntry(uid,{date:'2026-10-03T12:00:00',type:'收入',amount:200,currency:'CNY',accountId:fund,category:'公积金'});
+    s.saveEntry(uid,{date:'2026-10-04T12:00:00',type:'收入',amount:80,currency:'CNY',accountId:cash,category:'奖金'});
+    s.saveEntry(uid,{date:'2026-10-05T12:00:00',type:'支出',amount:10,currency:'CNY',accountId:cash,category:'餐饮'});
+    s.saveEntry(uid,{date:'2026-10-06T12:00:00',type:'收入',amount:900,currency:'CNY',accountId:cash,category:'其他收入'});
+    const session={userId:uid,permissions:['bookkeeping:view','bookkeeping:accounts:view','bookkeeping:analysis:view']};
+    const api=async(method,route,payload)=>{
+      const req=Readable.from(payload?[Buffer.from(JSON.stringify(payload))]:[]);req.method=method;req.headers={host:'localhost',origin:'http://localhost'};
+      let result;await handleBookkeepingApi(req,{setHeader(){}},new URL('http://localhost/api/bookkeeping/'+route),session,(_,status,data)=>{result={status,data};});return result;
+    };
+    const request=async qs=>(await api('GET','state?'+qs)).data;
+    const all=(await request('')).count;
+    assert.equal(all,5);
+    const salary=(await request('salaryOnly=1'));
+    assert.equal(salary.count,3);
+    assert.deepEqual(new Set(salary.entries.map(e=>e.category)),new Set(['公积金','工资','奖金']));
+    assert.equal(salary.summary.totals.CNY.income,780);
+    assert.deepEqual(salary.currencyCounts,{CNY:3});
+    // Exclude the 公积金 account via the stored analysis scope, then drill through:
+    // salaryOnly (category) and account exclusion must both apply.
+    assert.equal((await api('PUT','analysis-scope',{enabled:true,accountIds:[fund]})).status,200);
+    const stacked=(await request('salaryOnly=1&analysisScope=1'));
+    assert.deepEqual(new Set(stacked.entries.map(e=>e.category)),new Set(['工资','奖金']));
+    assert.equal(stacked.analysis.equivalentSummary.totals.CNY.income,580);
+    const ignored=(await request('salaryOnly=0'));
+    assert.equal(ignored.count,5);
   } finally {closeDatabase();if(prior==null)delete process.env.NAVIGATION_DB_PATH;else process.env.NAVIGATION_DB_PATH=prior;fs.rmSync(dir,{recursive:true,force:true});}
 });
 

@@ -55,12 +55,14 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if (selected) url.searchParams.set('currency', selected); else url.searchParams.delete('currency');
     const accountCurrency = $('asset-currency')?.value || '';
     if (accountCurrency) url.searchParams.set('accountCurrency', accountCurrency); else url.searchParams.delete('accountCurrency');
+    if ($('salary-only')?.checked) url.searchParams.set('salaryOnly', '1'); else url.searchParams.delete('salaryOnly');
     history.replaceState(null, '', url);
   }
   function showError(message) { const node = $('error'); node.textContent = message; node.classList.remove('hidden'); }
   function query() {
     const p = new URLSearchParams();
     for (const [id, key] of [['month','month'], ['book','book'], ['currency','currency'], ['type','type'], ['category','category'], ['account','accountId'], ['search','q']]) if ($(id).value) p.set(key, $(id).value);
+    if ($('salary-only')?.checked) p.set('salaryOnly', '1');
     for(const [key,value] of Object.entries({...periods.query(),...analysis.query()}))if(value)p.set(key,value);
     return p;
   }
@@ -490,11 +492,13 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if(b.dataset.accountAdjust)openEditor('adjust',state.accounts.find(a=>a.id===b.dataset.accountAdjust));
   });
   for(const id of ['month','book','currency','type','category','account'])$(id).addEventListener('change',()=>{analysis.clearFocus();load();});
+  $('salary-only')?.addEventListener('change',()=>{analysis.clearFocus();load();});
   $('asset-currency')?.addEventListener('change',()=>{renderAccounts();syncCurrencyUrl();});
   let searchTimer; $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(),250);});
   $('reset-filters').onclick=()=>{
     clearTimeout(searchTimer);
     for(const id of ['book','currency','type','category','account','search','asset-currency'])if($(id))$(id).value='';
+    if($('salary-only'))$('salary-only').checked=false;
     periods.choose('all');
   };
   $('all-dates').onclick=()=>periods.choose('all'); $('more').onclick=()=>load(true);
@@ -641,6 +645,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       populate('currency',currencies,'全部货币');
       if (initialParams.get('currency')) $('currency').value = initialParams.get('currency');
       if (initialParams.get('accountCurrency') && $('asset-currency')) $('asset-currency').value = initialParams.get('accountCurrency');
+      if (initialParams.get('salaryOnly') === '1' && $('salary-only')) $('salary-only').checked = true;
       populate('type',[...types,'余额调整'],'所有类型');$('month').value=now().slice(0,7);
       $('extra-filters').open = window.innerWidth > 760;
       for(const [id,p] of [['add-entry','entries:edit'],['add-account','accounts:edit'],['settings','settings:edit'],['import-label','import:edit'],['snapshot-label','accounts:edit'],['export','export:view'],['import-shortcut','import:edit']])$(id).classList.toggle('hidden',!can(p));
