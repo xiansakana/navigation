@@ -146,6 +146,16 @@ test('百度授权地址包含 basic,netdisk scope，上传按 precreate → 分
     const target = String(requestUrl);
     const body = typeof init?.body === 'string' ? init.body : '';
     if (target.includes('superfile2')) {
+      // 流式分片：必须消费 body 才会真正从文件流读取；校验 multipart 边界与内容长度。
+      const chunks = [];
+      for await (const chunk of init.body) chunks.push(chunk);
+      const sent = Buffer.concat(chunks);
+      const partseq = Number(new URL(target).searchParams.get('partseq'));
+      assert.equal(init.headers['Content-Length'], String(sent.length));
+      assert.match(init.headers['Content-Type'], /^multipart\/form-data; boundary=/);
+      assert.ok(sent.includes(Buffer.from(`filename="source.${partseq}"`)));
+      const payload = sent.subarray(sent.indexOf('\r\n\r\n') + 4, sent.lastIndexOf('\r\n--'));
+      assert.deepEqual(payload, content.subarray(partseq * 4 * 1024 * 1024, (partseq + 1) * 4 * 1024 * 1024));
       calls.push({ type: 'part', url: target });
       return jsonResponse({ md5: 'm', request_id: 1 });
     }

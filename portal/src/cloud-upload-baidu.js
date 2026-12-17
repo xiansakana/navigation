@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { sanitizeUploadError } from './cloud-upload-store.js';
 
 const PAN = 'https://pan.baidu.com';
@@ -90,14 +91,43 @@ export async function refreshBaiduToken(refreshToken, { appKey, secretKey, fetch
   return { accessToken: String(payload.access_token), refreshToken: String(payload.refresh_token || refreshToken), expiresAt: clock() + Math.max(0, Number(payload.expires_in) || 0) * 1000 };
 }
 
-async function uploadPart(file, start, length) {
-  const handle = await fs.promises.open(file, 'r');
-  try {
-    const buffer = Buffer.alloc(length);
-    const { bytesRead } = await handle.read(buffer, 0, length, start);
-    if (bytesRead !== length) throw failure('READ', '本地文件读取不完整，请重试');
-    return buffer;
-  } finally { await handle.close(); }
+// 以 multipart/form-data 流式上传单个分片：文件按 start/length 用 fs 流读取，
+// 经 body stream 直接送给 fetch，避免为每片分配 4MiB Buffer + Blob + FormData 副本。
+function uploadPartStream(file, start, length, filename) {
+  const boundary = '----navigation-upload-' + crypto.randomBytes(16).toString('hex');
+  const safeName = path.posix.basename(filename).replace(/["\\\r\n]/g, '_');
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safeName}"\r\n`
+    + 'Content-Type: application/octet-stream\r\n\r\n'
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+  const fileStream = fs.createReadStream(file, { start, end: start + length - 1 });
+  const reader = fileStream[Symbol.asyncIterator]();
+  let closed = false;
+  const body = new ReadableStream({
+    start(controller) { controller.enqueue(head); },
+    async pull(controller) {
+      try {
+        const { value, done } = await reader.next();
+        if (done) {
+          if (!closed) { controller.enqueue(tail); controller.close(); closed = true; }
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        fileStream.destroy();
+        if (!closed) { controller.error(error); closed = true; }
+      }
+    },
+    cancel() { fileStream.destroy(); closed = true; }
+  });
+  return {
+    body,
+    headers: {
+      'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      'Content-Length': String(head.length + length + tail.length)
+    }
+  };
 }
 
 export function createBaiduClient({ tokens, appKey, secretKey, saveTokens = async () => {}, fetcher = fetch, clock = Date.now } = {}) {
@@ -194,16 +224,15 @@ export function createBaiduClient({ tokens, appKey, secretKey, saveTokens = asyn
         if (signal?.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' });
         if (required && !required.has(index)) { onProgress?.(Math.min(1, (index + 1) * partBytes / bytes), (index + 1) * partBytes); continue; }
         const start = index * partBytes, length = Math.min(partBytes, bytes - start);
-        const body = await uploadPart(file, start, length);
-        const data = new FormData();
-        data.append('file', new Blob([body]), path.posix.basename(targetPath) + '.' + index);
+        const part = uploadPartStream(file, start, length, path.posix.basename(targetPath) + '.' + index);
         const token = await ensureToken();
         const query = new URLSearchParams({ method: 'upload', access_token: token, type: 'tmpfile',
           path: targetPath, uploadid: uploadId, partseq: String(index) });
         let response;
         try {
           response = await fetcher(PCS + '/rest/2.0/pcs/superfile2?' + query, {
-            method: 'POST', body: data, redirect: 'error', signal: signal || AbortSignal.timeout(600000)
+            method: 'POST', body: part.body, headers: part.headers, duplex: 'half',
+            redirect: 'error', signal: signal || AbortSignal.timeout(600000)
           });
         } catch (error) {
           if (error?.name === 'AbortError') throw Object.assign(new Error('已取消'), { name: 'AbortError' });
