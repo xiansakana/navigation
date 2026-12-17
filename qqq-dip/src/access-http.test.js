@@ -66,7 +66,11 @@ test('the portfolio owner still needs feature permissions for QQQ endpoints and 
     assert.equal((await request('/actions', note, 'POST', { legs: [{ side: 'sell' }] })).status, 403);
     assert.equal((await request('/actions', note, 'POST', { message: 'fixture note' })).status, 200);
     assert.equal((await request('/state', ['service:qqq-dip:view'])).status, 403);
-    assert.equal((await request('/state', ['*'], 'GET', undefined, 'other')).status, 403);
+    // The single-owner 403 is gone: a different authenticated user with full
+    // permissions gets a valid state response (per-owner isolation is enforced
+    // by the Postgres store in production).
+    const other = await request('/state', ['*'], 'GET', undefined, 'other');
+    assert.equal(other.status, 200);
     const admin = await (await request('/state', ['*'])).json();
     for (const field of privateFields) assert.ok(field in admin);
   } finally {

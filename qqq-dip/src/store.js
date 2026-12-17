@@ -325,6 +325,7 @@ export async function createStore(config) {
     saveLot,
     removeLot,
     markFired,
-    markExecuted
+    markExecuted,
+    ensureUser: async () => undefined
   };
 }

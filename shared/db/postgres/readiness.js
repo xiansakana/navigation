@@ -207,8 +207,10 @@ async function verifyQqqDipPostgresTarget(db, database) {
       AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
     AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=current_user::regrole)
     AND NOT has_schema_privilege('navigation','CREATE') AND navigation.qqq_dip_owner() IS NOT NULL
+    -- Multi-owner: no single-owner restrictive policy; isolation is enforced in-app.
+    AND has_column_privilege('navigation.qqq_dip_state','id','UPDATE')
     AND (SELECT count(*) FROM pg_policies WHERE schemaname='navigation' AND tablename::text=ANY($1::text[])
-      AND policyname='qqq_dip_owner_scope' AND permissive='RESTRICTIVE' AND roles=ARRAY[current_user]::name[]) = cardinality($1::text[])
+      AND policyname='qqq_dip_owner_scope' AND roles=ARRAY[current_user]::name[]) = 0
     AND NOT EXISTS (
       SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='navigation' AND c.relkind IN ('r','p','v','m','f')

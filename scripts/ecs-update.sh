@@ -327,7 +327,12 @@ if should_run qqq-dip; then
             (
                 load_pm2_postgres_env qqq-dip
                 if [[ "$ROOT" == /opt/navigation ]]; then
-                    if [[ -n "$ONLY" ]]; then bash "$ROOT/scripts/provision-postgres-runtime-role.sh" qqq-dip; fi
+                    if [[ -n "$ONLY" ]]; then
+                        docker exec -i navigation-postgres-postgres-1 psql -X -q -v ON_ERROR_STOP=1 \
+                          -U navigation_db_admin -d navigation --single-transaction \
+                          -f - < "$ROOT/shared/db/postgres/005-qqq-dip-multi-owner.sql"
+                        bash "$ROOT/scripts/provision-postgres-runtime-role.sh" qqq-dip
+                    fi
                     load_qqq_dip_postgres_env
                 fi
                 identities="$(bash "$ROOT/scripts/configure-market-service-user.sh" qqq-dip)"

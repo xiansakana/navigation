@@ -5,7 +5,7 @@ const titles = { 'torn-company-alerts': '公司经营提醒', 'torn-users': '用
 // Proxy services whose upstream keeps data per Portal owner. They remain `instance`
 // kind (so independent upstream bindings keep working), but additionally support
 // self / user: / team: scopes for per-owner isolation and explicit sharing.
-const ownerAwareInstances = new Set(['torn-undercut', 'torn-company']);
+const ownerAwareInstances = new Set(['torn-undercut', 'torn-company', 'qqq-dip']);
 export const isOwnerAwareInstance = id => ownerAwareInstances.has(id);
 const fail = message => { throw Object.assign(new Error(message), { status: 403 }); };
 const key = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
