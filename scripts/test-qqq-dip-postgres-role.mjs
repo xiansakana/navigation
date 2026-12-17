@@ -50,13 +50,16 @@ test('QQQ dip role shares portfolio rows across owners while application scope k
         [{user_id:'other'},{user_id:'owner'}]);
       assert.equal((await db.query("UPDATE navigation.portfolio_users SET data='{}' WHERE user_id='other'")).rowCount,1);
       assert.equal((await db.query("SELECT value FROM navigation.portfolio_user_meta WHERE key='unrelated'")).rows[0].value,'private');
+      assert.equal((await db.query("INSERT INTO navigation.portfolio_users(user_id,data,updated_at) VALUES('intruder','{}','1')")).rowCount,1);
+      assert.equal((await db.query("INSERT INTO navigation.portfolio_user_meta(user_id,key,value) VALUES('owner','temp','altered')")).rowCount,1);
       for (const statement of [
         'SELECT * FROM navigation.meta', 'SELECT * FROM navigation.rbac_snapshot', 'SELECT * FROM navigation.knowledge_documents',
-        "INSERT INTO navigation.portfolio_users(user_id,data,updated_at) VALUES('intruder','{}','1')",
-        "INSERT INTO navigation.portfolio_user_meta(user_id,key,value) VALUES('owner','unrelated','altered')",
+        "UPDATE navigation.portfolio_user_meta SET key='changed' WHERE key='unrelated'",
         'UPDATE navigation.bookkeeping_entries SET affects_balance=0', 'DELETE FROM navigation.qqq_dip_state'
       ]) await assert.rejects(db.query(statement),{code:'42501'});
       await client.query('RESET ROLE');
+      await client.query("DELETE FROM navigation.portfolio_users WHERE user_id='intruder'");
+      await client.query("DELETE FROM navigation.portfolio_user_meta WHERE key='temp'");
       await client.query('SET ROLE navigation_app');
       assert.equal((await db.query('SELECT user_id FROM navigation.portfolio_users')).rowCount,2);
       assert.equal((await db.query("SELECT value FROM navigation.portfolio_user_meta WHERE key='unrelated'")).rows[0].value,'private');
