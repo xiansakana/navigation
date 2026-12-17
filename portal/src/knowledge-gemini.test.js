@@ -334,6 +334,34 @@ test('Gemini requeues quota failures, skips a cooling account/model, and resumes
   } finally { db.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('Gemini uses gemini-3.6-flash as the first built-in backup when the primary is overloaded', async () => {
+  const db = new Database(':memory:');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gemini-default-backup-'));
+  const store = createKnowledgeStore(db), directoryFor = id => path.join(root, id);
+  try {
+    store.saveSettings('owner', { geminiModel: 'gemini-busy' });
+    const doc = store.create('owner', { backend: 'gemini', title: '视频', originalName: 'source.mp4', mimeType: 'video/mp4', bytes: 32 });
+    await fs.mkdir(directoryFor(doc.id));
+    await fs.writeFile(path.join(directoryFor(doc.id), 'source'), Buffer.alloc(32));
+    store.enqueue('owner', doc.id);
+    const calls = [];
+    const options = { accounts: new Map([['owner', { apiKey: 'key' }]]), probe: async () => '365',
+      async generate({ model, progress }) {
+        calls.push(model);
+        if (model === 'gemini-busy') throw Object.assign(new Error('503'), { status: 503, circuit: true });
+        assert.equal(model, 'gemini-3.6-flash');
+        await progress('整理分段', 70);
+        return { notes, frameTimes: [], transcript: [], warnings: [], model };
+      } };
+    const next = () => runGeminiJob(db, directoryFor, () => true, options);
+    assert.equal(await next(), true);
+    assert.match(store.get('owner', doc.id).stage, /等待备用模型接单/);
+    assert.equal(await next(), true);
+    assert.equal(store.get('owner', doc.id).status, 'ready');
+    assert.deepEqual(calls, ['gemini-busy', 'gemini-3.6-flash']);
+  } finally { db.close(); await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('Gemini falls back in order without replacing the primary model or starting over', async () => {
   const db = new Database(':memory:');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gemini-fallback-'));

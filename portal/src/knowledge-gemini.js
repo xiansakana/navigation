@@ -20,8 +20,8 @@ import { knowledgeDocumentDirectoryMode } from './knowledge-http.js';
 export { geminiServerConfig } from './knowledge-gemini-config.js';
 
 const origin = 'https://generativelanguage.googleapis.com';
-export const defaultGeminiModel = 'gemini-4-hydrogen';
-const defaultFallbackModels = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
+export const defaultGeminiModel = 'gemini-3.6-flash';
+const defaultFallbackModels = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
 const modelName = /^gemini-[a-z0-9][a-z0-9.-]{0,110}$/;
 const fileName = /^files\/[a-z0-9-]+$/;
 const now = () => new Date().toISOString();
