@@ -580,5 +580,6 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 - `fe89066 test(qqq-dip): expect usr_admin state row in postgres rehearsal`：测试改查 `usr_admin`。
 - `29747f9 test(qqq-dip): verify multi-owner grants instead of removed RLS`：角色测试改为验证「可读所有用户、可写 portfolio_users、可 INSERT meta，但不能改 key / 改账本 / 删 state」，并清理测试插入行。
 - `92f24c4 ci: widen test timeout and align qqq-dip role multi-owner check`：`.github/workflows/checks.yml` 的 `test` job `timeout-minutes` 10→20。
+- `0b5b962 ci: add per-test timeout to root test runner`：`scripts/test.mjs` 给 `node --test` 加 `--test-timeout=120000`。
 
-**教训**：① 安全模型从「DB RLS 隔离」改成「应用层按用户过滤」时，必须同步改权限测试，否则 CI 会按旧边界误报；② 多用户迁移同时改变了主键默认值（`default`→`usr_admin`），所有直接查 `id='default'` 的 rehearsal 脚本都要一起扫；③ 根测试数量增长后要复核 CI job 超时，本地 82 秒不代表共享 runner 也能在 10 分钟内跑完。
+**教训**：① 安全模型从「DB RLS 隔离」改成「应用层按用户过滤」时，必须同步改权限测试，否则 CI 会按旧边界误报；② 多用户迁移同时改变了主键默认值（`default`→`usr_admin`），所有直接查 `id='default'` 的 rehearsal 脚本都要一起扫；③ CI `npm test` 卡住时，单纯把 job 超时从 10 分钟放宽到 20 分钟只会掩盖问题——日志停在同一个用例说明是真 hang，必须给单个测试加超时让它自己暴露名字；④ 本地 82 秒跑完 1187 用例而 CI 停在同一个编号，不要误判成 runner 慢，优先怀疑平台相关挂起。
