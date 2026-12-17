@@ -78,15 +78,24 @@ test('store 对损坏文件返回 null 而不抛错', () => {
 });
 
 test('目录不可写时降级为内存缓存，不抛错', () => {
-  const store = createBacktestSeriesStore('/proc/nonexistent-dir/cannot-write/bs.json');
-  const seed = { dates: ['2026-01-05'], cyb: [100], hl: [200] };
-  // 不应抛错
-  const saved = store.seedIfEmpty(seed, { source: 'test' });
-  assert.deepEqual(saved.dates, ['2026-01-05']);
-  // 内存里能读回
-  const loaded = store.load();
-  assert.deepEqual(loaded.dates, ['2026-01-05']);
-  assert.equal(store.stat().rows, 1);
+  // Use a regular file as the parent directory: mkdirSync fails with ENOTDIR
+  // on every platform, unlike /proc paths that behave differently on CI Linux.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-store-blocked-'));
+  const blocker = path.join(dir, 'blocker');
+  fs.writeFileSync(blocker, 'not a directory');
+  try {
+    const store = createBacktestSeriesStore(path.join(blocker, 'bs.json'));
+    const seed = { dates: ['2026-01-05'], cyb: [100], hl: [200] };
+    // 不应抛错
+    const saved = store.seedIfEmpty(seed, { source: 'test' });
+    assert.deepEqual(saved.dates, ['2026-01-05']);
+    // 内存里能读回
+    const loaded = store.load();
+    assert.deepEqual(loaded.dates, ['2026-01-05']);
+    assert.equal(store.stat().rows, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('markChecked 只推进检查时间，不改动数据与 source', () => {
