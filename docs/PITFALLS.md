@@ -543,3 +543,13 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 **修复**：没有执行停止；更正为「只有确认不再需要 NapCat / qq-bot 时才考虑停这个容器，否则必须保留」。
 
 **教训**：给「停进程省资源」类建议前，先看 `ps -o pid,ppid,cmd` 的父进程链、`/proc/<pid>/cgroup` 和对应 docker-compose，确认它是独立应用还是某个服务的必需依赖；容器里跑的 GUI 进程不等于人工桌面应用。
+
+## 2026-12-17 · 百度网盘分片上传让 1.8GiB 小机周期性卡顿
+
+**现象**：上传一个 752MB 视频到云盘后，用户反馈网站「特别卡」，上传前不卡。
+
+**根因**：任务先传 115（已完成），再串行传百度。`cloud-upload-baidu.js` 的 `uploadPart` 对每个 4MiB 分片做 `Buffer.alloc(4MB)` → `new Blob([body])` → `FormData` → HTTP 序列化，180 个分片反复分配和拷贝约 12~16MB，造成 portal 进程周期性 CPU 突发（实测 18%~19%、间隔 10~14 秒）和 GC 压力；718MB 源文件把 page cache 从约 267MB 推到 400MB+，swap 从 713M 增到 781M，可用内存最低约 95MB，放大 zram 换入换出抖动。磁盘 IO（vda util 约 5.7%）和网络出口（约 500kB/s）并未打满，所以不是带宽瓶颈。
+
+**处理**：当前任务等其完成；根治方向是把分片上传改为 `fs.createReadStream` + `ReadableStream` 流式提交，或把上传 worker 从 portal 进程拆出，避免大 buffer 分配阻塞事件循环。
+
+**教训**：① 小内存机器判断「卡」要看进程级周期突发（`pidstat -u 1 -p <pid>`），整机平均 CPU 会掩盖问题；② 大文件上传避免 `Buffer.alloc(块大小)` + Blob/FormData 二次拷贝，优先流式；③ 磁盘/网络都没打满时，先怀疑 CPU 突发与内存抖动。
