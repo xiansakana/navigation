@@ -269,6 +269,8 @@ ssh navigation 'curl -sS -H "Referer: https://finance.sina.com.cn" "https://hq.s
 
 修复：三处一起改并重新部署——`public/app.js` 轮询 15000→60000；`app-vue.js` 回退引用 `?v=poll-60s`；`index.html` 入口 `app-vue.js?v=poll-60s`。commit `139319a` + `22df71d`，`--only stock-manage` 部署。端到端验证：HTML 入口版本、新入口内容、旧脚本 `setInterval(syncAccountView,60000)`、Vue 产物 `6e4` 四者一致，readyz/health 200。
 
+**后续清理（2026-12-16）**：持仓页和量化页现在只加载 Vue 实现，删除了 `?legacy=1` 入口、加载失败回退和旧版 `public/app.js` / `public/quant/app.js`。Vue 加载失败时页面显示错误提示；本节记录的是历史故障链。
+
 **教训**：
 - 有「新版 + 回退版」双路径时，改行为要 grep 全仓库同语义代码（`grep -rn "setInterval\\|15000"`），两个实现都改，别只看主路径。
 - `?v=` 缓存链是**从 HTML 入口开始的整条链**：入口版本号不变，下游所有 bump 都对浏览器不可见。改完必须顺着 `index.html → app-vue.js → 具体脚本` 逐级核对版本号和线上内容。
@@ -476,3 +478,27 @@ cd D:/code/navigation && node --test stock-manage/src/quant-backtest.test.js
 ```
 
 **教训**：① 移植「生成器内嵌脚本」这类产物时，先用真实渲染层（jsdom 或浏览器）跑一遍端到端，别只测纯函数——纯函数的断言覆盖不到「返回值字段缺失但函数本身算对了」这类问题；② 引擎的 return 字段要和渲染层的字段引用做一次对照清单，尤其点位序列 vs 收益率序列这种易混字段；③ 参考项目里没被触发的路径不代表是对的，照搬时要验证而不是默认正确。
+
+## 2026-12-16 · 本地默认 Node 22 跑不了 portal 测试：better-sqlite3 是按 Node 24 编译的
+
+**现象**：在 `D:/code/navigation` 直接 `node --test portal/src/knowledge.test.js`，所有用到数据库的用例都报 `NODE_MODULE_VERSION 137 ... requires NODE_MODULE_VERSION 127`，好像测试代码坏了。
+
+**根因**：PATH 里先命中 WorkBuddy 自带的 Node v22.23.4（`modules=127`），而 `portal/node_modules/better-sqlite3` 的原生二进制是系统 Node v24.14.0（`modules=137`）编译的；两者 ABI 不兼容，数据库一打开就失败。
+
+**修复**：本地跑 portal 测试和 Vue 构建时显式用系统 Node：
+```bash
+"/c/Program Files/nodejs/node.exe" --test portal/src/knowledge.test.js
+cd portal && "/c/Program Files/nodejs/node.exe" ../scripts/build-vue.mjs public/generated src/client/knowledge-page-view.js
+```
+
+**教训**：① 遇到 `NODE_MODULE_VERSION` 报错先查 `node -v` 和 `node -p process.versions.modules`，别急着改测试；② 这个工作区 PATH 上的 Node 未必和 node_modules 里的原生模块匹配，跑测试/构建前先确认 ABI；③ 完整 portal 套件里 `knowledge-worker-exe.test.js` 还会因本机没有 `pwsh.exe` 失败，这是环境缺项，和被测功能无关，单独跑目标测试能避开误判。
+
+## 2026-12-16 · 记账页新增筛选控件只改 index.html 会被 Vue shell 覆盖
+
+**现象**：给 `/bookkeeping/` 资产页加「账户币种」下拉，index.html 里明明加了 `<select id="asset-currency">`，原始 HTML 和 jsdom 初始化后都能查到，但应用启动后该元素消失，事件注册报 `Cannot read properties of null`。
+
+**根因**：`portal/public/bookkeeping/app.js` 启动时会 `await import('../generated/bookkeeping-app-view.js')` 并调用 `mountBookkeepingShell(document.querySelector('.bk-shell'))`；这个 Vue island 用 `h()` 重建了整块 shell DOM，index.html 里的旧标记只是给未加载 JS 时的兜底，运行时会被替换。Vue 模板 `portal/src/client/bookkeeping-app-view.ts` 里的资产筛选区没有新 select，所以运行时没这个节点。
+
+**修复**：在 `bookkeeping-app-view.ts` 的 `bk-filters` 中同步加 `asset-currency` select，重新 `npm run build:views`（或单入口 `node ../scripts/build-vue.mjs public/generated src/client/bookkeeping-app-view.ts`）；index.html 仍保留兜底版本。对通过 ID 取节点的启动代码加 `$(id)?.` 兜底，避免兜底 DOM 与 Vue DOM 不一致时整页崩。
+
+**教训**：① 记账/股票管理这类 Vue island 页面，新增按 ID 取用的 DOM 控件必须同时改 `public/*.html` 和 `src/client/*-view.ts`，只改一边线上不会生效；② 排查「元素明明在 HTML 里却取不到」时，要在 Vue mount 之后再查一次真实 DOM，别只看原始 HTML；③ 本地改完 TS 模板要重建 generated 包，部署时 ecs-update.sh 会重新 build，但本地 jsdom 测试用的是本地生成包。

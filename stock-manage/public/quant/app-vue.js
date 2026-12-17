@@ -1,16 +1,13 @@
-const params = new URLSearchParams(location.search);
-
-function loadLegacy() {
-  return import('./app.js?v=shared-startup-1');
-}
-
-if (params.get('legacy') === '1') {
-  loadLegacy().catch((error) => console.error(error));
-} else {
-  import('../generated/quant-page.js?v=skeleton-mount-20261213')
-    .then((module) => module.mountQuantPage())
-    .catch((error) => {
-      console.error('Vue 量化页加载失败，回退旧脚本', error);
-      loadLegacy().catch((legacyError) => console.error(legacyError));
-    });
-}
+import('../generated/quant-page.js?v=vue-only-20261216')
+  .then((module) => module.mountQuantPage())
+  .catch((error) => {
+    console.error('Vue 量化页加载失败', error);
+    const app = document.querySelector('.quant-app') || document.getElementById('app');
+    if (app) {
+      const message = document.createElement('p');
+      message.className = 'hint sm-error';
+      message.textContent = '量化分析页面加载失败，请刷新页面后重试。';
+      app.replaceChildren(message);
+    }
+    window.navigationSkeleton?.finish?.();
+  });

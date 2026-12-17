@@ -1,16 +1,13 @@
-const params = new URLSearchParams(location.search);
-
-function loadLegacy() {
-  return import('./app.js?v=skeleton-mount-20261213');
-}
-
-if (params.get('legacy') === '1') {
-  loadLegacy().catch((error) => console.error(error));
-} else {
-  import('./generated/holdings-page.js?v=skeleton-mount-20261213')
-    .then((module) => module.mountHoldingsPage())
-    .catch((error) => {
-      console.error('Vue 持仓页加载失败，回退旧脚本', error);
-      loadLegacy().catch((legacyError) => console.error(legacyError));
-    });
-}
+import('./generated/holdings-page.js?v=vue-only-20261216')
+  .then((module) => module.mountHoldingsPage())
+  .catch((error) => {
+    console.error('Vue 持仓页加载失败', error);
+    const app = document.getElementById('app');
+    if (app) {
+      const message = document.createElement('p');
+      message.className = 'hint sm-error';
+      message.textContent = '持仓页面加载失败，请刷新页面后重试。';
+      app.replaceChildren(message);
+    }
+    window.navigationSkeleton?.finish?.();
+  });

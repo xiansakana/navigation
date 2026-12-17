@@ -1,7 +1,7 @@
 {
   "name": "stock-manage",
   "version": "2.0.0",
-  "description": "美股/A股持仓管理（navigation 子服务，纯 JS）",
+  "description": "美股/A股持仓管理（navigation 子服务，Vue 页面与 Node.js API）",
   "type": "module",
   "scripts": {
     "build": "node ../scripts/build-vue.mjs public/generated src/client/trade-table.ts src/client/holdings-page.ts src/client/quant-page.ts && node ../scripts/build-vue.mjs ../qqq-dip/public/generated src/client/dip-page.ts",
