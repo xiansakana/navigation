@@ -574,12 +574,15 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 
 **现象**：GitHub Actions `Navigation checks` 连续多次失败：`postgres-rehearsal` 里 `scripts/test-qqq-dip-postgres.mjs` 断言 `qqq_dip_state` 主键 `default`，以及 `scripts/test-qqq-dip-postgres-role.mjs` 仍按「单账户 restrictive RLS」要求 qqq-dip 角色只能看 `owner` 行；`test (22)` 跑到 10 分钟被超时取消。
 
-**根因**：当天上线的 qqq-dip 多用户改造把默认 state 主键改为 `usr_admin`，并删掉 `qqq_dip_owner_scope` RLS 策略（跨用户隔离改由应用层按 `x-portal-user-id` 保证）。两个 rehearsal 测试还停留在旧模型；根测试脚本现在有 1187 个用例，CI runner 上超过原 10 分钟 job 限制。
+**根因**：当天上线的 qqq-dip 多用户改造把默认 state 主键改为 `usr_admin`，并删掉 `qqq_dip_owner_scope` RLS 策略（跨用户隔离改由应用层按 `x-portal-user-id` 保证）。两个 rehearsal 测试还停留在旧模型。`test (22)` 则是 `stock-manage/src/backtest-series-store.test.js` 的「目录不可写时降级为内存缓存」用例使用 `/proc/nonexistent-dir/...` 模拟不可写目录，在 GitHub 的 Linux runner 上会让整个测试文件挂死（120s、300s 文件级超时都命中同一个文件），本地 Windows 瞬间通过所以一直没暴露。
 
 **修复**：
 - `fe89066 test(qqq-dip): expect usr_admin state row in postgres rehearsal`：测试改查 `usr_admin`。
 - `29747f9 test(qqq-dip): verify multi-owner grants instead of removed RLS`：角色测试改为验证「可读所有用户、可写 portfolio_users、可 INSERT meta，但不能改 key / 改账本 / 删 state」，并清理测试插入行。
 - `92f24c4 ci: widen test timeout and align qqq-dip role multi-owner check`：`.github/workflows/checks.yml` 的 `test` job `timeout-minutes` 10→20。
-- `0b5b962 ci: add per-test timeout to root test runner`：`scripts/test.mjs` 给 `node --test` 加 `--test-timeout=120000`。
+- `0b5b962 ci: add per-test timeout to root test runner`：`scripts/test.mjs` 给 `node --test` 加 `--test-timeout=120000`；`4510445` 放宽到 300000。文件级超时把挂死范围锁定到 `backtest-series-store.test.js`。
+- `4ba3f17 test(backtest): use portable unwritable path in series store test`：改用临时目录里的普通文件当父目录触发 ENOTDIR，跨平台稳定。
 
-**教训**：① 安全模型从「DB RLS 隔离」改成「应用层按用户过滤」时，必须同步改权限测试，否则 CI 会按旧边界误报；② 多用户迁移同时改变了主键默认值（`default`→`usr_admin`），所有直接查 `id='default'` 的 rehearsal 脚本都要一起扫；③ CI `npm test` 卡住时，单纯把 job 超时从 10 分钟放宽到 20 分钟只会掩盖问题——日志停在同一个用例说明是真 hang，必须给单个测试加超时让它自己暴露名字；④ 本地 82 秒跑完 1187 用例而 CI 停在同一个编号，不要误判成 runner 慢，优先怀疑平台相关挂起。
+**验证**：最终运行 `50106938987` 两个 job 全绿——`test (22)` 1分01秒、`postgres-rehearsal` 43秒。
+
+**教训**：① 安全模型从「DB RLS 隔离」改成「应用层按用户过滤」时，必须同步改权限测试，否则 CI 会按旧边界误报；② 多用户迁移同时改变了主键默认值（`default`→`usr_admin`），所有直接查 `id='default'` 的 rehearsal 脚本都要一起扫；③ CI `npm test` 卡住时，单纯把 job 超时从 10 分钟放宽到 20 分钟只会掩盖问题——给单个测试加超时才能把挂死文件逼出来；④ 用 `/proc` 之类平台特殊路径做「不可写/不存在」测试会在 Linux CI 上挂死，改用临时目录 + 普通文件当父目录这类跨平台手法；⑤ 本地 82 秒跑完而 CI 卡在同一编号，优先怀疑平台相关挂起，不要误判成 runner 慢。
