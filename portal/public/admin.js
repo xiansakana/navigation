@@ -96,7 +96,7 @@ function openUserDialog(user) {
         label.className = 'admin-check';
         label.innerHTML = '<input type="checkbox" name="role" value="' + esc(role.id) + '" '
             + ((user && (user.roleIds || []).includes(role.id)) || (!user && role.id === 'role_user') ? 'checked' : '') + '> '
-            + esc(role.name);
+            + '<span title="' + esc(role.name) + '">' + esc(role.name) + '</span>';
         rolesBox.appendChild(label);
     });
     document.getElementById('user-dialog').showModal();

@@ -1261,6 +1261,24 @@ body:has(dialog[open]) {
     font-size: 14px;
 }
 .admin-check input { width: auto; }
+/* User-role picker: many roles (built-in module roles included) must fit compactly. */
+#user-roles.admin-checks {
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 6px 10px;
+    max-height: min(40vh, 300px);
+    overflow-y: auto;
+}
+#user-roles.admin-checks legend { grid-column: 1 / -1; padding: 0 4px; }
+#user-roles .admin-check {
+    font-size: 13px;
+    gap: 6px;
+    min-width: 0;
+}
+#user-roles .admin-check span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .admin-switch {
     display: flex !important;
     align-items: center;
