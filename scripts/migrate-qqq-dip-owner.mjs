@@ -6,14 +6,7 @@
 // Requires the qqq-dip Postgres URL in the environment (NAVIGATION_QQQ_DIP_POSTGRES_URL
 // or NAVIGATION_POSTGRES_URL).
 
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
-
-// Resolve pg from the qqq-dip service, which owns the dependency.
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(path.join(repoRoot, 'qqq-dip', 'package.json'));
-const pg = require('pg');
+import pg from 'pg';
 
 const url = process.env.NAVIGATION_QQQ_DIP_POSTGRES_URL || process.env.NAVIGATION_POSTGRES_URL;
 if (!url) {
