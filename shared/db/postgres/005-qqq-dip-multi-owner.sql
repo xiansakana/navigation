@@ -33,4 +33,5 @@ BEGIN
 END
 $migrate$;
 
-INSERT INTO navigation.navigation_schema_migrations(version) VALUES ('005-qqq-dip-multi-owner') ON CONFLICT (version) DO NOTHING;
+-- Intentionally no navigation_schema_migrations row: schema version tracks the
+-- baseline layout, while this is an in-place policy/grant/data migration.
