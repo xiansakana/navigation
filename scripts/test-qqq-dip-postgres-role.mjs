@@ -7,7 +7,7 @@ import { verifyConfiguredPostgres } from '../shared/db/postgres/readiness.js';
 import { createPostgresStore } from '../qqq-dip/src/postgres-store.js';
 import { withTestDatabase } from './postgres-test-harness.mjs';
 
-test('QQQ dip can record trades for its existing owner while other portfolios and metadata remain private', async () => {
+test('QQQ dip role shares portfolio rows across owners while application scope keeps the legacy owner', async () => {
   await withTestDatabase(async ({ url, client }) => {
     const sql = name => readFileSync(new URL('../shared/db/postgres/' + name, import.meta.url), 'utf8');
     const settings = { NAVIGATION_DATABASE_ENGINE:'postgres', NAVIGATION_POSTGRES_URL:url,
@@ -44,9 +44,12 @@ test('QQQ dip can record trades for its existing owner while other portfolios an
         name:'Fixture',trade_date:new Date().toISOString(),account_id:accountId}],{strategyFundId:accountId});
       assert.equal(result.trades.length,1);
       assert.equal((await store.getCash()).strategyCashUsd,80);
-      assert.deepEqual((await db.query('SELECT user_id FROM navigation.portfolio_users')).rows,[{user_id:'owner'}]);
-      assert.equal((await db.query("UPDATE navigation.portfolio_users SET data='{}' WHERE user_id='other'")).rowCount,0);
-      assert.equal((await db.query("SELECT value FROM navigation.portfolio_user_meta WHERE key='unrelated'")).rowCount,0);
+      // Multi-owner model: DB role can read every owner's rows; isolation is
+      // enforced by the app's x-portal-user-id filtering, not by RLS.
+      assert.deepEqual((await db.query('SELECT user_id FROM navigation.portfolio_users ORDER BY user_id')).rows,
+        [{user_id:'other'},{user_id:'owner'}]);
+      assert.equal((await db.query("UPDATE navigation.portfolio_users SET data='{}' WHERE user_id='other'")).rowCount,1);
+      assert.equal((await db.query("SELECT value FROM navigation.portfolio_user_meta WHERE key='unrelated'")).rows[0].value,'private');
       for (const statement of [
         'SELECT * FROM navigation.meta', 'SELECT * FROM navigation.rbac_snapshot', 'SELECT * FROM navigation.knowledge_documents',
         "INSERT INTO navigation.portfolio_users(user_id,data,updated_at) VALUES('intruder','{}','1')",
