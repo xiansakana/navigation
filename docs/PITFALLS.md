@@ -523,3 +523,13 @@ COMMIT;
 revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失效重载。改完核对全部用户 roleIds 与 module roles 数量（17）无误。
 
 **教训**：① 在带「保存」按钮的表单弹窗里**绝不用猜坐标**点击，要么用 `dom_cua_get_visible_dom` 拿到精确 node_id 逐个点并每次重新抓取，要么只做只读验证（打开看一眼截图就取消）；② 验证"控件是否可见"和"保存功能是否正常"是两件事，前者不需要点保存；③ 生产 RBAC 的权威源是 PostgreSQL（`NAVIGATION_DATABASE_ENGINE=postgres` → `navigation.rbac_snapshot`），本地 `data/navigation.db` 不是；④ 误改用户角色后按 revision 版本机制原子恢复，不要 pm2 restart 碰运气。
+
+## 2026-12-17 · 小规格 ECS 卡顿：Codex 旧版本无限累积 + zram 交换抖动
+
+**现象**：saoyu.fun 访问与 SSH 操作间歇性卡；load 1.3~2.1（2 vCPU），可用内存 200~330MB，zram 713MB/1G 频繁换入（峰值 20MB/s），磁盘 96%（36G/40G）。
+
+**根因**：`scripts/update-codex-cli.mjs` 每次升级都把旧版本完整留在 `/var/lib/codex-cli-versions`（9 个版本共 3.6G），叠加 npm 缓存 1.4G，磁盘接近写满；1.8GiB 内存上同时跑 portal/qqq-dip/stock-manage/codex-worker/思源/QQ/piclist/napcat，Siyuan kernel 260MB 被换出，周期性触发 zram 压缩/解压，CPU 出现 30~60% 突发。另外从本地直连 Cloudflare 节点 IPv4 约 2s、IPv6 约 4s，网络路径放大了体感延迟。
+
+**修复**：删除 0.172.0~0.177.3 七个旧 Codex 版本（保留 0.177.4 可回滚 + 当前 0.178.0），执行 `npm cache clean --force`、`dnf clean all`、journal vacuum；磁盘 96%→85%，`codex-cli 0.178.0` 与 portal `/readyz` 正常。临时把 `vm.swappiness` 60→10 观察（重启后恢复默认，未写入 sysctl.d）。
+
+**教训**：① 自动升级脚本每次落盘完整 node_modules 必须带保留策略（当前+上一版），否则半年撑爆 40G 系统盘；② 排查「卡」先看 `free -h`/`swapon --show`/`vmstat 1` 的 si/so，再看 `du -xh --max-depth=2 /`，不要只盯应用日志；③ 1.8GiB 机器不要同时跑多个桌面/网关进程，Siyuan 已在 12-15 触发 cgroup OOM；④ 页面耗时区分本机回环（3~30ms）与 Cloudflare 路径（2~4s），两者不是同一个问题。
