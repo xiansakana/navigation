@@ -78,3 +78,14 @@ export async function clearGeminiCooldown(db, uid, model) {
   db.prepare('DELETE FROM knowledge_gemini_cooldowns WHERE user_id=? AND model=? AND retry_at<=?')
     .run(uid, model, new Date().toISOString());
 }
+
+// A successful note proves this account can reach Gemini again. Reset the
+// strike counters without releasing still-active cooldowns: a job that was
+// quota-limited earlier must not jump ahead of other accounts, but its next
+// failure should start from the short 1-minute backoff again.
+export async function resetGeminiCooldownStrikes(db, uid) {
+  const now = new Date().toISOString();
+  if (db.query) return db.query(
+    'UPDATE navigation.knowledge_gemini_cooldowns SET strikes=0 WHERE user_id=$1 AND retry_at>$2 AND strikes<>0', [uid, now]);
+  db.prepare('UPDATE knowledge_gemini_cooldowns SET strikes=0 WHERE user_id=? AND retry_at>? AND strikes<>0').run(uid, now);
+}

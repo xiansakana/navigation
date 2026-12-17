@@ -1,7 +1,7 @@
 import { knowledgeProviderCredentials } from './knowledge-provider-credentials.js';
 import { ProxyAgent } from 'undici';
 import { uploadGeminiFile } from './knowledge-gemini-upload.js';
-import { clearGeminiCooldown, geminiQuotaHint, initializeSqliteGeminiCooldowns, pauseGeminiJob } from './knowledge-gemini-cooldown.js';
+import { clearGeminiCooldown, geminiQuotaHint, initializeSqliteGeminiCooldowns, pauseGeminiJob, resetGeminiCooldownStrikes } from './knowledge-gemini-cooldown.js';
 import fsp from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -520,7 +520,7 @@ export async function runGeminiJob(db, directoryFor, authorize, { accounts, gene
     }
     result.frames = frames.map(({ name, time }) => ({ name, time }));
     finished = await store.finish(uid, id, lease, result);
-    if (finished) await Promise.allSettled([checkpoint.clear(), clearGeminiCooldown(db, uid, model), clearGeminiCooldown(db, uid, '*')]);
+    if (finished) await Promise.allSettled([checkpoint.clear(), clearGeminiCooldown(db, uid, model), clearGeminiCooldown(db, uid, '*'), resetGeminiCooldownStrikes(db, uid)]);
   } catch (error) {
     const message = signal.aborted ? 'Gemini 任务超时、已取消或权限已变化' : error.message;
     if (!signal.aborted && model && error.circuit) await pauseGeminiJob(db, row, error.accountWide ? '*' : model, error, candidates);

@@ -323,9 +323,14 @@ test('Gemini requeues quota failures, skips a cooling account/model, and resumes
     assert.equal(await next(), false);
     assert.equal(store.get('owner', second).status, 'queued');
     db.prepare("UPDATE knowledge_gemini_cooldowns SET retry_at='2020-01-01T00:00:00.000Z'").run();
+    // A backup model cooled down by an earlier task keeps its wait time but
+    // loses the accumulated strikes once this account succeeds.
+    db.prepare("INSERT OR REPLACE INTO knowledge_gemini_cooldowns(user_id,model,retry_at,strikes) VALUES('owner','gemini-unrelated','2099-01-01T00:00:00.000Z',9)").run();
     assert.equal(await next(), true);
     assert.equal(store.get('owner', first).status, 'ready');
-    assert.equal(db.prepare('SELECT count(*) AS count FROM knowledge_gemini_cooldowns').get().count, 0);
+    const unrelated = db.prepare("SELECT retry_at,strikes FROM knowledge_gemini_cooldowns WHERE user_id='owner' AND model='gemini-unrelated'").get();
+    assert.equal(unrelated.retry_at, '2099-01-01T00:00:00.000Z');
+    assert.equal(unrelated.strikes, 0);
   } finally { db.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
 
