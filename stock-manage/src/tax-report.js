@@ -23,7 +23,7 @@ export const TAX_CATEGORIES = Object.freeze([
   {
     key: 'interest',
     label: '利息',
-    description: '存款、债券、回购等利息收入（正项单独计税；负项不抵减利息收入）'
+    description: '存款、债券、回购、货币基金等利息/收益（正项单独计税；负项不抵减利息收入）'
   },
   {
     key: 'other',
@@ -63,7 +63,7 @@ function isDividendCategory(category) {
 }
 
 function isInterestCategory(category) {
-  return !isWithholdingCategory(category) && /利息|interest/i.test(category);
+  return !isWithholdingCategory(category) && /利息|interest|货币基金收益|万份收益/i.test(category);
 }
 
 function isRewardRebateCategory(category) {

@@ -321,6 +321,21 @@ test('filing-month manual middle rates convert USD and HKD directly and expose t
   assert.throws(() => buildTaxReport(sampleTrades, { accounts, rateMode: 'unknown', now }), /折算汇率方式/);
 });
 
+test('money market fund income is classified as interest rather than other income', () => {
+  const report = buildTaxReport([
+    trade({ account_id: 'cny-1', symbol: '000891.OF', name: '博时现金宝货币B', type: 'other', other_category: '货币基金收益',
+      total_amount: 0.51, commission: 0, trade_date: '2021-07-28T15:00:00+08:00' })
+  ], { accounts: [{ id: 'cny-1', name: '天天基金', currency: 'CNY' }], usdCnyRate: 7, now, year: '2021' });
+  const cn = report.regions.find((region) => region.key === 'CN');
+  assert.equal(cn.categories.find((item) => item.key === 'interest').net, 0.51);
+  assert.equal(cn.categories.find((item) => item.key === 'interest').recordCount, 1);
+  assert.equal(cn.categories.find((item) => item.key === 'other').net, 0);
+  assert.equal(cn.categories.find((item) => item.key === 'other').recordCount, 0);
+  assert.equal(report.details.interest.length, 1);
+  assert.equal(report.details.interest[0].category, '货币基金收益');
+  assert.equal(report.details.other.length, 0);
+});
+
 test('options use recorded total_amount for FIFO cost and proceeds', () => {
   const report = buildTaxReport([
     trade({ account_id: 'us-1', symbol: 'AAPL260320C200', type: 'buy', shares: 1, price: 2, total_amount: 200, commission: 1, trade_date: '2026-01-05T15:00:00+08:00' }),
