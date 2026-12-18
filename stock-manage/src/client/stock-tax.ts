@@ -7,6 +7,40 @@ export interface StockTaxDeps {
   toastErr: (message: string) => void;
 }
 
+const TAX_SELECTION_STORAGE_KEY = 'stock-manage:tax-report-selection:v1';
+
+interface StoredTaxSelection {
+  year?: string;
+  region?: string;
+  accounts?: string[];
+  categories?: string[];
+  allAccounts?: boolean;
+  allCategories?: boolean;
+  rateMode?: 'current' | 'filing';
+  filingMonth?: string;
+  usdCnyRate?: string;
+  hkdCnyRate?: string;
+}
+
+function readStoredTaxSelection(): StoredTaxSelection | null {
+  try {
+    const raw = window.localStorage.getItem(TAX_SELECTION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed as StoredTaxSelection : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredTaxSelection(value: StoredTaxSelection): void {
+  try {
+    window.localStorage.setItem(TAX_SELECTION_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // 本地存储不可用时不影响报税计算本身
+  }
+}
+
 const CN = (n: number) => {
   if (!Number.isFinite(n)) return '—';
   return (n < 0 ? '-¥' : '¥') + fmt(Math.abs(n));
@@ -478,6 +512,84 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
   let report: any = null;
   let requestSeq = 0;
 
+  function persistUi(): void {
+    if (!options) return;
+    const validAccountIds = new Set(options.accounts.map((account: any) => account.id));
+    const validCategoryKeys = new Set(options.categories.map((category: any) => category.key));
+    const accounts = [...ui.accounts].filter((id) => validAccountIds.has(id));
+    const categories = [...ui.categories].filter((key) => validCategoryKeys.has(key));
+    writeStoredTaxSelection({
+      year: ui.year,
+      region: ui.region,
+      accounts,
+      categories,
+      allAccounts: options.accounts.length > 0 && accounts.length === options.accounts.length,
+      allCategories: options.categories.length > 0 && categories.length === options.categories.length,
+      rateMode: ui.rateMode,
+      filingMonth: ui.filingMonth,
+      usdCnyRate: ui.usdCnyRate,
+      hkdCnyRate: ui.hkdCnyRate
+    });
+  }
+
+  function applyStoredSelection(saved: StoredTaxSelection | null): boolean {
+    if (!saved || !options) return false;
+    let applied = false;
+    if (typeof saved.year === 'string' && options.years.includes(saved.year)) {
+      ui.year = saved.year;
+      applied = true;
+    }
+    const regionKeys = new Set(['all', ...options.regions.map((region: any) => region.key)]);
+    if (typeof saved.region === 'string' && regionKeys.has(saved.region)) {
+      ui.region = saved.region;
+      applied = true;
+    }
+    const validAccountIds = new Set(options.accounts.map((account: any) => account.id));
+    if (saved.allAccounts === true) {
+      if (options.accounts.length > 0) {
+        ui.accounts = new Set(options.accounts.map((account: any) => account.id));
+        applied = true;
+      }
+    } else if (Array.isArray(saved.accounts)) {
+      const selected = new Set(saved.accounts.filter((id) => typeof id === 'string' && validAccountIds.has(id)));
+      if (selected.size > 0) {
+        ui.accounts = selected;
+        applied = true;
+      }
+    }
+    const validCategoryKeys = new Set(options.categories.map((category: any) => category.key));
+    if (saved.allCategories === true) {
+      if (options.categories.length > 0) {
+        ui.categories = new Set(options.categories.map((category: any) => category.key));
+        applied = true;
+      }
+    } else if (Array.isArray(saved.categories)) {
+      const selected = new Set(saved.categories.filter((key) => typeof key === 'string' && validCategoryKeys.has(key)));
+      if (selected.size > 0) {
+        ui.categories = selected;
+        applied = true;
+      }
+    }
+    const filingMonth = typeof saved.filingMonth === 'string' ? saved.filingMonth : '';
+    const usdRate = typeof saved.usdCnyRate === 'string' ? saved.usdCnyRate : '';
+    const hkdRate = typeof saved.hkdCnyRate === 'string' ? saved.hkdCnyRate : '';
+    const filingValid = /^\d{4}-(0[1-9]|1[0-2])$/.test(filingMonth) && Number(usdRate) > 0 && Number(hkdRate) > 0;
+    if (saved.rateMode === 'filing' && filingValid) {
+      ui.rateMode = 'filing';
+      ui.filingMonth = filingMonth;
+      ui.usdCnyRate = usdRate;
+      ui.hkdCnyRate = hkdRate;
+      applied = true;
+    } else if (saved.rateMode === 'current' || saved.rateMode === 'filing') {
+      ui.rateMode = 'current';
+      if (saved.filingMonth) ui.filingMonth = saved.filingMonth;
+      if (saved.usdCnyRate) ui.usdCnyRate = saved.usdCnyRate;
+      if (saved.hkdCnyRate) ui.hkdCnyRate = saved.hkdCnyRate;
+      applied = true;
+    }
+    return applied;
+  }
+
   function buildQuery(): string {
     const ids = options ? options.accounts.filter((a: any) => ui.accounts.has(a.id)).map((a: any) => a.id) : [...ui.accounts];
     const categories = options ? options.categories.filter((c: any) => ui.categories.has(c.key)).map((c: any) => c.key) : [...ui.categories];
@@ -567,31 +679,39 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
       if (!target) return;
       if (target.matches('[data-tax-year]')) {
         ui.year = target.value;
+        persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-region]')) {
         ui.region = target.value;
+        persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-rate-mode]')) {
         ui.rateMode = target.value === 'filing' ? 'filing' : 'current';
         const manual = root.querySelector('[data-tax-rate-manual]') as HTMLElement | null;
         if (manual) manual.hidden = ui.rateMode !== 'filing';
+        persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-filing-month]')) {
         ui.filingMonth = target.value;
+        persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-usd-rate]')) {
         ui.usdCnyRate = target.value;
+        persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-hkd-rate]')) {
         ui.hkdCnyRate = target.value;
+        persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-account]')) {
         const input = target as HTMLInputElement;
         if (input.checked) ui.accounts.add(input.value); else ui.accounts.delete(input.value);
+        persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-category]')) {
         const input = target as HTMLInputElement;
         if (input.checked) ui.categories.add(input.value); else ui.categories.delete(input.value);
+        persistUi();
         void requestReport();
       }
     });
@@ -607,6 +727,7 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
         const check = action === 'accounts-all';
         root.querySelectorAll<HTMLInputElement>('[data-tax-account]').forEach((input) => { input.checked = check; });
         ui.accounts = new Set(check && options ? options.accounts.map((account: any) => account.id) : []);
+        persistUi();
         void requestReport();
         return;
       }
@@ -614,6 +735,7 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
         const check = action === 'categories-all';
         root.querySelectorAll<HTMLInputElement>('[data-tax-category]').forEach((input) => { input.checked = check; });
         ui.categories = new Set(check && options ? options.categories.map((category: any) => category.key) : []);
+        persistUi();
         void requestReport();
       }
     });
@@ -633,17 +755,23 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     deps.toastOk('报税结果已导出 CSV');
   });
 
+  const storedSelection = readStoredTaxSelection();
   void (async () => {
     try {
       const data = await deps.api('/tax/report');
       if (!layer.isConnected) return;
       report = data;
       bindInitial(data);
+      const appliedStored = applyStoredSelection(storedSelection);
       root.innerHTML = renderControls(data, ui);
       attachEvents();
-      const target = resultElement();
-      if (target) target.innerHTML = renderResult(data);
-      if (exportButton) exportButton.disabled = false;
+      if (appliedStored) {
+        await requestReport();
+      } else {
+        const target = resultElement();
+        if (target) target.innerHTML = renderResult(data);
+        if (exportButton) exportButton.disabled = false;
+      }
     } catch (error: any) {
       if (!layer.isConnected) return;
       root.innerHTML = `<p class="sm-error" role="alert">${escapeHtml(error?.message || '报税数据加载失败')}</p>`;

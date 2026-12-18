@@ -1,4 +1,4 @@
-import('./generated/holdings-page.js?v=vue-tax-20261218-4')
+import('./generated/holdings-page.js?v=vue-tax-20261218-5')
   .then((module) => module.mountHoldingsPage())
   .catch((error) => {
     console.error('Vue 持仓页加载失败', error);
