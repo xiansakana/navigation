@@ -19,8 +19,13 @@ export async function geminiQuotaHint(response) {
 
 export function cooldownFor(error, priorStrikes, time = Date.now()) {
   const strikes = Math.min(12, priorStrikes + 1);
+  // 503 means the provider is busy, not that one particular model is broken.
+  // Start at five minutes instead of one so a burst of retries does not keep
+  // hammering every candidate in turn; other transient errors keep the old
+  // fast backoff.
+  const backoff = error.status === 503 ? 5 * 2 ** (strikes - 1) : 2 ** (strikes - 1);
   const fallback = error.dailyQuota || [402, 404].includes(error.status) ? DAY
-    : Math.min(60, 2 ** (strikes - 1)) * MINUTE;
+    : Math.min(60, backoff) * MINUTE;
   const retryAt = new Date(time + Math.max(fallback, Math.min(error.retryAfterMs || 0, DAY))).toISOString();
   return { strikes, retryAt };
 }

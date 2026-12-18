@@ -21,6 +21,9 @@ test('Gemini cooldown honors retry hints and backs off longer for a daily quota'
   assert.equal(cooldownFor({ status: 429, ...hint }, 0, 0).retryAt, '1970-01-02T00:00:00.000Z');
   assert.equal(cooldownFor({ status: 429, retryAfterMs: 90000 }, 0, 0).retryAt, '1970-01-01T00:01:30.000Z');
   assert.equal(cooldownFor({ status: 429 }, 2, 0).retryAt, '1970-01-01T00:04:00.000Z');
+  // 503 backs off from five minutes instead of hammering every model each minute.
+  assert.equal(cooldownFor({ status: 503 }, 0, 0).retryAt, '1970-01-01T00:05:00.000Z');
+  assert.equal(cooldownFor({ status: 503 }, 2, 0).retryAt, '1970-01-01T00:20:00.000Z');
 });
 
 test('Gemini quota during transcription keeps segment evidence and reaches the queue as a circuit error', async () => {
@@ -53,7 +56,7 @@ test('Gemini 503 on a segment stops immediately and falls back instead of retryi
       generateCalls++;
       return Response.json({ error: { message: 'high demand' } }, { status: 503 });
     },
-  }), error => error.status === 503 && error.circuit === true);
+  }), error => error.status === 503 && error.circuit === true && error.accountWide === true);
   assert.equal(generateCalls, 1);
 });
 
