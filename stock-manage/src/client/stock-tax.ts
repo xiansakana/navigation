@@ -27,6 +27,12 @@ function summaryRows(data: any): string[][] {
   rows.push(['纳税年度', data.selection.year]);
   rows.push(['地区口径', data.selection.region.key === 'all' ? '全部地区（按地区分别抵消）' : data.selection.region.label]);
   rows.push(['收益项目', data.selection.categories.map((c: any) => c.label).join('、')]);
+  const rates = data.options.rates || {};
+  rows.push(['折算汇率口径', rates.mode === 'filing'
+    ? `申报月 ${rates.filingMonth} 上一月最后一日（${rates.rateDate}）人民币汇率中间价（手动录入）`
+    : '当前记账汇率（估算）']);
+  rows.push(['折算汇率', `1 USD = ¥${Number(rates.usdCnyRate).toFixed(4)}` +
+    (rates.hkdCnyRate != null ? `；1 HKD = ¥${Number(rates.hkdCnyRate).toFixed(4)}` : '')]);
   rows.push(['各类别净额合计（人民币，仅参考）', data.summary.totals.netAfterOffset]);
   rows.push(['应纳税所得额（人民币）', data.summary.totals.taxableIncome]);
   rows.push(['估算应纳税额（人民币，20%）', data.summary.totals.estimatedTax]);
@@ -80,7 +86,9 @@ function renderScope(data: any): string {
     : '未选择';
   const rateText = `1 USD = ¥${Number(rates.usdCnyRate).toFixed(4)}` +
     (rates.hkdCnyRate != null ? `；1 HKD = ¥${Number(rates.hkdCnyRate).toFixed(4)}` : '') +
-    '（当前记账汇率，非历史汇率）';
+    (rates.mode === 'filing'
+      ? `（申报月 ${rates.filingMonth} 上一月最后一日 ${rates.rateDate} 人民币汇率中间价，手动录入）`
+      : '（当前记账汇率估算，非申报折算汇率）');
   return `
     <div class="sm-tax-scope">
       <h4>本次计算口径</h4>
@@ -360,7 +368,7 @@ function renderResult(data: any): string {
     ${renderIncomeDetails(data)}
     ${renderCapitalGainDetails(data)}
     ${renderForeignTaxDetails(data)}
-    <p class="hint sm-tax-disclaimer">本结果依据股票管理模块已记录的交易、股息与税费数据自动估算，仅供个人所得税年度汇算参考，不构成税务意见。利息、股息、红利所得及财产转让所得按 20% 比例税率分别估算：仅资本利得（财产转让所得）允许在同一地区、同一纳税年度内盈亏互抵，净亏损按 0 且不结转、不抵其他类别；股息红利、利息及其它收益分别单独计算，利息负项及回赠/奖赏类记录不计入税基。境外已纳税额按类别分别限额抵免（股息预扣税仅抵股息税），超过部分可能按现行规定在以后 5 个纳税年度结转；不同地区之间不互抵。请以税务机关口径及完税凭证为准。</p>`;
+    <p class="hint sm-tax-disclaimer">本结果依据股票管理模块已记录的交易、股息与税费数据自动估算，仅供个人所得税年度汇算参考，不构成税务意见。利息、股息、红利所得及财产转让所得按 20% 比例税率分别估算：仅资本利得（财产转让所得）允许在同一地区、同一纳税年度内盈亏互抵，净亏损按 0 且不结转、不抵其他类别；股息红利、利息及其它收益分别单独计算，利息负项及回赠/奖赏类记录不计入税基。境外已纳税额按类别分别限额抵免（股息预扣税仅抵股息税），超过部分可能按现行规定在以后 5 个纳税年度结转；不同地区之间不互抵。金额按所选折算汇率统一折算：当前记账汇率仅作估算；申报月口径按《个人所得税法实施条例》第三十二条填写办理申报上一月最后一日人民币汇率中间价（境外已纳税额按同一汇率折算）。请以税务机关口径及完税凭证为准。</p>`;
 }
 
 function renderControls(data: any, ui: any): string {
@@ -381,6 +389,8 @@ function renderControls(data: any, ui: any): string {
     `<option value="all" ${ui.region === 'all' ? 'selected' : ''}>全部地区（分地区计算）</option>`,
     ...options.regions.map((region: any) => `<option value="${escapeHtml(region.key)}" ${ui.region === region.key ? 'selected' : ''}>${escapeHtml(region.label)}</option>`)
   ].join('');
+  const rateMode = ui.rateMode === 'filing' ? 'filing' : 'current';
+  const manualHidden = rateMode === 'filing' ? '' : ' hidden';
   const emptyOptions = !options.accounts.length
     ? '<p class="sm-tax-empty">尚未创建证券账户且没有待归属交易，暂时无法计算。</p>'
     : '';
@@ -388,7 +398,7 @@ function renderControls(data: any, ui: any): string {
     <div class="sm-tax-head">
       <div>
         <h3>面向中国大陆税收居民个人的海外所得估算</h3>
-        <p class="hint">按地区、自然年度与所选收益项目自动汇总；支持勾选纳入计算的证券账户。金额统一折算为人民币。</p>
+        <p class="hint">按地区、自然年度与所选收益项目自动汇总；支持勾选纳入计算的证券账户。金额按所选折算汇率统一折算为人民币。</p>
       </div>
       <button type="button" class="btn ghost sm-btn-sm" data-tax-action="refresh">重新计算</button>
     </div>
@@ -397,6 +407,18 @@ function renderControls(data: any, ui: any): string {
       <div class="sm-tax-control-row">
         <label>纳税年度<select data-tax-year>${yearOptions}</select></label>
         <label>地区口径<select data-tax-region>${regionOptions}</select></label>
+        <label>折算汇率<select data-tax-rate-mode>
+          <option value="current" ${rateMode === 'current' ? 'selected' : ''}>当前记账汇率（估算）</option>
+          <option value="filing" ${rateMode === 'filing' ? 'selected' : ''}>申报月上一月最后一日中间价（手动录入）</option>
+        </select></label>
+      </div>
+      <div data-tax-rate-manual${manualHidden}>
+        <div class="sm-tax-control-row">
+          <label>申报月份<input type="month" data-tax-filing-month value="${escapeHtml(ui.filingMonth || '')}"></label>
+          <label>1 USD = ¥<input type="number" step="0.0001" min="0" data-tax-usd-rate value="${escapeHtml(ui.usdCnyRate || '')}"></label>
+          <label>1 HKD = ¥<input type="number" step="0.0001" min="0" data-tax-hkd-rate value="${escapeHtml(ui.hkdCnyRate || '')}"></label>
+        </div>
+        <p class="hint">按《个人所得税法实施条例》第三十二条，填写办理纳税申报的上一月最后一日人民币汇率中间价；境外已纳税额按同一汇率折算。若查到的港元中间价为“100 港元兑人民币”，请除以 100 后填写。</p>
       </div>
       <div class="sm-tax-group">
         <div class="sm-tax-group-head">
@@ -433,11 +455,24 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
   const root = layer.querySelector('[data-tax-root]') as HTMLElement;
   const exportButton = layer.querySelector('[data-tax-export]') as HTMLButtonElement | null;
 
-  const ui: { year: string; region: string; accounts: Set<string>; categories: Set<string> } = {
+  const ui: {
+    year: string;
+    region: string;
+    accounts: Set<string>;
+    categories: Set<string>;
+    rateMode: 'current' | 'filing';
+    filingMonth: string;
+    usdCnyRate: string;
+    hkdCnyRate: string;
+  } = {
     year: '',
     region: 'all',
     accounts: new Set<string>(),
-    categories: new Set<string>()
+    categories: new Set<string>(),
+    rateMode: 'current',
+    filingMonth: '',
+    usdCnyRate: '',
+    hkdCnyRate: ''
   };
   let options: any = null;
   let report: any = null;
@@ -451,6 +486,12 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     params.set('region', ui.region || 'all');
     params.set('accounts', ids.join(','));
     params.set('categories', categories.join(','));
+    params.set('rateMode', ui.rateMode);
+    if (ui.rateMode === 'filing') {
+      params.set('filingMonth', ui.filingMonth);
+      params.set('usdCnyRate', ui.usdCnyRate);
+      params.set('hkdCnyRate', ui.hkdCnyRate);
+    }
     return params.toString();
   }
 
@@ -472,6 +513,16 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     if (ui.categories.size === 0) {
       showResultMessage('请至少勾选一类需要纳入计算的收益项目。');
       return;
+    }
+    if (ui.rateMode === 'filing') {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ui.filingMonth || '')) {
+        showResultMessage('请选择有效的申报月份。');
+        return;
+      }
+      if (!(Number(ui.usdCnyRate) > 0) || !(Number(ui.hkdCnyRate) > 0)) {
+        showResultMessage('请填写有效的美元兑人民币和港元兑人民币汇率中间价。');
+        return;
+      }
     }
     const seq = ++requestSeq;
     const target = resultElement();
@@ -502,6 +553,12 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     ui.region = data.selection.region.key;
     ui.accounts = new Set(data.selection.accounts.map((account: any) => account.id));
     ui.categories = new Set(data.selection.categories.map((category: any) => category.key));
+    const rates = data.options.rates || {};
+    const yearNumber = Number(data.selection.year) || new Date().getFullYear();
+    ui.rateMode = rates.mode === 'filing' ? 'filing' : 'current';
+    ui.filingMonth = rates.filingMonth || `${yearNumber + 1}-03`;
+    ui.usdCnyRate = rates.usdCnyRate != null ? Number(rates.usdCnyRate).toFixed(4) : '';
+    ui.hkdCnyRate = rates.hkdCnyRate != null ? Number(rates.hkdCnyRate).toFixed(4) : '';
   }
 
   function attachEvents(): void {
@@ -513,6 +570,20 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
         void requestReport();
       } else if (target.matches('[data-tax-region]')) {
         ui.region = target.value;
+        void requestReport();
+      } else if (target.matches('[data-tax-rate-mode]')) {
+        ui.rateMode = target.value === 'filing' ? 'filing' : 'current';
+        const manual = root.querySelector('[data-tax-rate-manual]') as HTMLElement | null;
+        if (manual) manual.hidden = ui.rateMode !== 'filing';
+        void requestReport();
+      } else if (target.matches('[data-tax-filing-month]')) {
+        ui.filingMonth = target.value;
+        void requestReport();
+      } else if (target.matches('[data-tax-usd-rate]')) {
+        ui.usdCnyRate = target.value;
+        void requestReport();
+      } else if (target.matches('[data-tax-hkd-rate]')) {
+        ui.hkdCnyRate = target.value;
         void requestReport();
       } else if (target.matches('[data-tax-account]')) {
         const input = target as HTMLInputElement;

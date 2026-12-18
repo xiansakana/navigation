@@ -284,6 +284,43 @@ test('returns/rebates and negative interest are excluded and credit is capped pe
   assert.ok(report.details.interest.some((row) => row.excludedFromTax === true && row.amountNative === -5));
 });
 
+test('filing-month manual middle rates convert USD and HKD directly and expose the rate date', () => {
+  const report = buildTaxReport(sampleTrades, {
+    accounts, rateMode: 'filing', filingMonth: '2027-03', usdCnyRate: 7.1, hkdCnyRate: 0.9, now
+  });
+  assert.equal(report.options.rates.mode, 'filing');
+  assert.equal(report.options.rates.filingMonth, '2027-03');
+  assert.equal(report.options.rates.rateDate, '2027-02-28');
+  assert.equal(report.options.rates.usdCnyRate, 7.1);
+  assert.equal(report.options.rates.hkdCnyRate, 0.9);
+  assert.match(report.options.rates.note, /2027-02-28/);
+  const us = report.regions.find((region) => region.key === 'US');
+  const hk = report.regions.find((region) => region.key === 'HK');
+  const usCap = us.categories.find((item) => item.key === 'capitalGain');
+  assert.equal(usCap.grossGain, 699.35);
+  assert.equal(usCap.grossLoss, -365.65);
+  assert.equal(usCap.net, 333.7);
+  assert.equal(us.categories.find((item) => item.key === 'dividend').net, 355);
+  assert.equal(us.categories.find((item) => item.key === 'interest').net, 71);
+  assert.equal(us.categories.find((item) => item.key === 'dividend').foreignTaxPaid, 106.5);
+  assert.equal(us.categories.find((item) => item.key === 'dividend').foreignTaxCredit, 71);
+  assert.equal(hk.categories.find((item) => item.key === 'capitalGain').net, -1809);
+  assert.equal(hk.categories.find((item) => item.key === 'dividend').net, 900);
+
+  const april = buildTaxReport(sampleTrades, {
+    accounts, rateMode: 'filing', filingMonth: '2027-04', usdCnyRate: 7.1, hkdCnyRate: 0.9, now
+  });
+  assert.equal(april.options.rates.rateDate, '2027-03-31');
+  const january = buildTaxReport(sampleTrades, {
+    accounts, rateMode: 'filing', filingMonth: '2027-01', usdCnyRate: 7.1, hkdCnyRate: 0.9, now
+  });
+  assert.equal(january.options.rates.rateDate, '2026-12-31');
+
+  assert.throws(() => buildTaxReport(sampleTrades, { accounts, rateMode: 'filing', filingMonth: '2027-03', usdCnyRate: 7.1, now }), /港元兑人民币汇率/);
+  assert.throws(() => buildTaxReport(sampleTrades, { accounts, rateMode: 'filing', filingMonth: '2027-13', usdCnyRate: 7.1, hkdCnyRate: 0.9, now }), /申报月份/);
+  assert.throws(() => buildTaxReport(sampleTrades, { accounts, rateMode: 'unknown', now }), /折算汇率方式/);
+});
+
 test('options use recorded total_amount for FIFO cost and proceeds', () => {
   const report = buildTaxReport([
     trade({ account_id: 'us-1', symbol: 'AAPL260320C200', type: 'buy', shares: 1, price: 2, total_amount: 200, commission: 1, trade_date: '2026-01-05T15:00:00+08:00' }),

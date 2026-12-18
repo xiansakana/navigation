@@ -90,6 +90,18 @@ test('tax report API requires tax permission and isolates each user account scop
     assert.equal(dividendOnly.summary.totals.netAfterOffset, 360);
     assert.equal(dividendOnly.summary.totals.estimatedTax, 72);
 
+    const manual = await (await call('/tax/report?year=2026&rateMode=filing&filingMonth=2027-03&usdCnyRate=7.1&hkdCnyRate=0.9', 'a', taxOnly)).json();
+    assert.equal(manual.options.rates.mode, 'filing');
+    assert.equal(manual.options.rates.filingMonth, '2027-03');
+    assert.equal(manual.options.rates.rateDate, '2027-02-28');
+    assert.equal(manual.options.rates.usdCnyRate, 7.1);
+    assert.equal(manual.options.rates.hkdCnyRate, 0.9);
+    assert.equal(manual.summary.totals.netAfterOffset, 1760.8);
+
+    assert.equal((await call('/tax/report?year=2026&rateMode=filing&filingMonth=2027-03', 'a', taxOnly)).status, 400);
+    assert.equal((await call('/tax/report?year=2026&rateMode=filing&filingMonth=2027-03&usdCnyRate=abc&hkdCnyRate=0.9', 'a', taxOnly)).status, 400);
+    assert.equal((await call('/tax/report?year=2026&rateMode=unknown', 'a', taxOnly)).status, 400);
+
     assert.equal((await call('/tax/report?accounts=missing', 'a', taxOnly)).status, 400);
     assert.equal((await call('/tax/report?accounts=', 'a', taxOnly)).status, 400);
     assert.equal((await call('/tax/report?categories=unknown', 'a', taxOnly)).status, 400);

@@ -17,7 +17,8 @@
 - **只有资本利得（财产转让所得）允许在同一地区、同一自然年度内盈亏互抵**，净亏损按 0 且不结转、不抵其他类别；股息红利、利息、其它收益分别单独按 20% 估算，互不抵减。
 - 利息负项（如融资利息）不抵减利息收入；回赠/奖赏类记录（如 moomoo 卡券）从税基剔除；明细中保留并标注「不计入税基」。
 - 境外已纳税额按类别分别限额抵免（股息预扣税仅抵股息税，超过部分为超限额境外税额）；中国大陆地区所得仅列示，不估算税额。
-- 金额按当前记账汇率统一折算为人民币（非历史汇率）；结果为估算参考，不构成税务意见。
+- 金额折算支持两种方式：默认「当前记账汇率（估算）」；或选择「申报月上一月最后一日中间价（手动录入）」，填写申报月份、1 USD 兑人民币与 1 HKD 兑人民币的中间价（按《个人所得税法实施条例》第三十二条，境外已纳税额按同一汇率折算），报告会给出对应基准日（如 2027 年 3 月申报对应 2027-02-28）。
+- 结果为估算参考，不构成税务意见。
 - 卖出无对应买入批次、美元兑港币汇率缺失时会明确提示或报错，不静默按零成本处理。
 
 ## 本地开发
@@ -57,7 +58,7 @@ portal 中访问路径：`/stock-manage/`（需在 `portal/config.json` 注册�
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/portfolio` | 持仓、双币种现金、汇总 |
-| GET | `/api/tax/report` | 海外报税估算；`year`、`region`（`all`/`US`/`HK`/`CN`）、`accounts`（逗号分隔账户 ID/`unassigned`，省略为全部）、`categories`（`capitalGain,dividend,interest,other`） |
+| GET | `/api/tax/report` | 海外报税估算；`year`、`region`（`all`/`US`/`HK`/`CN`）、`accounts`（逗号分隔账户 ID/`unassigned`，省略为全部）、`categories`（`capitalGain,dividend,interest,other`）；可选 `rateMode`（`current` 默认，或 `filing`）、`filingMonth`（`YYYY-MM`）、`usdCnyRate`、`hkdCnyRate`（`rateMode=filing` 时必填） |
 | PUT | `/api/cash` | `{ cashUsd, cashCny, usdCnyRate? }`（兼容旧字段 `cash`→美元） |
 | POST | `/api/trades` | 记一笔（可带 `currency`） |
 | POST | `/api/quotes/refresh` | 刷新持仓行情并更新汇率 |

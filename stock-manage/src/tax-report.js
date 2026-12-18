@@ -247,19 +247,41 @@ export function buildTaxReport(rawTrades, options = {}) {
     selectedYear = rawYear;
   }
 
-  const usdCnyRateInput = Number(options.usdCnyRate) > 0 ? Number(options.usdCnyRate) : DEFAULT_USD_CNY_RATE;
-  const usdCnyRate = new Decimal(usdCnyRateInput);
+  const usdCnyRateInput = Number(options.usdCnyRate);
+  const rateMode = String(options.rateMode || 'current').trim();
+  if (!['current', 'filing'].includes(rateMode)) throw new Error('请选择有效的折算汇率方式');
+  if (rateMode === 'filing' && !(usdCnyRateInput > 0)) throw new Error('请填写有效的美元兑人民币汇率');
+  const usdCnyRate = new Decimal(usdCnyRateInput > 0 ? usdCnyRateInput : DEFAULT_USD_CNY_RATE);
+
+  let filingMonth = null;
+  let rateDate = null;
+  if (rateMode === 'filing') {
+    const rawMonth = String(options.filingMonth || '').trim();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)) throw new Error('请选择有效的申报月份');
+    const [yearPart, monthPart] = rawMonth.split('-').map(Number);
+    if (yearPart < 2019 || yearPart > 2200) throw new Error('请选择有效的申报月份');
+    const lastDay = new Date(Date.UTC(yearPart, monthPart - 1, 0)).getUTCDate();
+    const previousMonth = new Date(Date.UTC(yearPart, monthPart - 2, 1));
+    const previousYear = previousMonth.getUTCFullYear();
+    const previousMonthNumber = previousMonth.getUTCMonth() + 1;
+    filingMonth = rawMonth;
+    rateDate = `${previousYear}-${String(previousMonthNumber).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  }
+
+  const hkdCnyRateInput = Number(options.hkdCnyRate);
+  const directHkdCnyRate = Number.isFinite(hkdCnyRateInput) && hkdCnyRateInput > 0 ? new Decimal(hkdCnyRateInput) : null;
   const usdHkdRateInput = Number(options.usdHkdRate);
   const usdHkdRate = Number.isFinite(usdHkdRateInput) && usdHkdRateInput > 0 ? new Decimal(usdHkdRateInput) : null;
-  const hkdCnyRate = usdHkdRate ? usdCnyRate.div(usdHkdRate) : null;
+  const hkdCnyRate = directHkdCnyRate || (usdHkdRate ? usdCnyRate.div(usdHkdRate) : null);
+  if (rateMode === 'filing' && !directHkdCnyRate) throw new Error('请填写有效的港元兑人民币汇率');
 
   function toCny(value, currency) {
     const amount = value instanceof Decimal ? value : dec(value);
     const cur = String(currency || 'USD').toUpperCase();
     if (cur === 'CNY') return amount;
     if (cur === 'HKD') {
-      if (!usdHkdRate || !hkdCnyRate) throw new Error('缺少美元兑港币汇率，请先刷新价格更新汇率');
-      return amount.div(usdHkdRate).times(usdCnyRate);
+      if (!hkdCnyRate) throw new Error('缺少美元兑港币汇率，请先刷新价格更新汇率');
+      return amount.times(hkdCnyRate);
     }
     return amount.times(usdCnyRate);
   }
@@ -849,10 +871,15 @@ export function buildTaxReport(rawTrades, options = {}) {
       categories: TAX_CATEGORIES,
       regions: TAX_REGIONS,
       rates: {
+        mode: rateMode,
+        filingMonth,
+        rateDate,
         usdCnyRate: usdCnyRate.toNumber(),
         usdHkdRate: usdHkdRate ? usdHkdRate.toNumber() : null,
         hkdCnyRate: hkdCnyRate ? hkdCnyRate.toNumber() : null,
-        note: '按当前记账汇率统一折算为人民币，非交易发生日历史汇率'
+        note: rateMode === 'filing'
+          ? `按申报月 ${filingMonth} 上一月最后一日（${rateDate}）人民币汇率中间价折算（手动录入）`
+          : '按当前记账汇率统一折算为人民币，非申报折算汇率'
       }
     },
     selection: {

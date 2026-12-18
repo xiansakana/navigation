@@ -774,9 +774,29 @@ app.get('/api/tax/report', async (req, res) => {
     if (typeof value !== 'string') throw new Error(`${label}格式无效`);
     return value;
   };
+  const positiveNumber = (value, label) => {
+    if (typeof value !== 'string' || value.trim() === '') throw new Error(`${label}格式无效`);
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0 || number > 1000) throw new Error(`${label}格式无效`);
+    return number;
+  };
   try {
     const data = await store.read();
     const accounts = await orderedInvestmentAccounts(data.investmentAccounts || []);
+    const rateMode = single(req.query.rateMode, '汇率方式') || 'current';
+    let rateOptions;
+    if (rateMode === 'current') {
+      rateOptions = { rateMode, usdCnyRate: data.usdCnyRate, usdHkdRate: data.usdHkdRate };
+    } else if (rateMode === 'filing') {
+      rateOptions = {
+        rateMode,
+        filingMonth: single(req.query.filingMonth, '申报月份'),
+        usdCnyRate: positiveNumber(req.query.usdCnyRate, '美元兑人民币汇率'),
+        hkdCnyRate: positiveNumber(req.query.hkdCnyRate, '港元兑人民币汇率')
+      };
+    } else {
+      throw new Error('汇率方式无效');
+    }
     const report = buildTaxReport(data.trades, {
       accounts: accounts.map(({ id, name, currency }) => ({ id, name, currency })),
       openingTrades: openingFundTrades(await portfolio.fundHoldings()),
@@ -784,8 +804,7 @@ app.get('/api/tax/report', async (req, res) => {
       categories: parseList(req.query.categories, '收益项目'),
       region: single(req.query.region, '地区'),
       year: single(req.query.year, '纳税年度'),
-      usdCnyRate: data.usdCnyRate,
-      usdHkdRate: data.usdHkdRate
+      ...rateOptions
     });
     res.json(report);
   } catch (error) {
