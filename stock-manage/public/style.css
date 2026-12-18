@@ -1201,7 +1201,7 @@ select:focus {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 24px;
+    padding: 16px;
     z-index: 1100;
 }
 
@@ -1575,7 +1575,17 @@ select:focus {
 
 /* 海外报税计算弹窗 */
 @media (min-width: 641px) {
-    .sm-modal.sm-modal--tax { width: min(1640px, calc(100vw - 48px)); }
+    .sm-modal,
+    .sm-modal.sm-modal--wide,
+    .sm-modal.sm-modal--xl,
+    .sm-modal.sm-modal--trade,
+    .sm-modal.sm-modal--import,
+    .sm-modal.sm-modal--tax {
+        width: min(1680px, calc(100vw - 32px));
+        max-width: calc(100vw - 32px);
+        height: min(90vh, 1040px);
+        max-height: calc(100vh - 32px);
+    }
 }
 .sm-tax-modal { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
 .sm-tax-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
