@@ -96,9 +96,11 @@ test('tax report API requires tax permission and isolates each user account scop
     assert.equal(manual.options.rates.rateDate, '2027-02-28');
     assert.equal(manual.options.rates.usdCnyRate, 7.1);
     assert.equal(manual.options.rates.hkdCnyRate, 0.9);
+    assert.equal(manual.options.rates.rateSource, 'manual');
     assert.equal(manual.summary.totals.netAfterOffset, 1760.8);
 
-    assert.equal((await call('/tax/report?year=2026&rateMode=filing&filingMonth=2027-03', 'a', taxOnly)).status, 400);
+    assert.equal((await call('/tax/report?year=2026&rateMode=filing&filingMonth=bad', 'a', taxOnly)).status, 400);
+    assert.equal((await call('/tax/report?year=2026&rateMode=filing&filingMonth=2099-03', 'a', taxOnly)).status, 400);
     assert.equal((await call('/tax/report?year=2026&rateMode=filing&filingMonth=2027-03&usdCnyRate=abc&hkdCnyRate=0.9', 'a', taxOnly)).status, 400);
     assert.equal((await call('/tax/report?year=2026&rateMode=unknown', 'a', taxOnly)).status, 400);
 

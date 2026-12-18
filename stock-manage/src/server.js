@@ -55,6 +55,7 @@ import {
 } from './trades.js';
 import { holdingTypeForSymbol, inferCurrency, inferMarket, normalizeSymbol } from './markets.js';
 import { buildTaxReport } from './tax-report.js';
+import { fetchFilingMonthMiddleRates } from './middle-rate.js';
 import { DEFAULT_USD_CNY_RATE, ensureUserPortfolioSchema } from '../../shared/db/portfolio-store.js';
 import { redactPortfolioCash } from './portfolio-visibility.js';
 import { createApiRateLimiter } from './api-rate-limit.js';
@@ -788,12 +789,26 @@ app.get('/api/tax/report', async (req, res) => {
     if (rateMode === 'current') {
       rateOptions = { rateMode, usdCnyRate: data.usdCnyRate, usdHkdRate: data.usdHkdRate };
     } else if (rateMode === 'filing') {
-      rateOptions = {
-        rateMode,
-        filingMonth: single(req.query.filingMonth, '申报月份'),
-        usdCnyRate: positiveNumber(req.query.usdCnyRate, '美元兑人民币汇率'),
-        hkdCnyRate: positiveNumber(req.query.hkdCnyRate, '港元兑人民币汇率')
-      };
+      const filingMonth = single(req.query.filingMonth, '申报月份');
+      const hasManualRates = req.query.usdCnyRate !== undefined || req.query.hkdCnyRate !== undefined;
+      if (hasManualRates) {
+        rateOptions = {
+          rateMode,
+          filingMonth,
+          usdCnyRate: positiveNumber(req.query.usdCnyRate, '美元兑人民币汇率'),
+          hkdCnyRate: positiveNumber(req.query.hkdCnyRate, '港元兑人民币汇率')
+        };
+      } else {
+        const middleRates = await fetchFilingMonthMiddleRates(filingMonth);
+        rateOptions = {
+          rateMode,
+          filingMonth,
+          usdCnyRate: middleRates.usdCnyRate,
+          hkdCnyRate: middleRates.hkdCnyRate,
+          rateDate: middleRates.rateDate,
+          rateSource: middleRates.source
+        };
+      }
     } else {
       throw new Error('汇率方式无效');
     }

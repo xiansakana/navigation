@@ -321,6 +321,23 @@ test('filing-month manual middle rates convert USD and HKD directly and expose t
   assert.throws(() => buildTaxReport(sampleTrades, { accounts, rateMode: 'unknown', now }), /折算汇率方式/);
 });
 
+test('filing-month auto-fetched middle rates expose the actual published rate date', () => {
+  const report = buildTaxReport(sampleTrades, {
+    accounts, rateMode: 'filing', filingMonth: '2026-11', usdCnyRate: 7.1, hkdCnyRate: 0.9,
+    rateDate: '2026-10-30', rateSource: 'cfets', now
+  });
+  assert.equal(report.options.rates.rateDate, '2026-10-30');
+  assert.equal(report.options.rates.rateDateRequested, '2026-10-31');
+  assert.equal(report.options.rates.rateSource, 'cfets');
+  assert.match(report.options.rates.note, /中国外汇交易中心自动获取/);
+  const invalidFutureDate = buildTaxReport(sampleTrades, {
+    accounts, rateMode: 'filing', filingMonth: '2026-11', usdCnyRate: 7.1, hkdCnyRate: 0.9,
+    rateDate: '2026-11-02', rateSource: 'cfets', now
+  });
+  assert.equal(invalidFutureDate.options.rates.rateDate, '2026-10-31');
+  assert.equal(invalidFutureDate.options.rates.rateSource, 'manual');
+});
+
 test('money market fund income is classified as interest rather than other income', () => {
   const report = buildTaxReport([
     trade({ account_id: 'cny-1', symbol: '000891.OF', name: '博时现金宝货币B', type: 'other', other_category: '货币基金收益',

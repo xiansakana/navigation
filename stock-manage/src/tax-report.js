@@ -255,6 +255,8 @@ export function buildTaxReport(rawTrades, options = {}) {
 
   let filingMonth = null;
   let rateDate = null;
+  let rateDateRequested = null;
+  let rateSource = 'manual';
   if (rateMode === 'filing') {
     const rawMonth = String(options.filingMonth || '').trim();
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)) throw new Error('请选择有效的申报月份');
@@ -265,7 +267,15 @@ export function buildTaxReport(rawTrades, options = {}) {
     const previousYear = previousMonth.getUTCFullYear();
     const previousMonthNumber = previousMonth.getUTCMonth() + 1;
     filingMonth = rawMonth;
-    rateDate = `${previousYear}-${String(previousMonthNumber).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    const calendarLastDay = `${previousYear}-${String(previousMonthNumber).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    rateDateRequested = calendarLastDay;
+    const previousPrefix = `${previousYear}-${String(previousMonthNumber).padStart(2, '0')}-`;
+    const providedRateDate = typeof options.rateDate === 'string' ? options.rateDate.trim() : '';
+    const validProvidedDate = /^\d{4}-\d{2}-\d{2}$/.test(providedRateDate)
+      && providedRateDate.startsWith(previousPrefix)
+      && providedRateDate <= calendarLastDay;
+    rateDate = validProvidedDate ? providedRateDate : calendarLastDay;
+    rateSource = validProvidedDate && options.rateSource === 'cfets' ? 'cfets' : 'manual';
   }
 
   const hkdCnyRateInput = Number(options.hkdCnyRate);
@@ -874,11 +884,13 @@ export function buildTaxReport(rawTrades, options = {}) {
         mode: rateMode,
         filingMonth,
         rateDate,
+        rateDateRequested,
+        rateSource,
         usdCnyRate: usdCnyRate.toNumber(),
         usdHkdRate: usdHkdRate ? usdHkdRate.toNumber() : null,
         hkdCnyRate: hkdCnyRate ? hkdCnyRate.toNumber() : null,
         note: rateMode === 'filing'
-          ? `按申报月 ${filingMonth} 上一月最后一日（${rateDate}）人民币汇率中间价折算（手动录入）`
+          ? `按申报月 ${filingMonth} 上一月最后一日（${rateDate}）人民币汇率中间价折算（${rateSource === 'cfets' ? '中国外汇交易中心自动获取' : '手动录入'}）`
           : '按当前记账汇率统一折算为人民币，非申报折算汇率'
       }
     },

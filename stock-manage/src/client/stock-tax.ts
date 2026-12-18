@@ -18,8 +18,6 @@ interface StoredTaxSelection {
   allCategories?: boolean;
   rateMode?: 'current' | 'filing';
   filingMonth?: string;
-  usdCnyRate?: string;
-  hkdCnyRate?: string;
 }
 
 function readStoredTaxSelection(): StoredTaxSelection | null {
@@ -55,6 +53,14 @@ function csvCell(value: unknown): string {
   return `"${String(value ?? '').replace(/"/g, '""')}"`;
 }
 
+function filingRateLabel(rates: any): string {
+  const source = rates.rateSource === 'cfets' ? '中国外汇交易中心自动获取' : '手动录入';
+  const dateText = rates.rateDateRequested && rates.rateDate && rates.rateDateRequested !== rates.rateDate
+    ? `上一月末日 ${rates.rateDateRequested} 为非交易日，取最近公布日 ${rates.rateDate}`
+    : `上一月最后一日 ${rates.rateDate}`;
+  return `申报月 ${rates.filingMonth} ${dateText} 人民币汇率中间价（${source}）`;
+}
+
 function summaryRows(data: any): string[][] {
   const rows: string[][] = [];
   rows.push(['所选账户', data.selection.accounts.map((a: any) => a.name + (a.unassigned ? '（待归属）' : `（${a.currency}）`)).join('、') || '无']);
@@ -63,7 +69,7 @@ function summaryRows(data: any): string[][] {
   rows.push(['收益项目', data.selection.categories.map((c: any) => c.label).join('、')]);
   const rates = data.options.rates || {};
   rows.push(['折算汇率口径', rates.mode === 'filing'
-    ? `申报月 ${rates.filingMonth} 上一月最后一日（${rates.rateDate}）人民币汇率中间价（手动录入）`
+    ? filingRateLabel(rates)
     : '当前记账汇率（估算）']);
   rows.push(['折算汇率', `1 USD = ¥${Number(rates.usdCnyRate).toFixed(4)}` +
     (rates.hkdCnyRate != null ? `；1 HKD = ¥${Number(rates.hkdCnyRate).toFixed(4)}` : '')]);
@@ -121,7 +127,7 @@ function renderScope(data: any): string {
   const rateText = `1 USD = ¥${Number(rates.usdCnyRate).toFixed(4)}` +
     (rates.hkdCnyRate != null ? `；1 HKD = ¥${Number(rates.hkdCnyRate).toFixed(4)}` : '') +
     (rates.mode === 'filing'
-      ? `（申报月 ${rates.filingMonth} 上一月最后一日 ${rates.rateDate} 人民币汇率中间价，手动录入）`
+      ? `（${filingRateLabel(rates)}）`
       : '（当前记账汇率估算，非申报折算汇率）');
   return `
     <div class="sm-tax-scope">
@@ -443,16 +449,15 @@ function renderControls(data: any, ui: any): string {
         <label>地区口径<select data-tax-region>${regionOptions}</select></label>
         <label>折算汇率<select data-tax-rate-mode>
           <option value="current" ${rateMode === 'current' ? 'selected' : ''}>当前记账汇率（估算）</option>
-          <option value="filing" ${rateMode === 'filing' ? 'selected' : ''}>申报月上一月最后一日中间价（手动录入）</option>
+          <option value="filing" ${rateMode === 'filing' ? 'selected' : ''}>申报月上一月最后一日中间价（自动获取）</option>
         </select></label>
       </div>
       <div data-tax-rate-manual${manualHidden}>
         <div class="sm-tax-control-row">
           <label>申报月份<input type="month" data-tax-filing-month value="${escapeHtml(ui.filingMonth || '')}"></label>
-          <label>1 USD = ¥<input type="number" step="0.0001" min="0" data-tax-usd-rate value="${escapeHtml(ui.usdCnyRate || '')}"></label>
-          <label>1 HKD = ¥<input type="number" step="0.0001" min="0" data-tax-hkd-rate value="${escapeHtml(ui.hkdCnyRate || '')}"></label>
         </div>
-        <p class="hint">按《个人所得税法实施条例》第三十二条，填写办理纳税申报的上一月最后一日人民币汇率中间价；境外已纳税额按同一汇率折算。若查到的港元中间价为“100 港元兑人民币”，请除以 100 后填写。</p>
+        <p class="hint" data-tax-auto-rates>${ui.rateMode === 'filing' ? `正在自动获取 ${escapeHtml(ui.filingMonth || '')} 上一月最后一日人民币汇率中间价…` : '选择申报月份后自动获取上一月最后一日人民币汇率中间价。'}</p>
+        <p class="hint">按《个人所得税法实施条例》第三十二条，自动获取办理纳税申报的上一月最后一日人民币汇率中间价（遇非交易日取该日前最近一个公布日）；境外已纳税额按同一汇率折算。</p>
       </div>
       <div class="sm-tax-group">
         <div class="sm-tax-group-head">
@@ -496,17 +501,13 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     categories: Set<string>;
     rateMode: 'current' | 'filing';
     filingMonth: string;
-    usdCnyRate: string;
-    hkdCnyRate: string;
   } = {
     year: '',
     region: 'all',
     accounts: new Set<string>(),
     categories: new Set<string>(),
     rateMode: 'current',
-    filingMonth: '',
-    usdCnyRate: '',
-    hkdCnyRate: ''
+    filingMonth: ''
   };
   let options: any = null;
   let report: any = null;
@@ -526,9 +527,7 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
       allAccounts: options.accounts.length > 0 && accounts.length === options.accounts.length,
       allCategories: options.categories.length > 0 && categories.length === options.categories.length,
       rateMode: ui.rateMode,
-      filingMonth: ui.filingMonth,
-      usdCnyRate: ui.usdCnyRate,
-      hkdCnyRate: ui.hkdCnyRate
+      filingMonth: ui.filingMonth
     });
   }
 
@@ -570,21 +569,18 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
         applied = true;
       }
     }
-    const filingMonth = typeof saved.filingMonth === 'string' ? saved.filingMonth : '';
-    const usdRate = typeof saved.usdCnyRate === 'string' ? saved.usdCnyRate : '';
-    const hkdRate = typeof saved.hkdCnyRate === 'string' ? saved.hkdCnyRate : '';
-    const filingValid = /^\d{4}-(0[1-9]|1[0-2])$/.test(filingMonth) && Number(usdRate) > 0 && Number(hkdRate) > 0;
-    if (saved.rateMode === 'filing' && filingValid) {
-      ui.rateMode = 'filing';
+    const filingMonth = typeof saved.filingMonth === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(saved.filingMonth)
+      ? saved.filingMonth
+      : '';
+    if (filingMonth) {
       ui.filingMonth = filingMonth;
-      ui.usdCnyRate = usdRate;
-      ui.hkdCnyRate = hkdRate;
-      applied = true;
-    } else if (saved.rateMode === 'current' || saved.rateMode === 'filing') {
+      if (saved.rateMode === 'filing') {
+        ui.rateMode = 'filing';
+        applied = true;
+      }
+    }
+    if (saved.rateMode === 'current') {
       ui.rateMode = 'current';
-      if (saved.filingMonth) ui.filingMonth = saved.filingMonth;
-      if (saved.usdCnyRate) ui.usdCnyRate = saved.usdCnyRate;
-      if (saved.hkdCnyRate) ui.hkdCnyRate = saved.hkdCnyRate;
       applied = true;
     }
     return applied;
@@ -601,14 +597,33 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     params.set('rateMode', ui.rateMode);
     if (ui.rateMode === 'filing') {
       params.set('filingMonth', ui.filingMonth);
-      params.set('usdCnyRate', ui.usdCnyRate);
-      params.set('hkdCnyRate', ui.hkdCnyRate);
     }
     return params.toString();
   }
 
   function resultElement(): HTMLElement | null {
     return root.querySelector('[data-tax-result]') as HTMLElement | null;
+  }
+
+  function setAutoRateNote(text: string): void {
+    const note = root.querySelector('[data-tax-auto-rates]') as HTMLElement | null;
+    if (note) note.textContent = text;
+  }
+
+  function autoRateNoteText(data: any): string {
+    const rates = data?.options?.rates;
+    if (!rates || rates.mode !== 'filing') {
+      return ui.filingMonth
+        ? `将自动获取 ${ui.filingMonth} 申报对应的上一月最后一日人民币汇率中间价。`
+        : '选择申报月份后自动获取上一月最后一日人民币汇率中间价。';
+    }
+    const requested = rates.rateDateRequested;
+    const actual = rates.rateDate;
+    const dateNote = requested && actual && requested !== actual
+      ? `上一月末日 ${requested} 为非交易日，取最近公布日 ${actual}`
+      : `${actual || requested || ''}`;
+    const source = rates.rateSource === 'cfets' ? '自动获取' : '手动录入';
+    return `1 USD = ¥${Number(rates.usdCnyRate).toFixed(4)}；1 HKD = ¥${Number(rates.hkdCnyRate).toFixed(4)}（${dateNote} 人民币汇率中间价，${source}）`;
   }
 
   function showResultMessage(message: string, isError = false): void {
@@ -628,13 +643,11 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     }
     if (ui.rateMode === 'filing') {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ui.filingMonth || '')) {
+        setAutoRateNote('请输入有效的申报月份。');
         showResultMessage('请选择有效的申报月份。');
         return;
       }
-      if (!(Number(ui.usdCnyRate) > 0) || !(Number(ui.hkdCnyRate) > 0)) {
-        showResultMessage('请填写有效的美元兑人民币和港元兑人民币汇率中间价。');
-        return;
-      }
+      setAutoRateNote(`正在自动获取 ${ui.filingMonth} 申报对应的上一月最后一日人民币汇率中间价…`);
     }
     const seq = ++requestSeq;
     const target = resultElement();
@@ -646,6 +659,7 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
       const data = await deps.api('/tax/report?' + buildQuery());
       if (seq !== requestSeq || !layer.isConnected) return;
       report = data;
+      if (ui.rateMode === 'filing') setAutoRateNote(autoRateNoteText(data));
       if (exportButton) exportButton.disabled = false;
       const current = resultElement();
       if (current) {
@@ -654,6 +668,7 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
       }
     } catch (error: any) {
       if (seq !== requestSeq || !layer.isConnected) return;
+      if (ui.rateMode === 'filing') setAutoRateNote('未能自动获取该申报月份对应的中间价，请稍后重试。');
       showResultMessage(error?.message || '报税计算失败', true);
       deps.toastErr(error?.message || '报税计算失败');
     }
@@ -669,8 +684,6 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     const yearNumber = Number(data.selection.year) || new Date().getFullYear();
     ui.rateMode = rates.mode === 'filing' ? 'filing' : 'current';
     ui.filingMonth = rates.filingMonth || `${yearNumber + 1}-03`;
-    ui.usdCnyRate = rates.usdCnyRate != null ? Number(rates.usdCnyRate).toFixed(4) : '';
-    ui.hkdCnyRate = rates.hkdCnyRate != null ? Number(rates.hkdCnyRate).toFixed(4) : '';
   }
 
   function attachEvents(): void {
@@ -693,14 +706,6 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
         void requestReport();
       } else if (target.matches('[data-tax-filing-month]')) {
         ui.filingMonth = target.value;
-        persistUi();
-        void requestReport();
-      } else if (target.matches('[data-tax-usd-rate]')) {
-        ui.usdCnyRate = target.value;
-        persistUi();
-        void requestReport();
-      } else if (target.matches('[data-tax-hkd-rate]')) {
-        ui.hkdCnyRate = target.value;
         persistUi();
         void requestReport();
       } else if (target.matches('[data-tax-account]')) {
