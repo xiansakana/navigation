@@ -27,10 +27,11 @@ function summaryRows(data: any): string[][] {
   rows.push(['纳税年度', data.selection.year]);
   rows.push(['地区口径', data.selection.region.key === 'all' ? '全部地区（按地区分别抵消）' : data.selection.region.label]);
   rows.push(['收益项目', data.selection.categories.map((c: any) => c.label).join('、')]);
-  rows.push(['抵消后净额（人民币）', data.summary.totals.netAfterOffset]);
+  rows.push(['各类别净额合计（人民币，仅参考）', data.summary.totals.netAfterOffset]);
+  rows.push(['应纳税所得额（人民币）', data.summary.totals.taxableIncome]);
   rows.push(['估算应纳税额（人民币，20%）', data.summary.totals.estimatedTax]);
   rows.push(['境外已纳税额（人民币）', data.summary.totals.foreignTaxPaid]);
-  rows.push(['可抵免境外税额（人民币）', data.summary.totals.foreignTaxCredit]);
+  rows.push(['可抵免境外税额（人民币，按类别限额）', data.summary.totals.foreignTaxCredit]);
   rows.push(['估算应补税额（人民币）', data.summary.totals.estimatedTaxPayable]);
   return rows;
 }
@@ -41,24 +42,28 @@ function buildCsv(data: any): string {
   push('海外报税计算（中国大陆税收居民个人）');
   for (const row of summaryRows(data)) push(...row);
   push('');
-  push('地区', '收益项目', '收益金额（CNY）', '亏损/支出（CNY）', '抵消后净额（CNY）', '境外已纳税额（CNY）', '笔数');
+  push('地区', '收益项目', '收益金额（CNY）', '亏损/支出（CNY）', '抵消后净额（CNY）', '应纳税所得额（CNY）',
+    '境外已纳税额（CNY）', '估算税额（CNY）', '可抵免税额（CNY）', '估算应补税额（CNY）', '笔数', '已剔除笔数（不计税基）');
   for (const region of data.regions) {
     for (const item of region.categories) {
-      push(region.label, item.label, item.grossGain, item.grossLoss, item.net, item.foreignTaxPaid, item.recordCount);
+      push(region.label, item.label, item.grossGain, item.grossLoss, item.net, item.taxableIncome,
+        item.foreignTaxPaid, item.estimatedTax, item.foreignTaxCredit, item.estimatedTaxPayable,
+        item.recordCount, item.excludedCount);
     }
     push(region.label, '地区合计', region.totals.grossGain, region.totals.grossLoss,
-      region.totals.netAfterOffset, region.totals.foreignTaxPaid, '');
+      region.totals.netAfterOffset, region.totals.taxableIncome, region.totals.foreignTaxPaid,
+      region.totals.estimatedTax, region.totals.foreignTaxCredit, region.totals.estimatedTaxPayable, '', '');
   }
   push('');
-  push('地区', '收益合计（CNY）', '亏损合计（CNY）', '同区抵消金额（CNY）', '抵消后净额（CNY）',
+  push('地区', '收益合计（CNY）', '亏损合计（CNY）', '资本利得互抵金额（CNY）', '各类别净额合计（CNY）', '应纳税所得额（CNY）',
     '境外已纳税额（CNY）', '估算税额（CNY）', '可抵免税额（CNY）', '估算应补税额（CNY）');
   for (const region of data.regions) {
     const t = region.totals;
-    push(region.label, t.grossGain, t.grossLoss, t.offsetAmount, t.netAfterOffset,
+    push(region.label, t.grossGain, t.grossLoss, t.offsetAmount, t.netAfterOffset, t.taxableIncome,
       t.foreignTaxPaid, t.estimatedTax, t.foreignTaxCredit, t.estimatedTaxPayable);
   }
   push('');
-  push('账户', '地区', '收益合计（CNY）', '亏损合计（CNY）', '抵消后净额（CNY）');
+  push('账户', '地区', '收益合计（CNY）', '亏损合计（CNY）', '各类别净额合计（CNY）');
   for (const region of data.regions) {
     for (const account of region.byAccount) {
       push(account.accountName, region.label, account.grossGain, account.grossLoss, account.net);
@@ -84,10 +89,10 @@ function renderScope(data: any): string {
         <div><dt>纳税年度</dt><dd>${escapeHtml(selection.year)} 年（1 月 1 日至 12 月 31 日）</dd></div>
         <div><dt>所选账户</dt><dd>${escapeHtml(accountText)}</dd></div>
         <div><dt>所选收益项目</dt><dd>${escapeHtml(selection.categories.map((c: any) => c.label).join('、'))}</dd></div>
-        <div><dt>地区口径</dt><dd>${escapeHtml(selection.region.key === 'all' ? '全部地区（分地区列示，仅同一地区内抵消）' : selection.region.label)}</dd></div>
+        <div><dt>地区口径</dt><dd>${escapeHtml(selection.region.key === 'all' ? '全部地区（按地区分别计算，不跨地区互抵）' : selection.region.label)}</dd></div>
         <div><dt>折算汇率</dt><dd>${escapeHtml(rateText)}</dd></div>
       </dl>
-      <p class="hint">抵消规则：同一地区、同一自然年度内，已选收益项目的盈利与亏损相互抵消；不同地区、不同年度之间不互抵。金额统一折算为人民币。</p>
+      <p class="hint">计税规则：仅资本利得（财产转让所得）在同一地区、同一自然年度内允许盈亏互抵；股息红利、利息、其它收益分别单独计算，互不抵减。股息红利按毛额计税，境外已纳税额按类别分别限额抵免（股息预扣税仅抵股息税）；利息负项、回赠/奖赏类记录不计入税基。金额统一折算为人民币。</p>
     </div>`;
 }
 
@@ -101,11 +106,11 @@ function renderSummaryCards(data: any): string {
     </div>`;
   return `
     <div class="sm-tax-cards">
-      ${card('抵消后净额（人民币）', CNSigned(totals.netAfterOffset), '同地区、同年度盈亏互抵后的合计', cls(totals.netAfterOffset))}
-      ${card('估算应纳税额（20%）', CN(totals.estimatedTax), '分类所得比例税率估算')}
+      ${card('各类别净额合计（人民币，参考）', CNSigned(totals.netAfterOffset), '仅资本利得在类别内互抵；其它类别不合并计税', cls(totals.netAfterOffset))}
+      ${card('估算应纳税额（20%）', CN(totals.estimatedTax), '各收益类别分别按 20% 估算后合计')}
       ${card('境外已纳税额', CN(totals.foreignTaxPaid), '股息境外预扣税 / 股息税记录')}
-      ${card('可抵免境外税额', CN(totals.foreignTaxCredit), '不超过本地区估算税额')}
-      ${card('估算应补税额', CN(totals.estimatedTaxPayable), '估算税额 − 可抵免税额')}
+      ${card('可抵免境外税额', CN(totals.foreignTaxCredit), '按类别分别限额（股息预扣税仅抵股息税）')}
+      ${card('估算应补税额', CN(totals.estimatedTaxPayable), '各类别估算税额 − 可抵免税额')}
     </div>`;
 }
 
@@ -124,16 +129,17 @@ function renderRegionTotals(data: any): string {
       <td>${CN(t.grossLoss)}</td>
       <td>${CN(t.offsetAmount)}</td>
       <td class="${cls(t.netAfterOffset)}"><strong>${CNSigned(t.netAfterOffset)}</strong></td>
+      <td>${CN(t.taxableIncome)}</td>
       <td>${CN(t.foreignTaxPaid)}</td>
       ${taxCells}
     </tr>`;
   }).join('');
   return `
-    <h4>分地区税额汇总（人民币）</h4>
+    <h4>分地区税额汇总（人民币，按类别分别计税）</h4>
     <div class="sm-tax-table-scroll">
       <table class="sm-table sm-tax-table">
         <thead><tr>
-          <th>地区</th><th>收益合计</th><th>亏损合计</th><th>同区抵消</th><th>抵消后净额</th>
+          <th>地区</th><th>收益合计</th><th>亏损合计</th><th>资本利得互抵</th><th>各类别净额合计</th><th>应纳税所得额</th>
           <th>境外已纳税额</th><th>估算税额</th><th>可抵免税额</th><th>估算应补税额</th>
         </tr></thead>
         <tbody>${rows}</tbody>
@@ -144,27 +150,42 @@ function renderRegionTotals(data: any): string {
 function renderCategoryTable(data: any): string {
   if (!data.regions.length) return '';
   const body = data.regions.map((region: any) => {
-    const categoryRows = region.categories.map((item: any) => `
+    const categoryRows = region.categories.map((item: any) => {
+      const excludedNote = item.excludedCount
+        ? `<div class="sm-tax-sub">已剔除 ${item.excludedCount} 笔（${CNSigned(item.excludedAmount)}）不计税基</div>`
+        : '';
+      const taxCells = region.overseas
+        ? `<td>${CN(item.estimatedTax)}</td><td>${CN(item.foreignTaxCredit)}</td><td>${CN(item.estimatedTaxPayable)}</td>`
+        : '<td>—</td><td>—</td><td>—</td>';
+      return `
       <tr>
-        <td class="sm-tax-indent">${escapeHtml(item.label)}</td>
+        <td class="sm-tax-indent">${escapeHtml(item.label)}${excludedNote}</td>
         <td>${item.grossGain ? '+¥' + fmt(item.grossGain) : '—'}</td>
         <td>${item.grossLoss ? '-¥' + fmt(Math.abs(item.grossLoss)) : '—'}</td>
         <td class="${cls(item.net)}"><strong>${CNSigned(item.net)}</strong></td>
-        <td>${item.key === 'dividend' ? CN(region.totals.foreignTaxPaid) : '—'}</td>
+        <td>${CN(item.foreignTaxPaid)}</td>
+        ${taxCells}
         <td>${item.recordCount}</td>
-      </tr>`).join('');
+        <td>${item.excludedCount || '—'}</td>
+      </tr>`;
+    }).join('');
     const t = region.totals;
+    const subtotalTaxCells = region.overseas
+      ? `<td>${CN(t.estimatedTax)}</td><td>${CN(t.foreignTaxCredit)}</td><td>${CN(t.estimatedTaxPayable)}</td>`
+      : '<td>—</td><td>—</td><td>—</td>';
     return `
       <tr class="sm-tax-region-row">
-        <td colspan="6"><strong>${escapeHtml(region.label)}</strong>${region.note ? `<span class="sm-tax-note">${escapeHtml(region.note)}</span>` : ''}</td>
+        <td colspan="10"><strong>${escapeHtml(region.label)}</strong>${region.note ? `<span class="sm-tax-note">${escapeHtml(region.note)}</span>` : ''}</td>
       </tr>
       ${categoryRows}
       <tr class="sm-tax-subtotal-row">
-        <td>${escapeHtml(region.label)} 合计（已同区抵消）</td>
+        <td>${escapeHtml(region.label)} 合计（各类别分别计税）</td>
         <td>${CN(t.grossGain)}</td>
         <td>${CN(t.grossLoss)}</td>
         <td class="${cls(t.netAfterOffset)}"><strong>${CNSigned(t.netAfterOffset)}</strong></td>
         <td>${CN(t.foreignTaxPaid)}</td>
+        ${subtotalTaxCells}
+        <td>—</td>
         <td>—</td>
       </tr>`;
   }).join('');
@@ -174,33 +195,41 @@ function renderCategoryTable(data: any): string {
       <td>${CN(item.grossGain)}</td>
       <td>${CN(item.grossLoss)}</td>
       <td class="${cls(item.net)}"><strong>${CNSigned(item.net)}</strong></td>
+      <td>${CN(item.estimatedTax)}</td>
+      <td>${CN(item.estimatedTaxPayable)}</td>
       <td>${item.recordCount}</td>
+      <td>${item.excludedCount || '—'}</td>
     </tr>`).join('');
   const totals = data.summary.totals;
   return `
-    <h4>分地区 × 收益项目金额（人民币）</h4>
+    <h4>分地区 × 收益项目金额与税额（人民币）</h4>
     <div class="sm-tax-table-scroll">
       <table class="sm-table sm-tax-table">
         <thead><tr>
-          <th>地区 / 收益项目</th><th>收益金额</th><th>亏损 / 支出</th><th>抵消后净额</th><th>境外已纳税额</th><th>笔数</th>
+          <th>地区 / 收益项目</th><th>收益金额</th><th>亏损 / 支出</th><th>抵消后净额</th><th>境外已纳税额</th>
+          <th>估算税额</th><th>可抵免税额</th><th>估算应补税额</th><th>笔数</th><th>已剔除</th>
         </tr></thead>
         <tbody>${body}</tbody>
         <tfoot>
           <tr class="sm-tax-grand-row">
-            <td>全部所选地区合计（不跨地区抵消）</td>
+            <td>全部所选地区合计（不跨地区互抵）</td>
             <td>${CN(totals.grossGain)}</td>
             <td>${CN(totals.grossLoss)}</td>
             <td class="${cls(totals.netAfterOffset)}"><strong>${CNSigned(totals.netAfterOffset)}</strong></td>
             <td>${CN(totals.foreignTaxPaid)}</td>
+            <td>${CN(totals.estimatedTax)}</td>
+            <td>${CN(totals.foreignTaxCredit)}</td>
+            <td>${CN(totals.estimatedTaxPayable)}</td>
+            <td>—</td>
             <td>—</td>
           </tr>
         </tfoot>
       </table>
     </div>
-    <h4>各收益项目汇总（所有所选地区合计）</h4>
+    <h4>各收益项目汇总（所有所选地区合计，仅参考）</h4>
     <div class="sm-tax-table-scroll">
       <table class="sm-table sm-tax-table">
-        <thead><tr><th>收益项目</th><th>收益合计</th><th>亏损合计</th><th>抵消后净额</th><th>笔数</th></tr></thead>
+        <thead><tr><th>收益项目</th><th>收益合计</th><th>亏损合计</th><th>抵消后净额</th><th>估算税额</th><th>估算应补税额</th><th>笔数</th><th>已剔除</th></tr></thead>
         <tbody>${globalRows}</tbody>
       </table>
     </div>`;
@@ -221,10 +250,10 @@ function renderAccountTable(data: any): string {
   }
   if (!rows.length) return '';
   return `
-    <h4>所选账户贡献（按地区列示，地区内统一抵消）</h4>
+    <h4>所选账户贡献（按地区列示，仅资本利得类别内互抵）</h4>
     <div class="sm-tax-table-scroll">
       <table class="sm-table sm-tax-table">
-        <thead><tr><th>账户</th><th>地区</th><th>收益合计</th><th>亏损合计</th><th>抵消后净额</th></tr></thead>
+        <thead><tr><th>账户</th><th>地区</th><th>收益合计</th><th>亏损合计</th><th>各类别净额合计</th></tr></thead>
         <tbody>${rows.join('')}</tbody>
       </table>
     </div>`;
@@ -240,6 +269,7 @@ function renderIncomeDetails(data: any): string {
   if (!rows.length) return '';
   const body = rows.map((row: any) => {
     const notes: string[] = [];
+    if (row.excludedFromTax) notes.push(`不计入税基${row.excludeReason ? '：' + row.excludeReason : ''}`);
     if (row.foreignTaxNative > 0) notes.push(`券商预扣税 ${fmtMoney(row.foreignTaxNative, row.currency)}`);
     if (row.brokerFeeNative > 0) notes.push(`股息代收费 ${fmtMoney(row.brokerFeeNative, row.currency)}`);
     return `<tr>
@@ -330,7 +360,7 @@ function renderResult(data: any): string {
     ${renderIncomeDetails(data)}
     ${renderCapitalGainDetails(data)}
     ${renderForeignTaxDetails(data)}
-    <p class="hint sm-tax-disclaimer">本结果依据股票管理模块已记录的交易、股息与税费数据自动估算，仅供个人所得税年度汇算参考，不构成税务意见。利息、股息、红利所得及财产转让所得按 20% 比例税率估算；境外已纳税额按分地区抵免限额抵免，超过部分可能按现行规定在以后 5 个纳税年度结转；亏损仅在同一地区、同一纳税年度内抵消，不跨地区或跨年度结转。请以税务机关口径及完税凭证为准。</p>`;
+    <p class="hint sm-tax-disclaimer">本结果依据股票管理模块已记录的交易、股息与税费数据自动估算，仅供个人所得税年度汇算参考，不构成税务意见。利息、股息、红利所得及财产转让所得按 20% 比例税率分别估算：仅资本利得（财产转让所得）允许在同一地区、同一纳税年度内盈亏互抵，净亏损按 0 且不结转、不抵其他类别；股息红利、利息及其它收益分别单独计算，利息负项及回赠/奖赏类记录不计入税基。境外已纳税额按类别分别限额抵免（股息预扣税仅抵股息税），超过部分可能按现行规定在以后 5 个纳税年度结转；不同地区之间不互抵。请以税务机关口径及完税凭证为准。</p>`;
 }
 
 function renderControls(data: any, ui: any): string {

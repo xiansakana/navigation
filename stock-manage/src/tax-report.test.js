@@ -58,32 +58,49 @@ test('FIFO capital gains, dividends and interest aggregate by region and offset 
 
   const usDiv = us.categories.find((item) => item.key === 'dividend');
   assert.equal(usDiv.net, 350);
+  assert.equal(usDiv.estimatedTax, 70);
+  assert.equal(usDiv.foreignTaxPaid, 105);
+  assert.equal(usDiv.foreignTaxCredit, 70);
+  assert.equal(usDiv.estimatedTaxPayable, 0);
+  assert.equal(usDiv.excessForeignTax, 35);
   const usInt = us.categories.find((item) => item.key === 'interest');
   assert.equal(usInt.net, 70);
+  assert.equal(usInt.estimatedTax, 14);
+  assert.equal(usInt.estimatedTaxPayable, 14);
 
+  assert.equal(usCap.estimatedTax, 65.8);
   assert.equal(us.totals.grossGain, 1109.5);
   assert.equal(us.totals.grossLoss, -360.5);
   assert.equal(us.totals.offsetAmount, 360.5);
   assert.equal(us.totals.netAfterOffset, 749);
+  assert.equal(us.totals.taxableIncome, 749);
   assert.equal(us.totals.foreignTaxPaid, 105);
   assert.equal(us.totals.estimatedTax, 149.8);
-  assert.equal(us.totals.foreignTaxCredit, 105);
-  assert.equal(us.totals.estimatedTaxPayable, 44.8);
+  assert.equal(us.totals.foreignTaxCredit, 70);
+  assert.equal(us.totals.estimatedTaxPayable, 79.8);
+  assert.equal(us.totals.excessForeignTax, 35);
 
-  assert.equal(hk.categories.find((item) => item.key === 'capitalGain').net, -1758.75);
-  assert.equal(hk.categories.find((item) => item.key === 'dividend').net, 875);
-  assert.equal(hk.totals.offsetAmount, 875);
+  const hkCap = hk.categories.find((item) => item.key === 'capitalGain');
+  const hkDiv = hk.categories.find((item) => item.key === 'dividend');
+  assert.equal(hkCap.net, -1758.75);
+  assert.equal(hkCap.estimatedTax, 0);
+  assert.equal(hkDiv.net, 875);
+  assert.equal(hkDiv.estimatedTax, 175);
+  assert.equal(hk.totals.offsetAmount, 0);
   assert.equal(hk.totals.netAfterOffset, -883.75);
-  assert.equal(hk.totals.estimatedTax, 0);
-  assert.equal(hk.totals.estimatedTaxPayable, 0);
+  assert.equal(hk.totals.taxableIncome, 875);
+  assert.equal(hk.totals.estimatedTax, 175);
+  assert.equal(hk.totals.estimatedTaxPayable, 175);
 
-  // Cross-region offset is forbidden: US still owes tax while combined net is negative.
+  // Cross-region and cross-category offset are forbidden: US dividend/interest
+  // and HK dividend are taxed separately while capital losses cannot absorb them.
   assert.equal(report.summary.totals.netAfterOffset, -134.75);
-  assert.equal(report.summary.totals.estimatedTax, 149.8);
+  assert.equal(report.summary.totals.taxableIncome, 1624);
+  assert.equal(report.summary.totals.estimatedTax, 324.8);
   assert.equal(report.summary.totals.foreignTaxPaid, 105);
-  assert.equal(report.summary.totals.foreignTaxCredit, 105);
-  assert.equal(report.summary.totals.estimatedTaxPayable, 44.8);
-  assert.equal(report.summary.totals.offsetAmount, 1235.5);
+  assert.equal(report.summary.totals.foreignTaxCredit, 70);
+  assert.equal(report.summary.totals.estimatedTaxPayable, 254.8);
+  assert.equal(report.summary.totals.offsetAmount, 360.5);
 
   const usAccount = us.byAccount.find((item) => item.accountId === 'us-1');
   assert.equal(usAccount.net, 749);
@@ -99,11 +116,12 @@ test('account category region and year filters change the selected scope', () =>
   assert.deepEqual(onlyUs.regions.map((region) => region.key), ['US']);
   assert.equal(onlyUs.selection.allAccountsSelected, false);
   assert.equal(onlyUs.summary.totals.netAfterOffset, 749);
-  assert.equal(onlyUs.summary.totals.estimatedTaxPayable, 44.8);
+  assert.equal(onlyUs.summary.totals.estimatedTaxPayable, 79.8);
 
   const onlyHk = buildTaxReport(sampleTrades, { accounts, ...rates, now, accountIds: ['hk-1'] });
   assert.deepEqual(onlyHk.regions.map((region) => region.key), ['HK']);
   assert.equal(onlyHk.summary.totals.netAfterOffset, -883.75);
+  assert.equal(onlyHk.summary.totals.estimatedTaxPayable, 175);
 
   const capOnly = buildTaxReport(sampleTrades, { accounts, ...rates, now, categories: ['capitalGain'] });
   assert.deepEqual(capOnly.summary.byCategory.map((item) => item.key), ['capitalGain']);
@@ -144,12 +162,21 @@ test('explicit dividend tax is a credit rather than other income and does not do
   const us = report.regions.find((region) => region.key === 'US');
   assert.equal(us.categories.find((item) => item.key === 'dividend').net, (100 + 50) * 7);
   assert.equal(us.categories.find((item) => item.key === 'interest').net, 140);
-  assert.equal(us.categories.find((item) => item.key === 'other').net, 21);
+  const other = us.categories.find((item) => item.key === 'other');
+  assert.equal(other.net, 0);
+  assert.equal(other.recordCount, 0);
+  assert.equal(other.excludedCount, 1);
+  assert.equal(other.excludedAmount, 21);
   assert.equal(us.totals.foreignTaxPaid, (10 + 5) * 7);
+  assert.equal(us.totals.estimatedTax, 210 + 28);
+  assert.equal(us.totals.foreignTaxCredit, 105);
+  assert.equal(us.totals.estimatedTaxPayable, 133);
   assert.equal(report.details.foreignTaxes.length, 2);
   assert.ok(report.details.foreignTaxes.some((row) => row.source === '股息税记录' && row.amountNative === 10));
   assert.ok(report.details.foreignTaxes.some((row) => row.source === '券商预扣税' && row.amountNative === 5));
   assert.ok(!report.details.other.some((row) => row.category === '股息税'));
+  assert.ok(report.details.other.some((row) => row.category === '卡券' && row.excludedFromTax === true));
+  assert.ok(report.warnings.some((warning) => /回赠\/奖赏/.test(warning) && /1 笔/.test(warning)));
 });
 
 test('reinvested fund dividends add estimated dividend income and buy cost; CN region is shown without overseas tax estimate', () => {
@@ -205,6 +232,56 @@ test('trade region classification follows symbol market and falls back to curren
   assert.equal(taxRegionForTrade({ symbol: 'OTHER', currency: 'HKD' }), 'HK');
   assert.equal(taxRegionForTrade({ symbol: '--', currency: 'CNY' }), 'CN');
   assert.equal(taxRegionForTrade({ symbol: 'OTHER', currency: 'USD' }), 'US');
+  // When the owning account is known, account currency wins over HK ISIN.
+  assert.equal(taxRegionForTrade({ symbol: 'HK0000503828', currency: 'USD' }), 'HK');
+  assert.equal(taxRegionForTrade({ symbol: 'HK0000503828', currency: 'USD' }, { currency: 'USD' }), 'US');
+  assert.equal(taxRegionForTrade({ symbol: 'HK0000478872', currency: 'HKD' }, { currency: 'HKD' }), 'HK');
+  assert.equal(taxRegionForTrade({ symbol: 'AAPL', currency: 'USD' }, { currency: 'CNY' }), 'CN');
+});
+
+test('returns/rebates and negative interest are excluded and credit is capped per category', () => {
+  const trades = [
+    trade({ account_id: 'us-1', symbol: 'HK0000503828', type: 'buy', shares: 245.5193, price: 1.2219, total_amount: 300, commission: 0, trade_date: '2026-04-23T15:00:00+08:00' }),
+    trade({ account_id: 'us-1', symbol: 'HK0000503828', type: 'sell', shares: 245.5193, price: 1.2232, total_amount: 300.32, commission: 0, trade_date: '2026-05-04T15:00:00+08:00' }),
+    trade({ account_id: 'us-1', type: 'other', other_category: '股息', total_amount: 100, broker_gross_dividend: 100, broker_withholding_tax: 15, trade_date: '2026-06-01T15:00:00+08:00' }),
+    trade({ account_id: 'us-1', type: 'other', other_category: '利息', total_amount: 20, commission: 0, trade_date: '2026-07-01T15:00:00+08:00' }),
+    trade({ account_id: 'us-1', type: 'other', other_category: '融资利息', total_amount: -5, commission: 0, trade_date: '2026-08-01T15:00:00+08:00' }),
+    trade({ account_id: 'us-1', type: 'other', other_category: '卡券', total_amount: 10, commission: 0, trade_date: '2026-09-01T15:00:00+08:00' }),
+    trade({ account_id: 'us-1', type: 'other', other_category: '现金回赠', total_amount: 5, commission: 0, trade_date: '2026-10-01T15:00:00+08:00' })
+  ];
+  const report = buildTaxReport(trades, { accounts, ...rates, now });
+  assert.deepEqual(report.regions.map((region) => region.key), ['US']);
+  const us = report.regions[0];
+  const cap = us.categories.find((item) => item.key === 'capitalGain');
+  assert.equal(cap.net, 2.24);
+  assert.equal(cap.estimatedTax, 0.45);
+  assert.equal(report.details.capitalGains[0].region, 'US');
+  const div = us.categories.find((item) => item.key === 'dividend');
+  assert.equal(div.net, 700);
+  assert.equal(div.estimatedTax, 140);
+  assert.equal(div.foreignTaxPaid, 105);
+  assert.equal(div.foreignTaxCredit, 105);
+  assert.equal(div.estimatedTaxPayable, 35);
+  assert.equal(div.excessForeignTax, 0);
+  const interest = us.categories.find((item) => item.key === 'interest');
+  assert.equal(interest.grossGain, 140);
+  assert.equal(interest.grossLoss, 0);
+  assert.equal(interest.net, 140);
+  assert.equal(interest.estimatedTax, 28);
+  assert.equal(interest.recordCount, 1);
+  assert.equal(interest.excludedCount, 1);
+  assert.equal(interest.excludedAmount, -35);
+  const other = us.categories.find((item) => item.key === 'other');
+  assert.equal(other.net, 0);
+  assert.equal(other.recordCount, 0);
+  assert.equal(other.excludedCount, 2);
+  assert.equal(other.excludedAmount, 105);
+  assert.equal(us.totals.estimatedTax, 168.45);
+  assert.equal(us.totals.foreignTaxCredit, 105);
+  assert.equal(us.totals.estimatedTaxPayable, 63.45);
+  assert.ok(report.warnings.some((warning) => /利息负项/.test(warning) && /1 笔/.test(warning)));
+  assert.ok(report.warnings.some((warning) => /回赠\/奖赏/.test(warning) && /2 笔/.test(warning)));
+  assert.ok(report.details.interest.some((row) => row.excludedFromTax === true && row.amountNative === -5));
 });
 
 test('options use recorded total_amount for FIFO cost and proceeds', () => {

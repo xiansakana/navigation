@@ -13,22 +13,22 @@ export const TAX_CATEGORIES = Object.freeze([
   {
     key: 'capitalGain',
     label: '资本利得',
-    description: '股票、期权、场外基金卖出按 FIFO 计算的已实现盈亏，已扣除分摊的买入/卖出费用'
+    description: '股票、期权、场外基金卖出按 FIFO 计算的已实现盈亏，已扣除分摊的买入/卖出费用；仅本类允许同地区同年度盈亏互抵'
   },
   {
     key: 'dividend',
     label: '股息红利',
-    description: '现金股息、基金分红与红利再投资估算收入（按毛额计入）；境外已预扣税单列用于抵免'
+    description: '现金股息、基金分红与红利再投资估算收入（按毛额计入，单独计税）；境外已预扣税仅用于本类抵免'
   },
   {
     key: 'interest',
     label: '利息',
-    description: '存款、债券、回购等利息收入（扣除对应费用）'
+    description: '存款、债券、回购等利息收入（正项单独计税；负项不抵减利息收入）'
   },
   {
     key: 'other',
     label: '其它收益',
-    description: '未归入股息、利息的其它收支，收入为正、支出为负'
+    description: '未归入股息、利息的其它收支（回赠/奖赏不计入税基，负项不抵减，单独计税）'
   }
 ]);
 
@@ -66,12 +66,25 @@ function isInterestCategory(category) {
   return !isWithholdingCategory(category) && /利息|interest/i.test(category);
 }
 
+function isRewardRebateCategory(category) {
+  return /卡券|回赠|返现|返利|返佣|奖赏|奖励|赠金|赠券|现金券|优惠券|代金券|礼券|礼品/i.test(category);
+}
+
 function currentShanghaiYear(now) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(now);
 }
 
-/** Map a trade to its income source region (US / HK / CN). */
-export function taxRegionForTrade(trade) {
+/**
+ * Map a trade to its income source region (US / HK / CN).
+ * When the owning account is known, its currency determines the region so a
+ * USD fund held in a US account (e.g. HK-ISIN USD money-market ETF) is not
+ * misclassified as Hong Kong. Otherwise fall back to symbol/currency.
+ */
+export function taxRegionForTrade(trade, account) {
+  const accountCurrency = String(account?.currency || '').trim().toUpperCase();
+  if (accountCurrency === 'USD') return 'US';
+  if (accountCurrency === 'HKD') return 'HK';
+  if (accountCurrency === 'CNY') return 'CN';
   const rawSymbol = String(trade?.symbol || '').trim().toUpperCase();
   const isPlaceholder = !rawSymbol || ['OTHER', '--', '—', 'N/A'].includes(rawSymbol);
   if (!isPlaceholder) {
@@ -117,8 +130,12 @@ function optionalStringList(value, label) {
 /**
  * Build the overseas income tax estimate for a mainland-China tax resident.
  *
- * Offsetting rule: only within the same region and the same Gregorian tax year.
- * Different regions and different years never offset each other.
+ * Tax rule: capital gains (property transfer income) may offset gains and
+ * losses only within the same region and Gregorian tax year. Dividends,
+ * interest and other income are taxed separately; losses/expenses in those
+ * categories never offset income, and rewards/rebates are excluded from the
+ * tax base. Foreign tax credit is capped per category (dividend withholding
+ * only offsets dividend tax). Different regions and years never offset.
  */
 export function buildTaxReport(rawTrades, options = {}) {
   const inputTrades = Array.isArray(rawTrades) ? rawTrades : [];
@@ -146,6 +163,7 @@ export function buildTaxReport(rawTrades, options = {}) {
     const id = String(trade?.account_id || '').trim();
     return id && accountMap.has(id) ? id : 'unassigned';
   };
+  const regionForTrade = (trade) => taxRegionForTrade(trade, accountMap.get(bucketForTrade(trade)));
 
   const tradeCounts = new Map(accounts.map((account) => [account.id, 0]));
   let unassignedCount = 0;
@@ -299,7 +317,7 @@ export function buildTaxReport(rawTrades, options = {}) {
       unmatchedIssues.push({
         year,
         accountId,
-        region: taxRegionForTrade(trade),
+        region: regionForTrade(trade),
         date: dateKey,
         symbol,
         shares: remaining.toNumber()
@@ -313,7 +331,7 @@ export function buildTaxReport(rawTrades, options = {}) {
     capitalGains.push({
       year,
       accountId,
-      region: taxRegionForTrade(trade),
+      region: regionForTrade(trade),
       date: dateKey,
       symbol,
       name: String(trade.name || symbol),
@@ -338,7 +356,7 @@ export function buildTaxReport(rawTrades, options = {}) {
     if (!dateKey) continue;
     const year = dateKey.slice(0, 4);
     const accountId = bucketForTrade(trade);
-    const region = taxRegionForTrade(trade);
+    const region = regionForTrade(trade);
     const symbol = normalizeSymbol(trade.symbol) || String(trade.symbol || '').trim().toUpperCase() || 'OTHER';
     const name = String(trade.name || symbol);
     const currency = tradeCurrency(trade);
@@ -371,14 +389,29 @@ export function buildTaxReport(rawTrades, options = {}) {
       continue;
     }
     const amount = dec(trade.total_amount).minus(dec(trade.commission)).toNumber();
+    const kind = isInterestCategory(category) ? 'interest' : 'other';
     const record = {
       ...base,
-      kind: isInterestCategory(category) ? 'interest' : 'other',
+      kind,
       category,
       amountNative: amount
     };
-    if (record.kind === 'interest') interestRecords.push(record);
-    else otherRecords.push(record);
+    if (kind === 'interest') {
+      if (amount < 0) {
+        record.excludedFromTax = true;
+        record.excludeReason = '利息负项不抵减利息收入';
+      }
+      interestRecords.push(record);
+    } else {
+      if (isRewardRebateCategory(category)) {
+        record.excludedFromTax = true;
+        record.excludeReason = '回赠/奖赏不计入税基';
+      } else if (amount < 0) {
+        record.excludedFromTax = true;
+        record.excludeReason = '负项不抵减其它收益';
+      }
+      otherRecords.push(record);
+    }
   }
 
   // Explicit 股息税 rows and broker withholding metadata may describe the same tax.
@@ -446,10 +479,23 @@ export function buildTaxReport(rawTrades, options = {}) {
 
       let grossGain = new Decimal(0);
       let grossLoss = new Decimal(0);
+      let excludedCount = 0;
+      let excludedAmount = new Decimal(0);
+      let includedCount = 0;
       const byAccountMap = new Map();
       for (const record of records) {
         const nativeAmount = category.key === 'capitalGain' ? record.gainNative : record.amountNative;
         const amountCny = toCny(nativeAmount, record.currency);
+        // Only capital gains can offset within the same category and year.
+        // Negative amounts in dividend/interest/other (and all rewards/rebates) are excluded from the tax base.
+        const excluded = record.excludedFromTax === true
+          || (category.key !== 'capitalGain' && amountCny.lt(0));
+        if (excluded) {
+          excludedCount += 1;
+          excludedAmount = excludedAmount.plus(amountCny);
+          continue;
+        }
+        includedCount += 1;
         if (amountCny.gt(0)) grossGain = grossGain.plus(amountCny);
         else if (amountCny.lt(0)) grossLoss = grossLoss.plus(amountCny);
 
@@ -480,6 +526,10 @@ export function buildTaxReport(rawTrades, options = {}) {
           net: roundMoney(entry.grossGain.plus(entry.grossLoss)),
           recordCount: entry.recordCount
         }));
+      const categoryNet = grossGain.plus(grossLoss);
+      const categoryOffset = category.key === 'capitalGain'
+        ? Decimal.min(grossGain, grossLoss.abs())
+        : new Decimal(0);
       categoryResults.push({
         key: category.key,
         label: category.label,
@@ -487,9 +537,17 @@ export function buildTaxReport(rawTrades, options = {}) {
         ratePercent: TAX_RATE_PERCENT,
         grossGain: roundMoney(grossGain),
         grossLoss: roundMoney(grossLoss),
-        net: roundMoney(grossGain.plus(grossLoss)),
+        offsetAmount: roundMoney(categoryOffset),
+        net: roundMoney(categoryNet),
+        taxableIncome: 0,
+        estimatedTax: 0,
         foreignTaxPaid: 0,
-        recordCount: records.length,
+        foreignTaxCredit: 0,
+        estimatedTaxPayable: 0,
+        excessForeignTax: 0,
+        recordCount: includedCount,
+        excludedCount,
+        excludedAmount: roundMoney(excludedAmount),
         byAccount
       });
     }
@@ -508,21 +566,39 @@ export function buildTaxReport(rawTrades, options = {}) {
     }
     if (!regionHasRecords && foreignTaxPaid === 0) continue;
 
+    // Each income category is taxed separately; foreign tax credit is capped
+    // by that category's own tax (dividend withholding only offsets dividend tax).
+    for (const item of categoryResults) {
+      const netDec = dec(item.net);
+      item.taxableIncome = roundMoney(Decimal.max(new Decimal(0), netDec));
+      item.estimatedTax = regionDef.overseas && netDec.gt(0)
+        ? roundMoney(netDec.times(TAX_RATE))
+        : 0;
+      item.foreignTaxCredit = roundMoney(Decimal.min(item.foreignTaxPaid, item.estimatedTax));
+      item.estimatedTaxPayable = roundMoney(Math.max(0, item.estimatedTax - item.foreignTaxCredit));
+      item.excessForeignTax = roundMoney(Math.max(0, item.foreignTaxPaid - item.foreignTaxCredit));
+    }
+
     let totalGain = 0;
     let totalLoss = 0;
     let totalNet = 0;
+    let totalOffset = 0;
+    let totalTaxable = 0;
+    let estimatedTax = 0;
+    let foreignTaxCredit = 0;
+    let estimatedTaxPayable = 0;
+    let excessForeignTax = 0;
     for (const item of categoryResults) {
       totalGain = roundMoney(dec(totalGain).plus(item.grossGain));
       totalLoss = roundMoney(dec(totalLoss).plus(item.grossLoss));
       totalNet = roundMoney(dec(totalNet).plus(item.net));
+      totalOffset = roundMoney(dec(totalOffset).plus(item.offsetAmount));
+      totalTaxable = roundMoney(dec(totalTaxable).plus(item.taxableIncome));
+      estimatedTax = roundMoney(dec(estimatedTax).plus(item.estimatedTax));
+      foreignTaxCredit = roundMoney(dec(foreignTaxCredit).plus(item.foreignTaxCredit));
+      estimatedTaxPayable = roundMoney(dec(estimatedTaxPayable).plus(item.estimatedTaxPayable));
+      excessForeignTax = roundMoney(dec(excessForeignTax).plus(item.excessForeignTax));
     }
-    const offsetAmount = roundMoney(Decimal.min(totalGain, Math.abs(totalLoss)));
-    const estimatedTax = regionDef.overseas && totalNet > 0
-      ? roundMoney(dec(totalNet).times(TAX_RATE))
-      : 0;
-    const foreignTaxCredit = roundMoney(Decimal.min(foreignTaxPaid, estimatedTax));
-    const estimatedTaxPayable = roundMoney(Math.max(0, estimatedTax - foreignTaxCredit));
-    const excessForeignTax = roundMoney(Math.max(0, foreignTaxPaid - foreignTaxCredit));
 
     const accountTotals = new Map();
     for (const item of categoryResults) {
@@ -558,8 +634,9 @@ export function buildTaxReport(rawTrades, options = {}) {
       totals: {
         grossGain: totalGain,
         grossLoss: totalLoss,
-        offsetAmount,
+        offsetAmount: totalOffset,
         netAfterOffset: totalNet,
+        taxableIncome: totalTaxable,
         estimatedTax,
         foreignTaxPaid,
         foreignTaxCredit,
@@ -575,6 +652,11 @@ export function buildTaxReport(rawTrades, options = {}) {
     let grossLoss = 0;
     let net = 0;
     let recordCount = 0;
+    let excludedCount = 0;
+    let excludedAmount = 0;
+    let estimatedTax = 0;
+    let foreignTaxCredit = 0;
+    let estimatedTaxPayable = 0;
     for (const region of regions) {
       const item = region.categories.find((entry) => entry.key === category.key);
       if (!item) continue;
@@ -582,6 +664,11 @@ export function buildTaxReport(rawTrades, options = {}) {
       grossLoss = roundMoney(dec(grossLoss).plus(item.grossLoss));
       net = roundMoney(dec(net).plus(item.net));
       recordCount += item.recordCount;
+      excludedCount += item.excludedCount;
+      excludedAmount = roundMoney(dec(excludedAmount).plus(item.excludedAmount));
+      estimatedTax = roundMoney(dec(estimatedTax).plus(item.estimatedTax));
+      foreignTaxCredit = roundMoney(dec(foreignTaxCredit).plus(item.foreignTaxCredit));
+      estimatedTaxPayable = roundMoney(dec(estimatedTaxPayable).plus(item.estimatedTaxPayable));
     }
     return {
       key: category.key,
@@ -590,7 +677,12 @@ export function buildTaxReport(rawTrades, options = {}) {
       grossGain,
       grossLoss,
       net,
-      recordCount
+      recordCount,
+      excludedCount,
+      excludedAmount,
+      estimatedTax,
+      foreignTaxCredit,
+      estimatedTaxPayable
     };
   });
 
@@ -599,6 +691,7 @@ export function buildTaxReport(rawTrades, options = {}) {
     grossLoss: 0,
     offsetAmount: 0,
     netAfterOffset: 0,
+    taxableIncome: 0,
     estimatedTax: 0,
     foreignTaxPaid: 0,
     foreignTaxCredit: 0,
@@ -607,7 +700,7 @@ export function buildTaxReport(rawTrades, options = {}) {
     ratePercent: TAX_RATE_PERCENT
   };
   for (const region of regions) {
-    for (const key of ['grossGain', 'grossLoss', 'offsetAmount', 'netAfterOffset', 'estimatedTax',
+    for (const key of ['grossGain', 'grossLoss', 'offsetAmount', 'netAfterOffset', 'taxableIncome', 'estimatedTax',
       'foreignTaxPaid', 'foreignTaxCredit', 'estimatedTaxPayable', 'excessForeignTax']) {
       totals[key] = roundMoney(dec(totals[key]).plus(region.totals[key]));
     }
@@ -625,6 +718,18 @@ export function buildTaxReport(rawTrades, options = {}) {
       .join('、');
     warnings.push(`有 ${selectedUnmatched.length} 笔卖出缺少对应买入批次，未匹配部分未计入资本利得：${sample}${selectedUnmatched.length > 3 ? ' 等' : ''}`);
   }
+  for (const region of regions) {
+    for (const item of region.categories) {
+      if (!item.excludedCount) continue;
+      const reason = item.key === 'interest'
+        ? '利息负项不抵减利息收入'
+        : item.key === 'other'
+          ? '回赠/奖赏及负项不计入税基'
+          : '负项不计入税基';
+      const sign = item.excludedAmount < 0 ? '-' : '';
+      warnings.push(`${region.label}${item.label}已剔除 ${item.excludedCount} 笔（合计 ${sign}¥${Math.abs(item.excludedAmount).toFixed(2)}），${reason}`);
+    }
+  }
 
   const detailFor = (record) => ({
     date: record.date,
@@ -637,7 +742,9 @@ export function buildTaxReport(rawTrades, options = {}) {
     currency: record.currency,
     amountNative: roundMoney(record.amountNative),
     amountCny: roundMoney(toCny(record.amountNative, record.currency)),
-    category: record.category || ''
+    category: record.category || '',
+    excludedFromTax: record.excludedFromTax === true,
+    excludeReason: record.excludeReason || ''
   });
 
   let capitalGainDetails = [];
