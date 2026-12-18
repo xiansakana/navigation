@@ -829,3 +829,39 @@ html body.portal-experience :is(.portal-dialog .btn.portal-dialog-danger) {
   color: #fff;
   box-shadow: 0 10px 26px rgba(217, 58, 68, 0.28);
 }
+
+/* ── Large desktop dialogs ─────────────────────────────────────────
+   Every portal module (shared portalDialog, native dialogs, admin,
+   bookkeeping, cloud upload, knowledge and Codex CLI) should use most
+   of the desktop viewport instead of a narrow centered card. Mobile
+   keeps the bottom-sheet layout from experience.css. */
+@media (min-width: 761px) {
+  .portal-dialog-host { padding: 16px; }
+  :is(
+    .portal-dialog,
+    .admin-dialog-inner,
+    .bk-dialog,
+    .cu-dialog,
+    .chat-dialog,
+    .todo-dialog,
+    dialog[open]
+  ) {
+    width: min(1680px, calc(100vw - 32px)) !important;
+    max-width: calc(100vw - 32px) !important;
+    height: min(90vh, 1040px) !important;
+    max-height: calc(100vh - 32px) !important;
+    box-sizing: border-box;
+  }
+  .portal-dialog { display: flex; flex-direction: column; }
+  .portal-dialog .portal-dialog-message { flex: 1; min-height: 0; overflow: auto; }
+  .portal-dialog .portal-dialog-actions { flex-shrink: 0; }
+  dialog[open].cu-dialog { display: flex; flex-direction: column; }
+  .cu-dialog .cu-dialog-body { flex: 1; min-height: 0; overflow: auto; }
+  .cu-dialog .cu-folder-list { max-height: min(40vh, 420px); }
+  .bk-dialog > form { display: flex; flex-direction: column; min-height: 100%; }
+  .bk-dialog .bk-form-actions { margin-top: auto; }
+  .admin-dialog-inner { display: flex; flex-direction: column; }
+  .admin-dialog-inner .admin-dialog-actions { margin-top: auto; }
+  .chat-dialog > form { display: flex; flex-direction: column; min-height: 100%; }
+  .chat-dialog .dialog-actions { margin-top: auto; }
+}

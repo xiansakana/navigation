@@ -30,8 +30,8 @@
     *, *::before, *::after { box-sizing: border-box; }
     .overlay {
       position: fixed; inset: 0; z-index: 2147483000;
-      display: flex; align-items: flex-start; justify-content: center;
-      padding: min(14vh, 120px) 16px 16px;
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
       background: rgba(6, 9, 16, .62);
       backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       color: var(--cp-text);
@@ -39,7 +39,9 @@
     }
     .overlay[data-open="true"] { opacity: 1; pointer-events: auto; }
     .panel {
-      width: min(600px, 100%);
+      width: min(1400px, calc(100vw - 32px));
+      height: min(78vh, 820px);
+      display: flex; flex-direction: column;
       background: var(--cp-bg);
       border: 1px solid var(--cp-border);
       border-radius: 16px;
@@ -51,13 +53,14 @@
     .overlay[data-open="true"] .panel { transform: translateY(0) scale(1); }
     .search-row {
       display: flex; align-items: center; gap: 12px;
-      padding: 15px 18px;
+      padding: 18px 22px;
       border-bottom: 1px solid var(--cp-border);
+      flex: none;
     }
     .search-icon { width: 18px; height: 18px; flex: none; color: var(--cp-muted); }
     input {
       flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
-      color: var(--cp-text); font: inherit; font-size: 15px;
+      color: var(--cp-text); font: inherit; font-size: 16px;
     }
     input::placeholder { color: var(--cp-muted); }
     .esc {
@@ -65,7 +68,7 @@
       border: 1px solid var(--cp-border); border-radius: 6px;
       padding: 3px 7px; white-space: nowrap;
     }
-    .results { max-height: min(52vh, 420px); overflow-y: auto; padding: 8px; }
+    .results { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; }
     .group {
       font-size: 11px; font-weight: 650; letter-spacing: .09em;
       text-transform: uppercase; color: var(--cp-muted);
@@ -98,7 +101,8 @@
       padding: 1px 5px; font: inherit; margin-right: 4px;
     }
     @media (max-width: 640px) {
-      .overlay { padding-top: 8vh; }
+      .overlay { padding: 12px; }
+      .panel { width: 100%; height: min(82vh, 720px); }
       .footer { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {

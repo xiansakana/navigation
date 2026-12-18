@@ -599,3 +599,23 @@ body.sm-doc-open-wide {
 
 .sm-rec h3 { margin: 0 0 8px; }
 .sm-rec h4 { margin: 12px 0 6px; font-size: 14px; }
+
+/* Desktop dialogs use most of the viewport. */
+@media (min-width: 721px) {
+  .sm-modal {
+    width: min(1400px, calc(100vw - 32px));
+    min-height: min(70vh, 800px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+  .sm-modal.sm-modal--plan,
+  .sm-modal.sm-modal--buy {
+    width: min(1680px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+  }
+  .sm-modal.sm-modal--doc:not(.sm-modal--doc-wide) {
+    width: min(1680px, calc(100vw - 32px));
+    height: min(90vh, 1040px);
+    max-height: calc(100dvh - 32px);
+  }
+}
