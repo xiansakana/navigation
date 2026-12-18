@@ -491,6 +491,7 @@ export function openTaxReportModal(deps: StockTaxDeps): HTMLElement {
     null,
     { size: 'xl' }
   );
+  layer.querySelector('[role="dialog"]')?.classList.add('sm-modal--tax');
   const root = layer.querySelector('[data-tax-root]') as HTMLElement;
   const exportButton = layer.querySelector('[data-tax-export]') as HTMLButtonElement | null;
 

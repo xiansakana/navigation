@@ -1574,6 +1574,9 @@ select:focus {
 .sm-candle-unit .sm-seg-btn { padding:6px 9px; font-size:12px; }
 
 /* 海外报税计算弹窗 */
+@media (min-width: 641px) {
+    .sm-modal.sm-modal--tax { width: min(1640px, calc(100vw - 48px)); }
+}
 .sm-tax-modal { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
 .sm-tax-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .sm-tax-head h3 { margin: 0 0 4px; font-size: 17px; }
