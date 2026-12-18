@@ -54,6 +54,7 @@ import {
   formatZonedDateTime
 } from './trades.js';
 import { holdingTypeForSymbol, inferCurrency, inferMarket, normalizeSymbol } from './markets.js';
+import { buildTaxReport } from './tax-report.js';
 import { DEFAULT_USD_CNY_RATE, ensureUserPortfolioSchema } from '../../shared/db/portfolio-store.js';
 import { redactPortfolioCash } from './portfolio-visibility.js';
 import { createApiRateLimiter } from './api-rate-limit.js';
@@ -759,6 +760,37 @@ app.get('/api/trades/summary', async (req, res) => {
     otherCategory: req.query.otherCategory,
     symbol: req.query.symbol
   }));
+});
+
+app.get('/api/tax/report', async (req, res) => {
+  if (!requireStockPermission(req, res, 'tax')) return;
+  const parseList = (value, label) => {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new Error(`${label}格式无效`);
+    return value.split(',').map((item) => item.trim()).filter(Boolean);
+  };
+  const single = (value, label) => {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new Error(`${label}格式无效`);
+    return value;
+  };
+  try {
+    const data = await store.read();
+    const accounts = await orderedInvestmentAccounts(data.investmentAccounts || []);
+    const report = buildTaxReport(data.trades, {
+      accounts: accounts.map(({ id, name, currency }) => ({ id, name, currency })),
+      openingTrades: openingFundTrades(await portfolio.fundHoldings()),
+      accountIds: parseList(req.query.accounts, '账户列表'),
+      categories: parseList(req.query.categories, '收益项目'),
+      region: single(req.query.region, '地区'),
+      year: single(req.query.year, '纳税年度'),
+      usdCnyRate: data.usdCnyRate,
+      usdHkdRate: data.usdHkdRate
+    });
+    res.json(report);
+  } catch (error) {
+    res.status(400).json({ error: error.message || '报税计算失败' });
+  }
 });
 
 app.get('/api/trades/export', async (req, res) => {

@@ -165,6 +165,13 @@ function ensureGuestAccess(data, config) {
         )));
         data.guestBacktestBrowsingVersion = 1;
     }
+    // Grant overseas tax calculation view to pre-existing guests once; revocations stay effective.
+    if (!data.guestTaxBrowsingVersion) {
+        guestRole.permissions = Array.from(new Set((guestRole.permissions || []).concat(
+            stockManageFeaturePermissionId('tax', 'view')
+        )));
+        data.guestTaxBrowsingVersion = 1;
+    }
     if (!data.guestCashPermissionsMigrated) guestRole.permissions = (guestRole.permissions || []).filter(function(permission) {
         return permission !== stockManageFeaturePermissionId('cash', 'view')
             && permission !== stockManageFeaturePermissionId('cash', 'edit');

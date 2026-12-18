@@ -50,6 +50,7 @@ export const STOCK_MANAGE_FEATURES = [
     { feature: 'dip-spend', name: '使用抄底专用资金成交', action: 'edit', permissionPath: ['持仓', '账户管理', '抄底资金池'] },
     { feature: 'accounts', name: '管理证券账户及绑定', action: 'edit', permissionPath: ['持仓', '账户管理'] },
     { feature: 'trade-review', name: '交易复盘', action: 'view', permissionPath: ['持仓', '交易记录', '交易复盘'] },
+    { feature: 'tax', name: '海外报税计算', action: 'view', permissionPath: ['持仓', '海外报税计算'] },
     { feature: 'export', name: '导出交易', action: 'view', permissionPath: ['持仓', '交易记录'] },
     { feature: 'import', name: '导入交易', action: 'edit', permissionPath: ['持仓', '交易记录'] },
     { feature: 'columns', name: '列数据显隐控制', action: 'view', permissionPath: ['持仓', '持仓明细'] },

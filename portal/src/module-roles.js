@@ -10,7 +10,7 @@
 // renamed role). On the next load every built-in role is refreshed with the
 // canonical permission set once; administrator edits between bumps are kept.
 
-export const MODULE_ROLES_VERSION = 1;
+export const MODULE_ROLES_VERSION = 2;
 
 export const MODULE_ROLE_DEFINITIONS = Object.freeze([
   { id: 'role_module_stock', name: '股票管理', description: '持仓、量化分析、回测与账户管理等股票管理全部功能', prefixes: ['service:stock-manage:'] },

@@ -22,6 +22,7 @@ import { api, openModal, readProgressResponse } from './stock-modal';
 import { openTradeModal, type StockTradeDeps } from './stock-trade';
 import { openImportModal, type StockImportDeps } from './stock-import';
 import { openTradeHistoryForRange, openTradeHistoryModal, type StockHistoryDeps } from './stock-history';
+import { openTaxReportModal } from './stock-tax';
 import { applySavedBudget, budgetCurrencyTotals, openBudgetModal } from '../../public/js/holding-budget-editor.js';
 import { applySavedHoldingTag, editHoldingTag, filterHoldingsByTags, renderHoldingTagSummary } from '../../public/js/holding-tags.js';
 import { openAssetAllocation } from '../../public/js/asset-allocation.js';
@@ -71,6 +72,7 @@ const showDashToggle = computed(() => { ctxTick.value; return can('dashboard'); 
 const showPnlToggle = computed(() => { ctxTick.value; return can('pnl-toggle'); });
 const showAccounts = computed(() => { ctxTick.value; return can('accounts'); });
 const showTrades = computed(() => { ctxTick.value; return can('trades'); });
+const showTax = computed(() => { ctxTick.value; return can('tax'); });
 const showImport = computed(() => { ctxTick.value; return can('import', 'edit'); });
 const showAdd = computed(() => { ctxTick.value; return can('trade', 'edit'); });
 const showRefresh = computed(() => { ctxTick.value; return can('refresh', 'edit'); });
@@ -447,6 +449,11 @@ function openAccounts() {
   openInvestmentAccounts({
     api, openModal, reload: reloadPortfolio, can: canP, toastErr, toastOk
   });
+}
+
+function openTaxModal() {
+  if (!canP('tax')) return;
+  openTaxReportModal({ api, toastOk, toastErr });
 }
 
 function showAssetAllocation() {
@@ -885,6 +892,7 @@ watch([data, pnlVisible], () => renderPnlChartSoon());
         <button v-if="showAccounts" type="button" class="btn ghost sm-btn-sm" @click="openAccounts">账户管理</button>
         <button v-if="showAllocation" type="button" class="btn ghost sm-btn-sm" :disabled="loading" @click="showAssetAllocation">资产配置</button>
         <button v-if="showTrades" type="button" class="btn ghost sm-btn-sm" @click="openTradeHistoryModal(historyDeps)">交易记录</button>
+        <button v-if="showTax" type="button" class="btn ghost sm-btn-sm" @click="openTaxModal">海外报税</button>
         <button v-if="showImport" type="button" class="btn ghost sm-btn-sm" @click="openImportModal(importDeps)">导入交易</button>
         <button v-if="showAdd" type="button" class="btn primary sm-btn-sm" @click="openTradeModal({}, tradeDeps)">记一笔</button>
         <button v-if="showRefresh" type="button" class="btn ghost sm-btn-sm" :disabled="quotesBusy" @click="refreshQuotes()">{{ quotesBusy ? '刷新中…' : '刷新价格' }}</button>

@@ -1572,3 +1572,78 @@ select:focus {
 .sm-candle-unit { display:none; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
 .sm-pnl-viz--kline .sm-candle-unit { display:inline-flex; }
 .sm-candle-unit .sm-seg-btn { padding:6px 9px; font-size:12px; }
+
+/* 海外报税计算弹窗 */
+.sm-tax-modal { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
+.sm-tax-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.sm-tax-head h3 { margin: 0 0 4px; font-size: 17px; }
+.sm-tax-controls {
+    display: grid; gap: 14px; padding: 14px;
+    border: 1px solid var(--border); border-radius: 12px;
+    background: color-mix(in srgb, var(--border) 12%, transparent);
+}
+.sm-tax-control-row { display: flex; flex-wrap: wrap; gap: 12px 18px; }
+.sm-tax-modal label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.sm-tax-control-row label { min-width: 150px; }
+.sm-tax-control-row select { width: auto; min-width: 150px; }
+.sm-tax-group { display: grid; gap: 8px; }
+.sm-tax-group-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.sm-tax-group-head strong { font-size: 13px; color: var(--text); }
+.sm-tax-group-actions { display: inline-flex; gap: 10px; }
+.sm-tax-checks {
+    display: grid; gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.sm-tax-checks--categories { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.sm-tax-modal label.sm-tax-check {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--card); color: var(--text); font-size: 13px; cursor: pointer;
+}
+.sm-tax-check input { width: auto; margin-top: 2px; flex: 0 0 auto; }
+.sm-tax-check span { display: grid; gap: 2px; min-width: 0; }
+.sm-tax-check small { color: var(--muted); font-size: 12px; line-height: 1.4; font-weight: 400; }
+.sm-tax-scope {
+    border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    background: rgba(91, 156, 255, 0.05);
+}
+.sm-tax-scope h4, .sm-tax-modal h4 { margin: 0 0 10px; font-size: 14px; }
+.sm-tax-scope dl { display: grid; gap: 6px; margin: 0 0 8px; }
+.sm-tax-scope dl > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; font-size: 13px; }
+.sm-tax-scope dt { color: var(--muted); }
+.sm-tax-scope dd { margin: 0; overflow-wrap: anywhere; }
+.sm-tax-cards {
+    display: grid; gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.sm-tax-card {
+    display: grid; gap: 4px; padding: 12px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+}
+.sm-tax-card .label { color: var(--muted); font-size: 12px; }
+.sm-tax-card .value { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.sm-tax-card .hint { font-size: 11px; }
+.sm-tax-table-scroll { overflow-x: auto; margin-bottom: 14px; }
+.sm-tax-table { min-width: 720px; font-size: 13px; }
+.sm-tax-table th, .sm-tax-table td { padding: 7px 8px; white-space: nowrap; }
+.sm-tax-table td { overflow-wrap: normal; }
+.sm-tax-region-row td { background: rgba(91, 156, 255, 0.1); font-weight: 600; }
+.sm-tax-indent { padding-left: 18px !important; }
+.sm-tax-subtotal-row td { background: rgba(148, 163, 184, 0.08); font-weight: 600; }
+.sm-tax-grand-row td { background: rgba(91, 156, 255, 0.12); font-weight: 600; }
+.sm-tax-note { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted); }
+.sm-tax-domestic { color: var(--muted); font-size: 12px; white-space: normal !important; }
+.sm-tax-sub { color: var(--muted); font-size: 11px; font-weight: 400; }
+.sm-tax-empty {
+    margin: 0; padding: 18px; border: 1px dashed var(--border); border-radius: 10px;
+    color: var(--muted); text-align: center; font-size: 13px;
+}
+.sm-tax-warnings {
+    border: 1px solid rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px;
+}
+.sm-tax-warnings ul { margin: 6px 0 0; padding-left: 18px; }
+.sm-tax-details { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--card); }
+.sm-tax-details summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
+.sm-tax-details .sm-tax-table-scroll { margin: 8px 0 0; }
+.sm-tax-disclaimer { border-top: 1px solid var(--border); padding-top: 10px; }

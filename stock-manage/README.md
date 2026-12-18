@@ -1,12 +1,21 @@
 # 股票管理（navigation 子服务）
 
-美股与 A 股（含场内 ETF）持仓、交易记录、盈亏统计。运行时数据统一写入仓库根目录 `data/navigation.db`（与 Portal RBAC 共用）；首次启动会自动从 `data/portfolio.json` 导入（若 DB 为空）。
+美股与 A 股（含场内 ETF）持仓、交易记录、盈亏统计与海外报税估算。运行时数据统一写入仓库根目录 `data/navigation.db`（与 Portal RBAC 共用）；首次启动会自动从 `data/portfolio.json` 导入（若 DB 为空）。
 
 现金为双币种：`cashUsd` + `cashCny`，总资产与权重按 `usdCnyRate` 折成美元。A 股代码（6 位，可带 SH/SZ）自动记为 CNY；行情走腾讯 / 新浪 / 东财（Yahoo 兜底）。盈亏曲线里的人民币交易按**当前汇率**折美元（MVP，非历史汇率）。
 
 抄底监控与 QQ 提醒是独立服务 `qqq-dip`（:5001），从页面顶部 Tab 进入 `/stock-manage/dip/`，不读写本服务的持仓与现金。
 
 量化分析页面位于 `/stock-manage/quant/`，使用独立于真实持仓的服务器端自选池，可随时修改保存。页面包含 Dashboard、Strategy、Backtest 和模拟盘：四者共用 RSI、MACD、布林带与 SMA50 组合策略；模拟盘资金、持仓与交易记录和真实持仓完全隔离。行情来自 Polygon、Sina Finance、Finnhub 的真实美股日线并自动回退；A 股和期权暂不参与该策略。
+
+## 海外报税计算
+
+持仓页「海外报税」按钮（权限 `service:stock-manage:tax:view`）面向中国大陆税收居民个人自动估算境外所得：
+- 可勾选纳入计算的证券账户、纳税年度、地区口径与收益项目（资本利得、股息红利、利息、其它收益）。
+- 按账户独立 FIFO 计算资本利得（已扣分摊买卖费用）；股息按毛额计入，券商预扣税或「股息税」记录作为境外已纳税额；同一笔股息同时存在两种预扣记录时只计一次。
+- **仅同一地区、同一自然年度内的盈亏相互抵消，不同地区/年度不互抵**；按分类所得 20% 比例税率估算税额，境外已纳税额不超过本地区估算税额的部分可抵免。
+- 金额按当前记账汇率统一折算为人民币（非历史汇率）；中国大陆地区所得仅列示，不估算境外税额。结果为估算参考，不构成税务意见。
+- 卖出无对应买入批次、美元兑港币汇率缺失时会明确提示或报错，不静默按零成本处理。
 
 ## 本地开发
 
@@ -45,6 +54,7 @@ portal 中访问路径：`/stock-manage/`（需在 `portal/config.json` 注册�
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/portfolio` | 持仓、双币种现金、汇总 |
+| GET | `/api/tax/report` | 海外报税估算；`year`、`region`（`all`/`US`/`HK`/`CN`）、`accounts`（逗号分隔账户 ID/`unassigned`，省略为全部）、`categories`（`capitalGain,dividend,interest,other`） |
 | PUT | `/api/cash` | `{ cashUsd, cashCny, usdCnyRate? }`（兼容旧字段 `cash`→美元） |
 | POST | `/api/trades` | 记一笔（可带 `currency`） |
 | POST | `/api/quotes/refresh` | 刷新持仓行情并更新汇率 |

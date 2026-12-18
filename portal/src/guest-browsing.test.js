@@ -49,6 +49,18 @@ test('pre-existing guests gain backtest tab access once, and revocation stays ef
   const fresh = { users: [], roles: [] };
   ensureGuestAccess(fresh, { services: [] });
   assert.ok(fresh.roles[0].permissions.includes(backtestPerm));
+  assert.ok(fresh.roles[0].permissions.includes('service:stock-manage:tax:view'));
+});
+
+test('pre-existing guests gain overseas tax view once and revocation remains effective', () => {
+  const taxPerm = 'service:stock-manage:tax:view';
+  const data = { users: [], roles: [{ id: 'role_guest', permissions: ['service:stock-manage:view'] }] };
+  ensureGuestAccess(data, { services: [] });
+  assert.ok(data.roles[0].permissions.includes(taxPerm));
+  assert.equal(data.guestTaxBrowsingVersion, 1);
+  data.roles[0].permissions = data.roles[0].permissions.filter(id => id !== taxPerm);
+  ensureGuestAccess(data, { services: [] });
+  assert.ok(!data.roles[0].permissions.includes(taxPerm));
 });
 
 test('Codex public surface never invokes account, session or configuration readers', async () => {
