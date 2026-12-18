@@ -588,3 +588,13 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 **验证**：最终运行 `50106938987` 两个 job 全绿——`test (22)` 1分01秒、`postgres-rehearsal` 43秒。
 
 **教训**：① 安全模型从「DB RLS 隔离」改成「应用层按用户过滤」时，必须同步改权限测试，否则 CI 会按旧边界误报；② 多用户迁移同时改变了主键默认值（`default`→`usr_admin`），所有直接查 `id='default'` 的 rehearsal 脚本都要一起扫；③ CI `npm test` 卡住时，单纯把 job 超时从 10 分钟放宽到 20 分钟只会掩盖问题——给单个测试加超时才能把挂死文件逼出来；④ 用 `/proc` 之类平台特殊路径做「不可写/不存在」测试会在 Linux CI 上挂死，改用临时目录 + 普通文件当父目录这类跨平台手法；⑤ 本地 82 秒跑完而 CI 卡在同一编号，优先怀疑平台相关挂起，不要误判成 runner 慢。
+
+## 2026-12-18 · stock-manage 新增按钮/弹窗别漏掉 CSS 与 Vue bundle 版本号
+
+**现象**：给持仓页新增「海外报税」按钮与弹窗后，Vue 源文件和 `public/generated/holdings-page.js` 已重新构建，但线上页面可能仍加载旧样式或旧 bundle，按钮/弹窗样式与交互不会出现。
+
+**根因**：`stock-manage/src/static-cache.js` 只对 HTML 设 `no-store`，JS/CSS 保持默认可缓存；`public/index.html` 的 `style.css?v=...` 与 `public/app-vue.js` 里 `import('./generated/holdings-page.js?v=...')` 都是手工版本号，只改源码不改版本号时浏览器会继续用缓存。
+
+**修复**：本次同步更新 `public/index.html` → `style.css?v=tax-report-20261218`，`public/app-vue.js` → `holdings-page.js?v=vue-tax-20261218`，部署后用 `curl` 核对 `http://127.0.0.1:5000/` 与 `/app-vue.js` 返回的新版本号，再在真实浏览器验证按钮与弹窗。
+
+**教训**：① 改持仓页组件或样式必须三处一起改：Vue 源 + `public/index.html` 的 CSS 版本 + `public/app-vue.js` 的 bundle 版本；② 部署后验证不能只看构建成功或源文件，必须核对线上 HTML/入口 JS 的版本号并实际打开页面；③ 子页面（quant/backtest）的 CSS 版本号同理，涉及哪些页面就更新哪些入口。
