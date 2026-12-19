@@ -8,7 +8,7 @@ var tableViewReady = import('./generated/admin-tables-view.js?v=module-roles-202
     }, { roleName: roleName, permName: permName, canEdit: canEdit });
 });
 var permissionTree, rolePermissionTree;
-var permissionTreeReady = import('./generated/admin-permission-tree-view.js?v=1').then(function(mod) {
+var permissionTreeReady = import('./generated/admin-permission-tree-view.js?v=perm-search-20261219').then(function(mod) {
     permissionTree = mod.mountPermissionTree(document.getElementById('permissions-list'));
     rolePermissionTree = mod.mountPermissionTree(document.getElementById('role-permissions'), { legend: '权限树（菜单访问 + 页面功能）' });
 });

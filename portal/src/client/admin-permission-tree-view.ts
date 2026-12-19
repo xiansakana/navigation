@@ -160,8 +160,62 @@ function buildFeatureHierarchy(features: Permission[]): FeatureBranch[] {
 export function mountPermissionTree(host: HTMLElement, options: { legend?: string } = {}) {
   const model = shallowRef<{ mode: 'readonly' | 'edit'; role: AdminRole | null; rbac: Rbac }>({ mode: 'readonly', role: null, rbac: {} });
   const collapsed = shallowRef<Set<string>>(new Set());
+  const query = shallowRef('');
 
-  const isCollapsed = (key: string) => collapsed.value.has(key);
+  const needle = () => query.value.trim().toLowerCase();
+  const norm = (value: unknown) => String(value ?? '').toLowerCase();
+
+  // 搜索态下强制展开，保证命中的深层权限可见；清空搜索后恢复用户原有的展开状态
+  const isCollapsed = (key: string) => !needle() && collapsed.value.has(key);
+
+  const permMatches = (permission: Permission | null, q: string): boolean => {
+    if (!q) return true;
+    if (!permission) return false;
+    return norm(permission.name).includes(q)
+      || norm(permission.id).includes(q)
+      || norm(permission.feature).includes(q)
+      || norm(permission.serviceId).includes(q)
+      || (permission.permissionPath || []).some(item => norm(item).includes(q));
+  };
+
+  const branchMatches = (branch: FeatureBranch, q: string): boolean => {
+    if (!q) return true;
+    if (norm(branch.title).includes(q)) return true;
+    if (branch.permissions.some(permission => permMatches(permission, q))) return true;
+    return branch.children.some(child => branchMatches(child, q));
+  };
+
+  const resourceMatches = (node: ResourceNode, q: string): boolean =>
+    !q || norm(node.title).includes(q) || permMatches(node.view, q) || permMatches(node.edit, q);
+
+  const serviceMatches = (node: ServiceNode, q: string): boolean => {
+    if (!q) return true;
+    if (norm(node.title).includes(q) || norm(node.serviceId).includes(q) || norm(node.path).includes(q)) return true;
+    if (permMatches(node.view, q) || permMatches(node.edit, q)) return true;
+    return (node.features || []).some(permission => permMatches(permission, q));
+  };
+
+  const hiddenClass = (visible: boolean) => visible ? null : 'admin-perm-hidden';
+
+  // 把命中的子串包进 <mark>，只高亮显示文本，不改权限数据
+  const highlight = (text: unknown, q: string): string | (string | VNode)[] => {
+    const raw = String(text ?? '');
+    if (!q) return raw;
+    const lower = raw.toLowerCase();
+    const first = lower.indexOf(q);
+    if (first < 0) return raw;
+    const parts: (string | VNode)[] = [];
+    let cursor = 0;
+    let pos = first;
+    while (pos >= 0) {
+      if (pos > cursor) parts.push(raw.slice(cursor, pos));
+      parts.push(h('mark', { class: 'admin-perm-hit' }, raw.slice(pos, pos + q.length)));
+      cursor = pos + q.length;
+      pos = lower.indexOf(q, cursor);
+    }
+    if (cursor < raw.length) parts.push(raw.slice(cursor));
+    return parts;
+  };
   const toggle = (key: string) => {
     const next = new Set(collapsed.value);
     if (next.has(key)) next.delete(key); else next.add(key);
@@ -184,34 +238,49 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
     ]);
   };
 
-  const resourceRow = (node: ResourceNode, mode: string, rolePerms: string[], isAdminRole: boolean) => h('div', { class: 'admin-perm-tree-row admin-perm-tree-row--resource' }, [
-    h('span', { class: 'admin-perm-tree-label' }, node.title),
-    h('span', { class: 'admin-perm-tree-cols' }, [
-      h('span', { class: 'admin-perm-tree-col' }, [check(node.view, '查看', mode, rolePerms, isAdminRole)]),
-      h('span', { class: 'admin-perm-tree-col' }, [check(node.edit, '编辑', mode, rolePerms, isAdminRole)])
-    ])
-  ]);
+  const resourceRow = (node: ResourceNode, mode: string, rolePerms: string[], isAdminRole: boolean) => {
+    const q = needle();
+    return h('div', { class: ['admin-perm-tree-row', 'admin-perm-tree-row--resource', hiddenClass(resourceMatches(node, q))] }, [
+      h('span', { class: 'admin-perm-tree-label' }, highlight(node.title, q)),
+      h('span', { class: 'admin-perm-tree-cols' }, [
+        h('span', { class: 'admin-perm-tree-col' }, [check(node.view, '查看', mode, rolePerms, isAdminRole)]),
+        h('span', { class: 'admin-perm-tree-col' }, [check(node.edit, '编辑', mode, rolePerms, isAdminRole)])
+      ])
+    ]);
+  };
 
-  const featureRow = (permission: Permission, mode: string, rolePerms: string[], isAdminRole: boolean) => {
+  const featureRow = (permission: Permission, mode: string, rolePerms: string[], isAdminRole: boolean, forceShow = false) => {
+    const q = needle();
     const badge = permission.featureGroup === 'holdings-field' ? '字段' : (permission.action === 'edit' ? '编辑' : '查看');
-    return h('div', { class: 'admin-perm-tree-row admin-perm-tree-row--feature' }, [
-      h('span', { class: 'admin-perm-tree-label' }, [permission.name, h('span', { class: 'admin-perm-badge' }, badge)]),
+    return h('div', { class: ['admin-perm-tree-row', 'admin-perm-tree-row--feature', hiddenClass(forceShow || permMatches(permission, q))] }, [
+      h('span', { class: 'admin-perm-tree-label' }, [highlight(permission.name, q), h('span', { class: 'admin-perm-badge' }, badge)]),
       h('span', { class: 'admin-perm-tree-cols' }, [check(permission, '允许', mode, rolePerms, isAdminRole)])
     ]);
   };
 
-  const featureBranch = (branch: FeatureBranch, key: string, mode: string, rolePerms: string[], isAdminRole: boolean): VNode => h('div', { class: 'admin-perm-branch' }, [
-    h('div', { class: 'admin-perm-branch-node' }, [
-      toggleButton(key),
-      h('span', { class: 'admin-perm-tree-label admin-perm-tree-label--strong' }, branch.title)
-    ]),
-    h('div', { class: ['admin-perm-branch-children', isCollapsed(key) ? 'collapsed' : null] }, [
-      ...branch.permissions.map(permission => featureRow(permission, mode, rolePerms, isAdminRole)),
-      ...branch.children.map(child => featureBranch(child, key + '/' + child.title, mode, rolePerms, isAdminRole))
-    ])
-  ]);
+  // ancestorHit：祖先分支标题已命中搜索，此时整棵子树都算命中，避免只显示标题却看不到权限
+  const featureBranch = (branch: FeatureBranch, key: string, mode: string, rolePerms: string[], isAdminRole: boolean, ancestorHit = false): VNode => {
+    const q = needle();
+    const titleHit = !!q && norm(branch.title).includes(q);
+    const selfHit = ancestorHit || !q || titleHit || branchMatches(branch, q);
+    const childAncestorHit = ancestorHit || titleHit;
+    return h('div', { class: ['admin-perm-branch', hiddenClass(selfHit)] }, [
+      h('div', { class: 'admin-perm-branch-node' }, [
+        toggleButton(key),
+        h('span', { class: 'admin-perm-tree-label admin-perm-tree-label--strong' }, highlight(branch.title, q))
+      ]),
+      h('div', { class: ['admin-perm-branch-children', isCollapsed(key) ? 'collapsed' : null] }, [
+        ...branch.permissions.map(permission => featureRow(permission, mode, rolePerms, isAdminRole, childAncestorHit)),
+        ...branch.children.map(child => featureBranch(child, key + '/' + child.title, mode, rolePerms, isAdminRole, childAncestorHit))
+      ])
+    ]);
+  };
 
   const serviceNode = (node: ServiceNode, mode: string, rolePerms: string[], isAdminRole: boolean) => {
+    const q = needle();
+    // 服务名/路径命中时，整棵子树强制显示；否则按后代权限是否命中决定
+    const nameHit = !!q && (norm(node.title).includes(q) || norm(node.serviceId).includes(q) || norm(node.path).includes(q));
+    const selfHit = nameHit || serviceMatches(node, q);
     const hasChildren = !!(node.view || node.edit || (node.features && node.features.length));
     const key = 'service:' + node.serviceId;
     const meta: string[] = [];
@@ -220,42 +289,66 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
     const header = h('div', { class: 'admin-perm-tree-node' }, [
       hasChildren ? toggleButton(key) : h('span', { class: 'admin-perm-tree-toggle admin-perm-tree-toggle--spacer' }),
       h('span', { class: 'admin-perm-tree-icon' }, node.icon),
-      h('span', { class: 'admin-perm-tree-label admin-perm-tree-label--strong' }, node.title),
-      meta.length ? h('span', { class: 'admin-perm-tree-meta' }, meta.join(' · ')) : null
+      h('span', { class: 'admin-perm-tree-label admin-perm-tree-label--strong' }, highlight(node.title, q)),
+      meta.length ? h('span', { class: 'admin-perm-tree-meta' }, highlight(meta.join(' · '), q)) : null
     ]);
     const children: ReturnType<typeof h>[] = [];
     if (hasChildren) {
+      const menuResource: ResourceNode = { kind: 'resource', title: '进入服务 / 首页卡片', view: node.view, edit: node.edit };
       if (node.view || node.edit) {
-        children.push(h('div', { class: 'admin-perm-tree-section-label' }, '菜单访问'));
-        children.push(resourceRow({ kind: 'resource', title: '进入服务 / 首页卡片', view: node.view, edit: node.edit }, mode, rolePerms, isAdminRole));
+        children.push(h('div', { class: ['admin-perm-tree-section-label', hiddenClass(nameHit || resourceMatches(menuResource, q))] }, '菜单访问'));
+        children.push(resourceRow(menuResource, mode, rolePerms, isAdminRole));
       }
       const split = splitServiceFeatures(node.features || []);
       if (split.buttons.length) {
-        children.push(h('div', { class: 'admin-perm-tree-section-label' }, '页面菜单、按钮与功能'));
-        buildFeatureHierarchy(split.buttons).forEach(branch => {
-          children.push(featureBranch(branch, key + ':' + branch.title, mode, rolePerms, isAdminRole));
+        const hierarchical = buildFeatureHierarchy(split.buttons);
+        const buttonsVisible = nameHit || hierarchical.some(branch => branchMatches(branch, q));
+        children.push(h('div', { class: ['admin-perm-tree-section-label', hiddenClass(buttonsVisible)] }, '页面菜单、按钮与功能'));
+        hierarchical.forEach(branch => {
+          children.push(featureBranch(branch, key + ':' + branch.title, mode, rolePerms, isAdminRole, nameHit));
         });
       }
       if (split.fields.length) {
-        children.push(h('div', { class: 'admin-perm-tree-section-label' }, '持仓明细字段'));
-        split.fields.forEach(permission => children.push(featureRow(permission, mode, rolePerms, isAdminRole)));
+        const fieldsVisible = nameHit || split.fields.some(permission => permMatches(permission, q));
+        children.push(h('div', { class: ['admin-perm-tree-section-label', hiddenClass(fieldsVisible)] }, '持仓明细字段'));
+        split.fields.forEach(permission => children.push(featureRow(permission, mode, rolePerms, isAdminRole, nameHit)));
       }
     }
-    return h('li', { class: 'admin-perm-tree-item admin-perm-tree-item--service' }, [
+    return h('li', { class: ['admin-perm-tree-item', 'admin-perm-tree-item--service', hiddenClass(selfHit)] }, [
       header,
       hasChildren ? h('div', { class: ['admin-perm-tree-children', isCollapsed(key) ? 'collapsed' : null] }, children) : null
     ]);
   };
 
+  const searchBox = () => h('div', { class: 'admin-perm-search' }, [
+    h('input', {
+      type: 'search',
+      class: 'admin-perm-search-input',
+      placeholder: '搜索权限名称、ID、路径或菜单…',
+      'aria-label': '搜索权限',
+      value: query.value,
+      onInput: (event: Event) => { query.value = (event.target as HTMLInputElement).value; }
+    }),
+    query.value ? h('button', {
+      type: 'button', class: 'admin-perm-search-clear', 'aria-label': '清除搜索', title: '清除搜索',
+      onClick: () => { query.value = ''; }
+    }, '✕') : null
+  ]);
+
   const app = createApp(() => {
     const { mode, role, rbac } = model.value;
     const rolePerms = role ? (role.permissions || []) : [];
     const isAdminRole = !!(role && role.id === 'role_admin');
+    const q = needle();
     const groups = buildPermissionTree(rbac);
+    const anyMatch = !q || (rbac.permissions || []).some(permission => permMatches(permission, q))
+      || groups.some(group => norm(group.title).includes(q));
+
     const sections = groups.map(group => {
       const system = group.title === '系统';
+      const groupTitleHit = !!q && norm(group.title).includes(q);
       return h('section', { class: 'admin-perm-tree-group' }, [
-        h('h3', { class: 'admin-perm-tree-group-title' }, group.title),
+        h('h3', { class: 'admin-perm-tree-group-title' }, highlight(group.title, q)),
         h('div', { class: ['admin-perm-tree-head', system ? null : 'admin-perm-tree-head--service'] }, [
           h('span', { class: 'admin-perm-tree-label' }, system ? '权限项' : '服务 / 功能'),
           h('span', { class: 'admin-perm-tree-cols' }, system
@@ -263,11 +356,18 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
             : [h('span', { class: 'admin-perm-tree-col' }, mode === 'readonly' ? '权限 ID' : '授权')])
         ]),
         h('ul', { class: 'admin-perm-tree' }, system
-          ? (group.children as ResourceNode[]).map(node => h('li', { class: 'admin-perm-tree-item' }, [resourceRow(node, mode, rolePerms, isAdminRole)]))
+          ? (group.children as ResourceNode[]).map(node => h('li', {
+              class: ['admin-perm-tree-item', hiddenClass(groupTitleHit || resourceMatches(node, q))]
+            }, [resourceRow(node, mode, rolePerms, isAdminRole)]))
           : (group.children as ServiceNode[]).map(node => serviceNode(node, mode, rolePerms, isAdminRole)))
       ]);
     });
-    return options.legend ? [h('legend', options.legend), ...sections] : sections;
+
+    const empty = q && !anyMatch ? h('div', { class: 'admin-perm-search-empty' }, '没有匹配的权限，换个关键词试试') : null;
+    const header = options.legend
+      ? [h('legend', options.legend), searchBox()]
+      : [searchBox()];
+    return [...header, empty || h('div', { class: 'admin-perm-tree-sections' }, sections)];
   });
   app.mount(host);
 

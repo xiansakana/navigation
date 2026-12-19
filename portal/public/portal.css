@@ -1372,6 +1372,56 @@ body:has(dialog[open]) {
     max-height: min(60vh, 520px);
     overflow: auto;
 }
+.admin-perm-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 14px;
+}
+.admin-perm-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--input-bg);
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+}
+.admin-perm-search-input::placeholder { color: var(--muted); }
+.admin-perm-search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--page-glow); }
+.admin-perm-search-clear {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+}
+.admin-perm-search-clear:hover { color: var(--text); border-color: var(--accent); }
+.admin-perm-search-empty {
+    padding: 28px 12px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+    background: var(--card);
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+}
+.admin-perm-hidden { display: none !important; }
+.admin-perm-hit {
+    padding: 0 1px;
+    border-radius: 3px;
+    background: var(--page-glow);
+    color: var(--accent);
+    font-weight: 600;
+}
 .admin-perm-tree-group {
     background: var(--card);
     border: 1px solid var(--border);
