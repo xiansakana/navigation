@@ -49,18 +49,24 @@ test('pre-existing guests gain backtest tab access once, and revocation stays ef
   const fresh = { users: [], roles: [] };
   ensureGuestAccess(fresh, { services: [] });
   assert.ok(fresh.roles[0].permissions.includes(backtestPerm));
-  assert.ok(fresh.roles[0].permissions.includes('service:stock-manage:tax:view'));
+  assert.ok(!fresh.roles[0].permissions.includes('service:stock-manage:tax:view'));
 });
 
-test('pre-existing guests gain overseas tax view once and revocation remains effective', () => {
+test('overseas tax view is never visible to guests and legacy grants are revoked once', () => {
   const taxPerm = 'service:stock-manage:tax:view';
-  const data = { users: [], roles: [{ id: 'role_guest', permissions: ['service:stock-manage:view'] }] };
-  ensureGuestAccess(data, { services: [] });
-  assert.ok(data.roles[0].permissions.includes(taxPerm));
-  assert.equal(data.guestTaxBrowsingVersion, 1);
-  data.roles[0].permissions = data.roles[0].permissions.filter(id => id !== taxPerm);
-  ensureGuestAccess(data, { services: [] });
-  assert.ok(!data.roles[0].permissions.includes(taxPerm));
+  // 全新游客默认不带报税权限
+  const fresh = { users: [], roles: [] };
+  ensureGuestAccess(fresh, { services: [] });
+  assert.ok(!fresh.roles[0].permissions.includes(taxPerm));
+  // 历史被补授过 tax:view 的游客角色，迁移一次性撤销
+  const legacy = { users: [], roles: [{ id: 'role_guest', permissions: ['service:stock-manage:view', taxPerm] }] };
+  ensureGuestAccess(legacy, { services: [] });
+  assert.ok(!legacy.roles[0].permissions.includes(taxPerm));
+  assert.equal(legacy.guestTaxAccessRevokedVersion, 1);
+  // 管理员显式重新授予后，重复迁移不得再剔除
+  legacy.roles[0].permissions.push(taxPerm);
+  ensureGuestAccess(legacy, { services: [] });
+  assert.ok(legacy.roles[0].permissions.includes(taxPerm));
 });
 
 test('Codex public surface never invokes account, session or configuration readers', async () => {

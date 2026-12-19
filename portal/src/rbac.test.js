@@ -140,7 +140,7 @@ test('sync preserves permissions saved for every existing role', function() {
 
     assert.deepEqual(
         data.roles.find(function(role) { return role.id === 'role_guest'; }).permissions,
-        ['service:piclist:view', 'service:notifications:edit', 'codex-cli:view', 'knowledge:view', 'knowledge:notes:view', 'mingli:view', 'mingli:chart:calculate', 'torn-users:view', 'torn-chain:view', 'torn-factions:view', 'service:stock-manage:tab-backtest:view', 'service:stock-manage:tax:view']
+        ['service:piclist:view', 'service:notifications:edit', 'codex-cli:view', 'knowledge:view', 'knowledge:notes:view', 'mingli:view', 'mingli:chart:calculate', 'torn-users:view', 'torn-chain:view', 'torn-factions:view', 'service:stock-manage:tab-backtest:view']
     );
     assert.deepEqual(
         data.roles.find(function(role) { return role.id === 'role_custom'; }).permissions,

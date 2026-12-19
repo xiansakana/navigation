@@ -106,7 +106,8 @@ function buildDefaultGuestPermissions(services) {
         }
     });
     buildStockManagePermissions().forEach(function(item) {
-        if (item.action === 'view' && item.feature !== 'cash') perms.add(item.id);
+        // cash（资金）与 tax（海外报税，基于真实持仓/交易）属于敏感财务数据，不对游客开放
+        if (item.action === 'view' && item.feature !== 'cash' && item.feature !== 'tax') perms.add(item.id);
     });
     buildQqqDipPermissions().forEach(function(item) {
         if (item.action === 'view') perms.add(item.id);
@@ -165,12 +166,13 @@ function ensureGuestAccess(data, config) {
         )));
         data.guestBacktestBrowsingVersion = 1;
     }
-    // Grant overseas tax calculation view to pre-existing guests once; revocations stay effective.
-    if (!data.guestTaxBrowsingVersion) {
-        guestRole.permissions = Array.from(new Set((guestRole.permissions || []).concat(
-            stockManageFeaturePermissionId('tax', 'view')
-        )));
-        data.guestTaxBrowsingVersion = 1;
+    // 海外报税基于真实持仓与交易，属敏感财务数据，不对游客开放。
+    // 撤销历史上 guestTaxBrowsingVersion 补授过的 tax:view；管理员若显式重新授予则保留。
+    if (!data.guestTaxAccessRevokedVersion) {
+        guestRole.permissions = (guestRole.permissions || []).filter(function(permission) {
+            return permission !== stockManageFeaturePermissionId('tax', 'view');
+        });
+        data.guestTaxAccessRevokedVersion = 1;
     }
     if (!data.guestCashPermissionsMigrated) guestRole.permissions = (guestRole.permissions || []).filter(function(permission) {
         return permission !== stockManageFeaturePermissionId('cash', 'view')
