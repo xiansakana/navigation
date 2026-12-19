@@ -2,6 +2,7 @@ const pageAsset = '/portal-page.js?v=2';
 const paletteAsset = '/command-palette.js?v=2';
 const scopeAsset = '/data-scope.js?v=1';
 const navbarAsset = '/navbar-dropdown.js?v=9';
+const userMenuAsset = '/portal-user-menu.js?v=user-menu-20261219';
 const designAsset = '/design.css?v=design-5';
 
 // Runtime UI layer: dialog owns confirm/alert/prompt, toast owns transient
@@ -10,7 +11,7 @@ const designAsset = '/design.css?v=design-5';
 // to force modules onto native window.confirm.
 const uiRuntimeAssets = ['/dialog.js?v=2', '/toast.js?v=2', '/portal-ui.js?v=1'];
 const sharedAssets = ['/ui/input-guard.js?v=20261011-2', '/ui/back-to-top.js?v=1'];
-const pageAssets = [pageAsset, paletteAsset, scopeAsset, navbarAsset];
+const pageAssets = [pageAsset, paletteAsset, scopeAsset, navbarAsset, userMenuAsset];
 
 function escapeRegExp(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
