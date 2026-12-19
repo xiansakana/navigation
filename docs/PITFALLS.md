@@ -729,3 +729,13 @@ PY
 **修复**：提交 `63949c9 fix(portal): pin permission tree search box and allow collapsing during search`。① 宿主改 `display:block`，搜索框 `position:sticky; z-index:6`；权限清单页 `top:var(--navbar-height)`（navbar fixed 56px）、背景 `var(--bg)`，角色弹窗 `top:0`、背景 `var(--card)`。② `isCollapsed` 改回只读 `collapsed`，在 onInput / 清除按钮里 `collapsed = new Set()`：搜索时默认全展开保证命中可见，之后用户可自由收起任意分支。
 
 **教训**：① `position:sticky` 失效先查祖先链：`display:grid/flex` 容器里的 item sticky 会被限制在自身 area，需改 block 或把 sticky 元素移出 grid；② sticky 元素必须给不透明背景 + z-index，否则下方内容透出；③ "搜索时强制展开"不能用 `isCollapsed = !searching && userCollapsed` 这种恒 false 写法，要改成"搜索时清空折叠集合 + 折叠完全由用户控制"，否则用户无法收起；④ 验证 sticky 要看 `getBoundingClientRect().top` 在滚动前后是否保持不变，只查 computed style 不够。
+
+## 2026-12-19 · 搜索框与树内容分层卡片导致“悬浮缝隙”
+
+**现象**：权限树搜索框看起来悬浮在树卡片上方，中间有明显空隙。
+
+**根因**：搜索框是独立元素（margin/padding 撑出缝隙），下方权限树组是另一个独立卡片（var(--card) 背景 + 边框 + 圆角），弹窗 fieldset 又是第三层卡片，三层卡片叠加产生缝隙。
+
+**修复**：提交 `befcab6` + `6eccf24`。新增 `.admin-perm-panel` 统一卡片，把搜索框和树内容包进同一个面板；搜索框作为面板头部用 `border-bottom` 分隔线连接（负 margin 铺满面板宽度），树组去掉独立背景/边框改为纯内容分区；弹窗 fieldset 去掉边框/padding 只留滚动约束。顺带：搜索态下整组无可见内容时隐藏整个 group（含表头），仍用 CSS hidden 保留 checkbox。
+
+**教训**：① 相邻区块出现“悬浮/缝隙”感，先查是不是多层独立卡片叠加（各自 border/radius/背景），统一到一个容器卡片比调 margin 更彻底；② sticky 元素作为面板头部要用负 margin 铺满面板内边距，否则滚动内容从两侧露出；③ 搜索空组要连表头一起隐藏，否则出现“有标题无内容”的断裂感，但仍用 CSS hidden 保留 checkbox 不丢勾选。
