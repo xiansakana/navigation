@@ -348,7 +348,11 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
     const sections = groups.map(group => {
       const system = group.title === '系统';
       const groupTitleHit = !!q && norm(group.title).includes(q);
-      return h('section', { class: 'admin-perm-tree-group' }, [
+      // 搜索时整组无可见内容则连表头一起隐藏（CSS 隐藏，保留 checkbox 不丢勾选）
+      const groupVisible = !q || groupTitleHit || (system
+        ? (group.children as ResourceNode[]).some(node => resourceMatches(node, q))
+        : (group.children as ServiceNode[]).some(node => serviceMatches(node, q)));
+      return h('section', { class: ['admin-perm-tree-group', hiddenClass(groupVisible)] }, [
         h('h3', { class: 'admin-perm-tree-group-title' }, highlight(group.title, q)),
         h('div', { class: ['admin-perm-tree-head', system ? null : 'admin-perm-tree-head--service'] }, [
           h('span', { class: 'admin-perm-tree-label' }, system ? '权限项' : '服务 / 功能'),
