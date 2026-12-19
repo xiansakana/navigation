@@ -7,11 +7,12 @@ import {
 import { buildHoldingsGroups, effectiveGroupKey, isHoldingsSortable, sortMark, toggleTableSort } from '../../public/js/holdings-table.js';
 import { disposePnlChart, renderPnlVisualization } from '../../public/js/pnl-viz.js';
 import {
-  can, canDip, getPortalUserId, getStockManagePrefs, isPortalMode, loadPortalContext, saveStockManagePrefs
+  can, canDip, getDataScope, getPortalUserId, getStockManagePrefs, isPortalMode, loadPortalContext, saveStockManagePrefs
 } from '../../public/js/portal-auth.js';
 import {
   acquirePortfolioLock, isPortfolioCacheFresh, PORTFOLIO_CACHE_PREFIX,
-  portfolioCacheKey, prunePortfolioCache, readPortfolioCache, releasePortfolioLock, writePortfolioCache
+  portfolioCacheIdentity, portfolioCacheKey, prunePortfolioCache, readPortfolioCache,
+  releasePortfolioLock, writePortfolioCache
 } from '../../public/js/portfolio-cache.js';
 import { openInvestmentAccounts } from '../../public/js/investment-accounts.js';
 import {
@@ -293,7 +294,8 @@ function applyLayoutPrefs() {
 }
 
 function currentPortfolioCacheKey() {
-  return portfolioCacheKey(isPortalMode() ? getPortalUserId() : 'local');
+  const identity = isPortalMode() ? portfolioCacheIdentity(getPortalUserId(), getDataScope()) : 'local';
+  return portfolioCacheKey(identity);
 }
 
 function applyPortfolio(next: any, options: { cache?: boolean } = {}) {

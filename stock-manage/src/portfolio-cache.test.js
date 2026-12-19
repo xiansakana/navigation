@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   acquirePortfolioLock, isPortfolioCacheFresh, PORTFOLIO_CACHE_PREFIX,
-  portfolioCacheKey, prunePortfolioCache, readPortfolioCache, releasePortfolioLock, writePortfolioCache
+  portfolioCacheIdentity, portfolioCacheKey, prunePortfolioCache, readPortfolioCache,
+  releasePortfolioLock, writePortfolioCache
 } from '../public/js/portfolio-cache.js';
 
 class MemoryStorage {
@@ -28,6 +29,19 @@ test('portfolio cache is scoped to user and query and expires after 55 seconds',
   assert.equal(isPortfolioCacheFresh(entry, 56_001), false);
   storage.setItem(key, '{broken');
   assert.equal(readPortfolioCache(storage, key, '?accountId=a'), null);
+});
+
+test('portfolio cache identity separates data scopes of the same login user', () => {
+  const self = portfolioCacheIdentity('usr_guest', 'self');
+  const admin = portfolioCacheIdentity('usr_guest', 'user:admin');
+  assert.equal(self, 'usr_guest:self');
+  assert.notEqual(self, admin);
+  const storage = new MemoryStorage();
+  writePortfolioCache(storage, portfolioCacheKey(self), { owner: 'guest' }, '', 1000);
+  assert.equal(readPortfolioCache(storage, portfolioCacheKey(admin), ''), null);
+  assert.deepEqual(readPortfolioCache(storage, portfolioCacheKey(self), '')?.data, { owner: 'guest' });
+  assert.equal(portfolioCacheIdentity('', 'user:admin'), '');
+  assert.equal(portfolioCacheKey(portfolioCacheIdentity('', 'user:admin')), '');
 });
 
 test('portfolio fetch lock dedupes tabs and expires so a crashed tab cannot block forever', () => {

@@ -6,6 +6,13 @@ export function portfolioCacheKey(userId) {
   return userId ? `${PORTFOLIO_CACHE_PREFIX}${userId}` : '';
 }
 
+// 同一登录账号切换数据范围后必须视为不同身份，否则旧的 self 缓存会被
+// admin（只读）范围命中，明细要等 TTL + 定时同步才刷新。
+export function portfolioCacheIdentity(userId, scope = '') {
+  if (!userId) return '';
+  return scope ? `${userId}:${scope}` : `${userId}:self`;
+}
+
 export function readPortfolioCache(storage, key, query) {
   if (!storage || !key) return null;
   try {

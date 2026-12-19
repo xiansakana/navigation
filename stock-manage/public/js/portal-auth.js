@@ -4,6 +4,7 @@ const QQQ_DIP_SERVICE = 'qqq-dip';
 let ctx = {
   portal: /^\/stock-manage(?:\/|$)/.test(location.pathname),
   userId: '',
+  scope: '',
   permissions: [],
   prefs: { stockManage: {} }
 };
@@ -30,6 +31,11 @@ export function getPortalUserId() {
   return ctx.userId || '';
 }
 
+// 数据范围（self / user:xxx / team:xxx）与登录账号一起决定缓存身份。
+export function getDataScope() {
+  return ctx.scope || '';
+}
+
 export function getPermissions() {
   return ctx.permissions;
 }
@@ -50,12 +56,17 @@ export function canDip(feature, action = 'view') {
 
 export async function loadPortalContext() {
   try {
-    const data = await (window.portalPage?.user() ?? fetch('/api/me').then((response) =>
-      response.ok ? response.json() : null));
+    const [data, scopes] = await Promise.all([
+      window.portalPage?.user() ?? fetch('/api/me').then((response) =>
+        response.ok ? response.json() : null),
+      fetch('/api/me/data-scopes?module=' + encodeURIComponent(STOCK_MANAGE_SERVICE))
+        .then((response) => response.ok ? response.json() : null).catch(() => null)
+    ]);
     if (!data) return null;
     ctx = {
       portal: true,
       userId: data.userId || '',
+      scope: String(scopes?.selected || 'self'),
       permissions: data.permissions || [],
       prefs: { ...data.prefs, stockManage: data.prefs?.stockManage || {} }
     };
