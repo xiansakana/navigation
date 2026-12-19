@@ -1379,12 +1379,23 @@ body:has(dialog[open]) {
     max-height: min(60vh, 520px);
     overflow: auto;
 }
+/* 权限树宿主用普通块级布局：grid item 的 sticky 会被限制在自身 grid area，无法固定 */
+#permissions-list.admin-perm-groups,
+#role-permissions.admin-checks { display: block; }
 .admin-perm-search {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 6px 0 16px;
+    position: sticky;
+    z-index: 6;
+    padding: 8px 0 12px;
+    /* 不透明背景，避免下方权限行从搜索框透出 */
+    background: var(--bg);
 }
+/* 权限清单页：navbar 固定 56px，搜索框停在 navbar 下方 */
+#permissions-list .admin-perm-search { top: var(--navbar-height); margin: 0 0 16px; }
+/* 角色弹窗：容器自身 overflow:auto，搜索框贴在容器顶部，背景跟随弹窗卡片色 */
+#role-permissions .admin-perm-search { top: 0; margin: 0 0 12px; background: var(--card); }
 .admin-perm-search-input {
     flex: 1 1 auto;
     min-width: 0;

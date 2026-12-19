@@ -165,8 +165,9 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
   const needle = () => query.value.trim().toLowerCase();
   const norm = (value: unknown) => String(value ?? '').toLowerCase();
 
-  // 搜索态下强制展开，保证命中的深层权限可见；清空搜索后恢复用户原有的展开状态
-  const isCollapsed = (key: string) => !needle() && collapsed.value.has(key);
+  // 折叠状态完全由用户控制：输入搜索词时清空 collapsed 让命中项默认展开，
+  // 之后用户仍可手动收起任意分支；清空搜索框时再次重置。
+  const isCollapsed = (key: string) => collapsed.value.has(key);
 
   const permMatches = (permission: Permission | null, q: string): boolean => {
     if (!q) return true;
@@ -327,11 +328,11 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
       placeholder: '搜索权限名称、ID、路径或菜单…',
       'aria-label': '搜索权限',
       value: query.value,
-      onInput: (event: Event) => { query.value = (event.target as HTMLInputElement).value; }
+      onInput: (event: Event) => { query.value = (event.target as HTMLInputElement).value; collapsed.value = new Set(); }
     }),
     query.value ? h('button', {
       type: 'button', class: 'admin-perm-search-clear', 'aria-label': '清除搜索', title: '清除搜索',
-      onClick: () => { query.value = ''; }
+      onClick: () => { query.value = ''; collapsed.value = new Set(); }
     }, '✕') : null
   ]);
 
