@@ -42,8 +42,11 @@ function queueStage(error, model, cooldown, entries, candidates, time) {
   retryTimes.set(model, cooldown.retryAt);
   const alternatives = candidates.map(candidate => retryTimes.get(candidate) || time).sort();
   const firstAvailable = [retryTimes.get('*') || time, alternatives[0] || time].sort().at(-1);
-  if (firstAvailable <= time) return 'Gemini 模型熔断（HTTP ' + error.status + '）· 等待备用模型接单';
-  return 'Gemini 冷却中（HTTP ' + error.status + '）· ' + displayTime.format(new Date(firstAvailable)) + ' 自动续跑';
+  const reason = error.status ? 'HTTP ' + error.status
+    : error.code === 'GEMINI_TRANSPORT' && /超时/.test(error.message || '') ? '超时'
+    : error.code === 'GEMINI_TRANSPORT' ? '连接中断' : '异常';
+  if (firstAvailable <= time) return 'Gemini 模型熔断（' + reason + '）· 等待备用模型接单';
+  return 'Gemini 冷却中（' + reason + '）· ' + displayTime.format(new Date(firstAvailable)) + ' 自动续跑';
 }
 
 export async function pauseGeminiJob(db, row, model, error, candidates) {
