@@ -56,7 +56,7 @@ test('Gemini 503 on a segment stops immediately and falls back instead of retryi
       generateCalls++;
       return Response.json({ error: { message: 'high demand' } }, { status: 503 });
     },
-  }), error => error.status === 503 && error.circuit === true && error.accountWide === true);
+  }), error => error.status === 503 && error.circuit === true && error.accountWide !== true);
   assert.equal(generateCalls, 1);
 });
 

@@ -184,7 +184,7 @@ async function submitGeminiVideo({ apiKey, model, file, size, mimeType, title, s
       if (response.status !== 429) await response.body?.cancel();
       const hint = { 400: '请检查模型是否支持该视频和时长', 401: '请检查 API Key', 403: '请检查 API Key、服务权限或地区', 404: '请检查所选模型', 429: '请检查配额和频率限制' }[response.status] || '请稍后重试';
       throw Object.assign(new Error('Gemini ' + stage + '失败（HTTP ' + response.status + '），' + hint),
-        { status: response.status, circuit, accountWide: circuit && (!onModel || response.status === 503), ...quota });
+        { status: response.status, circuit, accountWide: circuit && !onModel, ...quota });
     }
     return response;
   };
@@ -473,6 +473,9 @@ export async function runGeminiJob(db, directoryFor, authorize, { accounts, gene
     if (!saved.captionModels && Object.values(saved.captions).some(segments => segments.length)) saved.captionModels = [primary];
     const summary = await generate({ checkpoint, apiKey, model, file, size, mimeType: row.mime_type, title: row.title, sourceUrl: row.source_url, duration,
       includeTranscript: settings.geminiTranscript === true, signal, progress: report, proxyUrl: account.proxyUrl || server.proxyUrl });
+    // A successful segment proves the provider is healthy again; do not carry
+    // old 503 strikes into the next failure.
+    await resetGeminiCooldownStrikes(db, uid).catch(() => {});
     const frames = [], captured = new Map(), warnings = [...summary.warnings];
     const summaryModel = summary.model || model;
     const evidenceModels = saved.evidenceModels || [];
