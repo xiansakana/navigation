@@ -54,8 +54,11 @@ test('uploads reach upstream before completion and preserve chunked bytes', { ti
 
 test('the stock portfolio API forwards gzip while preserving the JSON representation', { timeout: 10000 }, async () => {
   const portfolio = { trades: [{ note: '/webui is literal text in these notes' }] };
+  const forwardedCookies = [];
   const upstream = http.createServer((req, res) => {
-    assert.equal(req.headers.cookie, 'siyuan=service-session');
+    // Collect instead of asserting here: an exception inside the server callback
+    // surfaces as an uncaughtException attributed to an unrelated test.
+    forwardedCookies.push(req.headers.cookie);
     const gzip = req.headers['accept-encoding'] === 'gzip';
     const body = JSON.stringify(portfolio);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Vary': 'Accept-Encoding',
@@ -71,6 +74,7 @@ test('the stock portfolio API forwards gzip while preserving the JSON representa
     const url = `http://127.0.0.1:${portal.address().port}/stock-manage/api/portfolio`;
     const [compressed, identity] = await Promise.all(['gzip', 'identity'].map(encoding =>
       fetch(url, { headers: { 'accept-encoding': encoding, Cookie: 'portal_session=private; siyuan=service-session; portal_oauth_state=private; portal_scope_stock-manage=self; portal_mfa=private' } })));
+    assert.deepEqual(forwardedCookies, ['siyuan=service-session', 'siyuan=service-session']);
     assert.equal(compressed.headers.get('content-encoding'), 'gzip');
     assert.equal(compressed.headers.get('vary'), 'Accept-Encoding');
     assert.equal(identity.headers.get('content-encoding'), null);
