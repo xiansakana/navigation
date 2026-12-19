@@ -667,3 +667,15 @@ PY
 **修复**：提交 `b5d3a80 test(portal): collect proxied cookies before asserting in gzip test`。把回调里的断言改成 `forwardedCookies.push(req.headers.cookie)`，两个 fetch 完成后在测试主体 `assert.deepEqual(forwardedCookies, ['siyuan=service-session', 'siyuan=service-session'])`。下次再失败能看到实际收到几个请求、每个请求的 cookie 是什么，而不是孤立的 undefined。
 
 **教训**：① 断言不要写在异步 server / 事件回调里——异常会变成 uncaughtException 并被错误归因，诊断信息极少；先收集数据，在测试主体断言。② CI 失败先看提交改了什么：纯文档提交失败基本可判 flaky，先用 `gh run rerun <run-id> --failed` 复验，不要急着改业务代码。③ 本地复现要区分环境问题（Windows 缺 `pwsh.exe`）和 CI 问题，两边都 `fail 1` 不代表同一个测试；用 `grep -n "not ok" <完整日志>` 定位真实失败项，别只看 tail。④ `npx -y node@<CI版本>` 可本地对齐 CI 的 Node 版本，排除版本差异。
+
+## 2026-12-19 · 切换数据范围后持仓明细迟迟不刷新：localStorage 缓存 key 没带 scope
+
+**现象**：游客身份在股票持仓页把「数据范围」从「我的数据」切成 `admin（只读）` 后，持仓明细一直是空的（或仍是旧数据），要过很久（约 1 分钟）才出现真实持仓。用户体感是「切过去不加载」。
+
+**根因**：`stock-manage/src/client/HoldingsPage.vue` 的 `currentPortfolioCacheKey()` 只用了 `getPortalUserId()` 作为 localStorage 缓存 key 的身份部分，而 `/api/me` 返回的 `userId` 是**登录账号**的 ID，不随数据范围变化。于是同一账号下 `self` 与 `user:usr_admin` 两个范围共用 `stock-portfolio-cache:v1:<userId>` 这一个缓存条目。切换范围触发 `data-scope.js` 的 `location.reload()` 后，`loadPortfolio()` 先命中 55 秒 TTL 内的旧缓存（游客的空持仓）直接渲染，不再请求 `/api/portfolio`；要等缓存过期（`PORTFOLIO_CACHE_TTL = 55_000`）叠加页面 60 秒的 `syncAccountView` 定时同步，才拉到新范围的数据。
+
+**修复**：提交 `c3b828b fix(stock-manage): isolate portfolio localStorage cache by data scope`。① `public/js/portfolio-cache.js` 新增 `portfolioCacheIdentity(userId, scope)`，把 `scope` 拼进缓存身份（如 `usr_guest:user:usr_admin`）；② `public/js/portal-auth.js` 的 `loadPortalContext()` 并行取 `/api/me/data-scopes?module=stock-manage` 的 `selected` 存入 `ctx.scope`，新增 `getDataScope()`；③ `HoldingsPage.vue` 的缓存 key 改用 `portfolioCacheIdentity(getPortalUserId(), getDataScope())`；④ 顺手 bump `index.html` 的 `app-vue.js?v=vue-only-20261219`、`app-vue.js` 的 `holdings-page.js?v=vue-scope-cache-20261219`（改 Vue 源必须整条链 bump，否则浏览器吃旧 bundle）。`portfolio-cache.test.js` 加测试断言同账号不同 scope 的 key 相互隔离。
+
+**验证**：194 项单测全过；服务器 curl 核对首页/入口/bundle 版本号与 `:self` 身份串；真实浏览器（MCP browser）切到 admin（只读）后 3 秒内 DOM 出现 `159509 · 合计（8 项）` 持仓行，不再等 TTL。
+
+**教训**：① 凡是「按身份隔离」的本地缓存，身份必须包含**数据范围**（scope），不能只取登录 userId——同一账号可切换多个范围，缓存维度要和数据归属维度一致；② 缓存命中会跳过网络请求，所以「接口返回是对的」不代表「页面显示是对的」，排查加载慢/不刷新先看缓存 key 的组成和命中逻辑，再看 API；③ 叠加 TTL + 定时同步的管路会把「切范围不刷新」放大成体感「卡了一分钟」，定位时别被时长误导去查后端性能；④ 部署后若 portal 反复重启报 `EACCES: portal-portfolio.key`，按既有踩坑执行 `setfacl -m u:navigation-portal:r-- /opt/navigation/data/portal-portfolio.key && pm2 restart portal` 恢复 ACL 再验。
