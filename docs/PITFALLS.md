@@ -657,3 +657,13 @@ PY
 **修复**：提交 `77d95b8 fix(rbac): revoke guest access to overseas tax report`。① `buildDefaultGuestPermissions()` 排除条件加上 `&& item.feature !== 'tax'`；② 把 `guestTaxBrowsingVersion` 补授迁移换成 `guestTaxAccessRevokedVersion` 撤销迁移（filter 掉 `tax:view`，admin 显式重授后不再剔除）；③ 同步改 `rbac.test.js` / `guest-browsing.test.js` 断言。部署 `--only portal`，服务器 `loadRbac` 触发迁移落库。
 
 **教训**：① 新增带 `action: view` 的功能权限时，必须意识到它会通过"默认全给游客"口径自动对游客生效——敏感财务数据（持仓成本、报税、资金）要显式加入排除名单，不要依赖事后发现；② "一次性补授"迁移（`guestXxxBrowsingVersion`）本质是白名单扩张，加之前先确认该功能是否适合游客；③ 验证撤销类权限变更要看链路：`/api/me` 的 permissions → 前端 `can()` 按钮显隐 → 后端 `requireStockPermission` 接口 403 → 真实浏览器截图，缺一不可；④ 生产库读 RBAC blob 用 `loadRbacBlob(getDatabase())`，但迁移是 `loadRbac()` 时才跑并持久化，直接读 blob 可能看到未迁移的旧数据，要先触发一次 `loadRbac(config)`。
+
+## 2026-12-19 · 断言写在 HTTP server 回调里，CI 偶发失败只剩一个孤立的 undefined
+
+**现象**：提交 `6a699e0`（只改 `docs/PITFALLS.md`）触发 `Navigation checks / test (22)` 在 59 秒失败。1211 项中 fail 1：`not ok 477 - the stock portfolio API forwards gzip while preserving the JSON representation`，`failureType: uncaughtException`，location 指向 `portal/src/proxy-stream.test.js:55`，错误是 `+ undefined - 'siyuan=service-session'`，stack 落在 `proxy-stream.test.js:58:12`（upstream server 的 request handler）。前一个提交 `77d95b8` 同样代码 CI 通过。
+
+**根因**：文档提交未改任何代码，判定为偶发。① 本地单文件用 Node 22.23.4 和 CI 同版 22.24.0 各跑一次，都是 6/6 通过；② `gh run rerun <run-id> --failed` 重跑 CI 成功（1m6s）；③ 本地全量 `npm test` 也有 1 个失败，但那是 `knowledge-worker-exe.test.js` 的 `spawn pwsh.exe ENOENT`（本机没装 PowerShell 7），与 CI 无关。真正的问题是测试把 `assert.equal(req.headers.cookie, ...)` 写在 upstream 的 HTTP 回调里：回调抛出的异常以 `uncaughtException` 冒泡，被 Node test runner 归因到"当前正在运行的测试"，只剩一个 `undefined`，无法判断是 cookie 被过滤、请求数不对还是请求串台。
+
+**修复**：提交 `b5d3a80 test(portal): collect proxied cookies before asserting in gzip test`。把回调里的断言改成 `forwardedCookies.push(req.headers.cookie)`，两个 fetch 完成后在测试主体 `assert.deepEqual(forwardedCookies, ['siyuan=service-session', 'siyuan=service-session'])`。下次再失败能看到实际收到几个请求、每个请求的 cookie 是什么，而不是孤立的 undefined。
+
+**教训**：① 断言不要写在异步 server / 事件回调里——异常会变成 uncaughtException 并被错误归因，诊断信息极少；先收集数据，在测试主体断言。② CI 失败先看提交改了什么：纯文档提交失败基本可判 flaky，先用 `gh run rerun <run-id> --failed` 复验，不要急着改业务代码。③ 本地复现要区分环境问题（Windows 缺 `pwsh.exe`）和 CI 问题，两边都 `fail 1` 不代表同一个测试；用 `grep -n "not ok" <完整日志>` 定位真实失败项，别只看 tail。④ `npx -y node@<CI版本>` 可本地对齐 CI 的 Node 版本，排除版本差异。
