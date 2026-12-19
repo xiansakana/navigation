@@ -365,12 +365,14 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
     });
 
     const empty = q && !anyMatch ? h('div', { class: 'admin-perm-search-empty' }, '没有匹配的权限，换个关键词试试') : null;
-    const header = options.legend
-      ? [h('legend', options.legend), searchBox()]
-      : [searchBox()];
-    return [...header, empty || h('div', {
-      class: ['admin-perm-tree-sections', mode === 'readonly' ? 'admin-perm-tree-sections--readonly' : 'admin-perm-tree-sections--edit']
-    }, sections)];
+    // 搜索框与树内容放进同一个面板，避免“搜索框悬浮在树卡片上方”的缝隙感
+    const panel = h('div', { class: 'admin-perm-panel' }, [
+      searchBox(),
+      empty || h('div', {
+        class: ['admin-perm-tree-sections', mode === 'readonly' ? 'admin-perm-tree-sections--readonly' : 'admin-perm-tree-sections--edit']
+      }, sections)
+    ]);
+    return options.legend ? [h('legend', options.legend), panel] : [panel];
   });
   app.mount(host);
 
