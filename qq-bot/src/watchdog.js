@@ -25,10 +25,12 @@ export function createWatchdogStore(db) {
 }
 
 export function loginAlertChannels(config) {
-  return ['slack', 'email'].map(id => {
+  const configured = config.napcat?.watchdog?.alertChannels;
+  const ids = Array.isArray(configured) ? Array.from(new Set(configured)) : ['slack', 'email'];
+  return ids.filter(id => id === 'slack' || id === 'email').map(id => {
     const c = config.channels?.[id] || {};
-    const configured = id === 'slack' ? !!c.webhookUrl : !!(c.smtp?.host && c.to && (c.from || c.smtp?.user));
-    return { id, enabled: c.enabled === true, configured, ready: c.enabled === true && configured };
+    const readyChannel = id === 'slack' ? !!c.webhookUrl : !!(c.smtp?.host && c.to && (c.from || c.smtp?.user));
+    return { id, enabled: c.enabled === true, configured: readyChannel, ready: c.enabled === true && readyChannel };
   });
 }
 

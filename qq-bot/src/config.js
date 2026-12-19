@@ -23,6 +23,15 @@ function clone(value) {
 export function normalizeConfig(raw) {
     var config = clone(raw || {});
     config.napcat = config.napcat || {};
+    config.napcat.watchdog = Object.assign({
+        enabled: false,
+        alertChannels: ['slack', 'email']
+    }, config.napcat.watchdog || {});
+    config.napcat.watchdog.alertChannels = Array.isArray(config.napcat.watchdog.alertChannels)
+        ? Array.from(new Set(config.napcat.watchdog.alertChannels.filter(function(channel) {
+            return ['slack', 'email'].includes(channel);
+        })))
+        : ['slack', 'email'];
     config.defaultTarget = config.defaultTarget || {};
     config.server = config.server || {};
     config.channels = config.channels || {};
@@ -129,6 +138,13 @@ export function applyPublicConfig(current, input) {
         next.napcat.accessToken = body.napcat.accessToken;
     }
     if (body.napcat?.clearAccessToken === true) next.napcat.accessToken = '';
+    var watchdog = body.napcat?.watchdog || {};
+    if (Array.isArray(watchdog.alertChannels)) {
+        if (watchdog.alertChannels.some(function(channel) { return !['slack', 'email'].includes(channel); })) {
+            throw new Error('不支持的 QQ 掉线告警渠道');
+        }
+        next.napcat.watchdog.alertChannels = Array.from(new Set(watchdog.alertChannels));
+    }
     if (typeof body.defaultTarget?.type === 'string') next.defaultTarget.type = body.defaultTarget.type;
     ['userId', 'groupId', 'atUserId'].forEach(function(key) {
         if (body.defaultTarget && Object.hasOwn(body.defaultTarget, key)) {

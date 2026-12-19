@@ -4,6 +4,7 @@
     "accessToken": "",
     "watchdog": {
       "enabled": false,
+      "alertChannels": ["slack", "email"],
       "intervalMs": 60000,
       "failBeforeRestart": 2,
       "cooldownMs": 600000,

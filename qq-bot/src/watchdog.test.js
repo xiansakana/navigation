@@ -30,6 +30,15 @@ test('watchdog interval is bounded for malformed or extreme configuration', () =
   assert.equal(watchdogIntervalMs(-1), 60000);
 });
 
+test('offline alerts only use configured watchdog channels', async t => {
+  const f = fixture(t);
+  f.config.napcat.watchdog.alertChannels = ['email'];
+  const w = f.create();
+  await w.tick(); await w.tick();
+  assert.deepEqual(f.sent.map(entry => entry.channel), ['email']);
+  assert.deepEqual(w.status().alertChannels.map(channel => channel.id), ['email']);
+});
+
 test('online false good true alerts independently, deduplicates across restart, and reports recovery once', async t => {
   const f = fixture(t), w = f.create();
   await w.tick(); assert.equal(f.sent.length, 0); assert.equal(w.status().online, false); assert.equal(w.status().reachable, true);

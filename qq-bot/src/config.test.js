@@ -97,6 +97,18 @@ test('NapCat settings accept local integrations and reject external request targ
     }
 });
 
+test('QQ offline alert channels are normalized and saved independently', function() {
+    var current = normalizeConfig({ napcat: { watchdog: { enabled: true } } });
+    assert.deepEqual(current.napcat.watchdog.alertChannels, ['slack', 'email']);
+    var saved = applyPublicConfig(current, { napcat: { watchdog: { alertChannels: ['email'] } } });
+    assert.deepEqual(saved.napcat.watchdog.alertChannels, ['email']);
+    assert.equal(saved.napcat.watchdog.enabled, true);
+    assert.deepEqual(saved.channels, current.channels);
+    assert.throws(function() {
+        applyPublicConfig(current, { napcat: { watchdog: { alertChannels: ['qq'] } } });
+    }, /掉线告警渠道/);
+});
+
 test('channel and Tibo configuration can be saved independently', function() {
     var current = normalizeConfig({
         napcat: { baseUrl: 'http://127.0.0.1:3000' },

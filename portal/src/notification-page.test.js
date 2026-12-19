@@ -24,7 +24,7 @@ test('notification channel status loads and saves when Chain controls arrive bef
   const w = dom.window, d = w.document; let releaseConfig; const writes = [];
   const config = {
     channels: { qq: { enabled: true }, email: { enabled: false, smtp: {} }, slack: { enabled: true } },
-    napcat: {}, defaultTarget: {}, monitors: { tiboReset: { enabled: false, channels: ['qq'], qq: { useDefaultTarget: true, targets: [] } } }
+    napcat: { watchdog: { alertChannels: ['email'] } }, defaultTarget: {}, monitors: { tiboReset: { enabled: false, channels: ['qq'], qq: { useDefaultTarget: true, targets: [] } } }
   };
   const channels = [{ id: 'qq', enabled: true, ready: true }, { id: 'email', enabled: false, ready: false }, { id: 'slack', enabled: true, ready: false }];
   const response = data => ({ ok: true, status: 200, json: async () => data });
@@ -33,7 +33,7 @@ test('notification channel status loads and saves when Chain controls arrive bef
     if (url === 'api/status') return response({ ok: true, channels, tiboEnabled: false });
     if (url === '/api/torn-chain/notifications') return response({ ok: true, settings: { qq: { enabled: true }, slack: { enabled: true }, targets: [] }, permissions: { save: true, test: true } });
     if (url === 'api/monitors/tibo-reset') return response({ ok: true, status: null });
-    if (url === 'api/monitors/qq-login') return response({ ok: true, status: { online: false, lastCheckedAt: '2026-10-26T11:00:00Z', alertChannels: [{ id: 'slack', ready: true }, { id: 'email', ready: false }] }, bookkeeping: { connected: true } });
+    if (url === 'api/monitors/qq-login') return response({ ok: true, status: { online: false, lastCheckedAt: '2026-10-26T11:00:00Z', alertChannels: [{ id: 'email', ready: true }] }, bookkeeping: { connected: true } });
     if (url === 'api/config' && options.method === 'PUT') { writes.push(JSON.parse(options.body)); return response({ ok: true, config, channels }); }
     if (url === 'api/config') return new Promise(resolve => { releaseConfig = () => resolve(response({ ok: true, config, channels })); });
     throw new Error('Unexpected request: ' + url);
@@ -49,11 +49,16 @@ test('notification channel status loads and saves when Chain controls arrive bef
     assert.equal(d.querySelector('.channel-card[data-channel="slack"] .status-text').textContent, '配置不完整');
     await until(() => d.getElementById('qq-login-status').textContent.includes('QQ 账号离线'));
     assert.match(d.getElementById('qq-login-status').textContent, /不代表 QQ 在线/);
-    assert.match(d.getElementById('qq-alert-status').textContent, /Slack已接入.*邮件未启用/);
+    assert.match(d.getElementById('qq-alert-status').textContent, /邮件已接入/);
+    assert.ok(!d.getElementById('qq-alert-status').textContent.includes('Slack'));
+    assert.equal(d.getElementById('alert-channel-email').checked, true);
+    assert.equal(d.getElementById('alert-channel-slack').checked, false);
     assert.ok(!d.getElementById('toast').textContent.includes('加载失败'));
     assert.ok(d.querySelector('#chain-notifications input[type="checkbox"]').checked);
     d.getElementById('save').click(); await until(() => d.getElementById('save-state').textContent === '渠道配置已保存');
-    assert.equal(writes.length, 1); assert.ok(!d.getElementById('toast').textContent.includes('null'));
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].napcat.watchdog.alertChannels, ['email']);
+    assert.ok(!d.getElementById('toast').textContent.includes('null'));
     assert.ok(d.querySelector('#chain-notifications input[type="checkbox"]').checked);
   } finally { w.close(); }
 });

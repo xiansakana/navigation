@@ -33,6 +33,10 @@ function fill(data) {
     byId('qq-enabled').checked = !!config.channels.qq.enabled;
     byId('qq-base-url').value = config.napcat.baseUrl || '';
     byId('qq-token').placeholder = config.napcat.hasAccessToken ? '已设置，留空则保持原值' : '尚未设置';
+    var alertChannels = config.napcat.watchdog?.alertChannels || ['slack', 'email'];
+    ['email', 'slack'].forEach(function(channel) {
+        byId('alert-channel-' + channel).checked = alertChannels.includes(channel);
+    });
     byId('qq-type').value = config.defaultTarget.type || 'private';
     byId('qq-user-id').value = config.defaultTarget.userId || '';
     byId('qq-group-id').value = config.defaultTarget.groupId || '';
@@ -139,7 +143,11 @@ function renderStatus(channels) {
 
 function channelPayload() {
     return {
-        napcat: { baseUrl: byId('qq-base-url').value, accessToken: byId('qq-token').value },
+        napcat: {
+            baseUrl: byId('qq-base-url').value,
+            accessToken: byId('qq-token').value,
+            watchdog: { alertChannels: ['email', 'slack'].filter(function(channel) { return byId('alert-channel-' + channel).checked; }) }
+        },
         defaultTarget: {
             type: byId('qq-type').value,
             userId: byId('qq-user-id').value,
