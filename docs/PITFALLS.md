@@ -719,3 +719,13 @@ PY
 **修复**：提交见本次 `fix(portal): fix admin page spacing and permission tree layout`。① `design.css` 三个共享卡片选择器移除 `.admin-panel`；② `portal.css` 调整 admin 间距（shell 28px/gap 24、表格首尾列 22px、树卡片 20/22px、角色卡 20px、弹窗 24px、checkbox 行 gap 等）；③ 权限树只读模式增加 `.admin-perm-tree-sections--readonly`，列宽按权限 ID 自适应、不再在 80px 内 `break-all` 拆词；④ 修复 `.admin-dialog-inner label` 误伤树内 `.admin-check` display:grid 的规则（改为 `> label`）。
 
 **教训**：① 全局 `:is(...)` 卡片选择器只收真正当卡片用的类；容器类（tab panel / wrapper）混进去会多出无 padding 的外框，先查该类在 JavaScript/CSS 里的真实职责；② 看到"内容贴着边框"先量元素 `padding/border` 计算值（`getComputedStyle`），确认是哪个选择器加的边框，不要盲调 margin；③ 同一模块的 label 样式改用子选择器限定表单直接子项，避免把嵌套的 checkbox/树节点标签一并变成 grid。
+
+## 2026-12-19 · 权限树搜索两个交互坑：grid item 的 sticky 与搜索态强制展开
+
+**现象**：权限树加搜索后，① 搜索框不能在滚动时固定；② 搜索结果里的分支箭头点了收不起来。
+
+**根因**：① 权限树两个宿主 `#permissions-list`（`.admin-perm-groups`）和 `#role-permissions`（`.admin-checks`）都是 `display:grid`，grid item 的 `position:sticky` 被限制在自身 grid area（只有一行高），无法相对滚动容器固定。② 搜索功能初版把 `isCollapsed` 写成 `!needle() && collapsed.has(key)`，搜索态下恒返回 false，toggle 点不动。
+
+**修复**：提交 `63949c9 fix(portal): pin permission tree search box and allow collapsing during search`。① 宿主改 `display:block`，搜索框 `position:sticky; z-index:6`；权限清单页 `top:var(--navbar-height)`（navbar fixed 56px）、背景 `var(--bg)`，角色弹窗 `top:0`、背景 `var(--card)`。② `isCollapsed` 改回只读 `collapsed`，在 onInput / 清除按钮里 `collapsed = new Set()`：搜索时默认全展开保证命中可见，之后用户可自由收起任意分支。
+
+**教训**：① `position:sticky` 失效先查祖先链：`display:grid/flex` 容器里的 item sticky 会被限制在自身 area，需改 block 或把 sticky 元素移出 grid；② sticky 元素必须给不透明背景 + z-index，否则下方内容透出；③ "搜索时强制展开"不能用 `isCollapsed = !searching && userCollapsed` 这种恒 false 写法，要改成"搜索时清空折叠集合 + 折叠完全由用户控制"，否则用户无法收起；④ 验证 sticky 要看 `getBoundingClientRect().top` 在滚动前后是否保持不变，只查 computed style 不够。
