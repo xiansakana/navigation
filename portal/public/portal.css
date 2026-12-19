@@ -1391,6 +1391,7 @@ body:has(dialog[open]) {
 }
 .admin-perm-search-input::placeholder { color: var(--muted); }
 .admin-perm-search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--page-glow); }
+.admin-perm-search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .admin-perm-search-clear {
     flex: 0 0 auto;
     width: 30px;
