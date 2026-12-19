@@ -150,17 +150,23 @@ export function geminiAccounts({ users = {}, proxyUrl = '' } = geminiServerConfi
     }]));
 }
 
-export async function generateGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript = false, signal, progress, proxyUrl, checkpoint, fetcher = fetch, wait = delay }) {
+export async function generateGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript = false, signal, progress, proxyUrl, checkpoint, fetcher = fetch, wait = delay, minIntervalMs = 0 }) {
   if (!modelName.test(model)) throw new Error('Gemini 模型名称无效');
   const dispatcher = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
   try {
-    return await submitGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript, signal, progress, checkpoint, wait,
+    return await submitGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript, signal, progress, checkpoint, wait, minIntervalMs,
       fetcher: (url, options) => fetcher(url, { ...options, ...(dispatcher ? { dispatcher } : {}) }) });
   } finally { await dispatcher?.destroy(); }
 }
 
-async function submitGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript, signal, progress, checkpoint, fetcher, wait }) {
+async function submitGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript, signal, progress, checkpoint, fetcher, wait, minIntervalMs = 0 }) {
   const keyHeaders = { 'x-goog-api-key': apiKey };
+  let lastGenerateAt = -Infinity;
+  const pace = async () => {
+    const remaining = minIntervalMs - (Date.now() - lastGenerateAt);
+    if (remaining > 0) await wait(remaining, undefined, { signal });
+    lastGenerateAt = Date.now();
+  };
   const send = async (url, stage, options = {}) => {
     let response;
     try { response = await fetcher(url, { redirect: 'error', signal, ...options }); }
@@ -233,9 +239,9 @@ async function submitGeminiVideo({ apiKey, model, file, size, mimeType, title, s
         generationConfig: { maxOutputTokens: 16384,
           ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}) }
       };
-      // 503 means this model is overloaded right now. Retrying the same model
-      // after a short delay just risks a long hang; hand the job back to the
-      // queue so claim() can pick a cool backup model immediately.
+      // Keep a minimum gap between generation calls: a long video needs many
+      // requests, and back-to-back bursts make 503 far more likely.
+      await pace();
       const output = await json('/v1beta/models/' + model + ':generateContent', label, input,
         AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]));
       const candidate = output.candidates?.[0];
@@ -472,7 +478,7 @@ export async function runGeminiJob(db, directoryFor, authorize, { accounts, gene
     if (!saved.evidenceModels && Object.keys(saved.evidence).length) saved.evidenceModels = [primary];
     if (!saved.captionModels && Object.values(saved.captions).some(segments => segments.length)) saved.captionModels = [primary];
     const summary = await generate({ checkpoint, apiKey, model, file, size, mimeType: row.mime_type, title: row.title, sourceUrl: row.source_url, duration,
-      includeTranscript: settings.geminiTranscript === true, signal, progress: report, proxyUrl: account.proxyUrl || server.proxyUrl });
+      includeTranscript: settings.geminiTranscript === true, signal, progress: report, proxyUrl: account.proxyUrl || server.proxyUrl, minIntervalMs: 5000 });
     // A successful segment proves the provider is healthy again; do not carry
     // old 503 strikes into the next failure.
     await resetGeminiCooldownStrikes(db, uid).catch(() => {});

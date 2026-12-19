@@ -237,9 +237,10 @@ test('Gemini reuses the uploaded video and completed segments, then assembles th
   };
   const saved = [];
   const requests = [];
+  const waits = [];
   const result = await generateGeminiVideo({
     apiKey: 'test-key', model: 'gemini-test', title: '视频', duration: 185, mimeType: 'video/mp4', includeTranscript: true,
-    signal: AbortSignal.timeout(5000), progress: async () => {}, wait: async () => {},
+    signal: AbortSignal.timeout(5000), progress: async () => {}, wait: async ms => waits.push(ms), minIntervalMs: 5000,
     checkpoint: { state, save: async () => saved.push(structuredClone(state)) },
     async fetcher(url, options) {
       if (options.method === 'GET') {
@@ -275,6 +276,7 @@ test('Gemini reuses the uploaded video and completed segments, then assembles th
     },
   });
   assert.deepEqual(requests, ['check', 'evidence', 'captions', 'assemble', 'delete']);
+  assert.equal(waits.filter(ms => ms > 0).length, 2);
   assert.equal(saved[0].evidence[1].spoken, '第二段讲解');
   assert.deepEqual(saved[1].captions[1], [{ start: 181, end: 184, text: '第二段' }]);
   assert.deepEqual(saved[2].result, result);
