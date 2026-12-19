@@ -637,3 +637,13 @@ PY
 然后重跑同一条 `ecs-update.sh`，部署成功。
 
 **教训**：① `ecs-update.sh` 的 qq-bot 路径包含专用账号、Postgres、NapCat restart socket 和 Codex catalog 四重前置检查，失败时先看报错定位到具体脚本，不要直接 `pm2 restart` 绕过；② Codex 默认模型由 `~/.codex/config.toml` 的 `model` 决定，模型列表来自 CLI，型号下线后配置不会自动更新；③ 诊断用 socket 读目录：`NAVIGATION_QQ_CODEX_CATALOG_SOCKET=/run/navigation-qq-codex-catalog.sock node --input-type=module -e '...'`，能同时看到 `defaults.model` 和 `models[]`，比猜快。
+
+## 2026-12-19 · JSDOM 里直接给 location.href 赋值会让退出登录测试在结束后炸掉
+
+**现象**：给顶部栏加「退出登录」后，单测点击按钮、断言到 `fetch('/api/logout')` 就结束，但 Node 测试进程最后报 `generated asynchronous activity after the test ended`，错误是测试里故意设置的 `window.alert` 断言被触发。
+
+**根因**：点击处理函数在 `await fetch` 后执行 `window.location.href = '/login/'`。JSDOM 对该导航只打印 not implemented，不真正跳转；测试 `finally` 里 `window.close()` 后，异步处理链继续跑，后续断言/错误回调落在测试生命周期之外。
+
+**修复**：在 `portal-user-menu.js` 里把重定向抽成一个可覆盖钩子：`var redirect = window.portalUserMenuRedirect || function (url) { window.location.href = url; }; redirect('/login/');`。单测覆盖 `window.portalUserMenuRedirect`，等到钩子被调用再结束，不触发真实导航。
+
+**教训**：① JSDOM 里凡是 `location.href/assign/replace` 这类会触发导航的代码，测试必须能拦截，否则异步尾巴会在测试结束后爆炸；② 给前端模块留一个默认无害、测试可覆盖的重定向钩子，比在测试里强行 mock `window.location` 稳；③ 断言「请求已发出」不等于「处理已完成」，还要等最终副作用（重定向/状态复位）完成。
