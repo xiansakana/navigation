@@ -679,3 +679,33 @@ PY
 **验证**：194 项单测全过；服务器 curl 核对首页/入口/bundle 版本号与 `:self` 身份串；真实浏览器（MCP browser）切到 admin（只读）后 3 秒内 DOM 出现 `159509 · 合计（8 项）` 持仓行，不再等 TTL。
 
 **教训**：① 凡是「按身份隔离」的本地缓存，身份必须包含**数据范围**（scope），不能只取登录 userId——同一账号可切换多个范围，缓存维度要和数据归属维度一致；② 缓存命中会跳过网络请求，所以「接口返回是对的」不代表「页面显示是对的」，排查加载慢/不刷新先看缓存 key 的组成和命中逻辑，再看 API；③ 叠加 TTL + 定时同步的管路会把「切范围不刷新」放大成体感「卡了一分钟」，定位时别被时长误导去查后端性能；④ 部署后若 portal 反复重启报 `EACCES: portal-portfolio.key`，按既有踩坑执行 `setfacl -m u:navigation-portal:r-- /opt/navigation/data/portal-portfolio.key && pm2 restart portal` 恢复 ACL 再验。
+
+## 2026-12-19 · 权限树搜索：过滤用 CSS 隐藏而非卸载节点，避免保存角色丢勾选
+
+**现象**：给 admin 权限树加搜索框后，若按常见做法把不匹配的权限行从 VNode 里过滤掉（不渲染），角色编辑弹窗保存时会丢勾选。
+
+**根因**：角色保存逻辑是 `document.querySelectorAll('#role-permissions input[name="perm"]:checked')`，从 DOM 读取勾选值。搜索过滤时若卸载了未命中的 checkbox，这些勾选就不在 DOM 里，保存被漏掉。
+
+**修复**：提交 `cfccbfa feat(portal): add search box to admin permission tree`。过滤统一加 `admin-perm-hidden` class（`display:none !important`）而非卸载节点；匹配时自动展开祖先分支（搜索态 `isCollapsed` 恒 false）、`highlight()` 包 `<mark>` 高亮；服务名/分支标题命中时整棵子树强制显示。验证：游客角色 136 个 checkbox、39 个勾选，搜索"报税"后 DOM 里仍是 136/39（仅 1 个可见），证明保存不丢。
+
+**教训**：① 客户端过滤凡是结果要靠 DOM 回读的（表单提交、checked 序列化），一律用 CSS 隐藏保留节点，不要卸载；② 加搜索类功能先确认数据的回读路径（querySelectorAll / FormData / v-model），再决定过滤实现方式；③ 树形结构搜索要处理"祖先命中"——标题命中时子树全部保留，否则出现只看到标题看不到内容的断裂。
+
+## 2026-12-19 · agent-browser 因 HTTP_PROXY 环境变量反复 relaunch 导致 cookie 丢失
+
+**现象**：用 `cookies set` 注入 admin 会话后再 `open`，浏览器被 relaunch、cookie 清空，每次都跳回登录页；连续命令间页面变 about:blank。
+
+**根因**：环境里 `HTTP_PROXY`/`HTTPS_PROXY` 指向本机代理，agent-browser 每次命令都检测到代理变化并 relaunch 守护进程，进程内 cookie/state 丢失。`--state` 文件也因 relaunch 在 open 后失配。
+
+**修复**：用 wrapper 脚本剥离代理变量再调用：`env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy NO_PROXY="*" agent-browser "$@"`；cookie 值用**解码后的明文**（`v2:dXNy...`，不是 `%3A` 编码形式）通过 `cookies set --url` 注入，浏览器自动编码。随后页面在多条命令间保持稳定。
+
+**教训**：① agent-browser 出现"每次命令都 relaunch / 页面变 about:blank"先查 `HTTP_PROXY` 等环境变量，不要反复重试；② 会话 cookie 注入用明文值 + `--url` 指定域，编码形式会被二次编码导致失效；③ 需要在服务器签发临时 admin 会话时，用 `createSessionCookie(userId, config.auth.sessionSecret)` 直接生成 token，再用 curl 验证 `canAdmin:true` 后注入浏览器。
+
+## 2026-12-19 · 部署 portal 报 EACCES portal-portfolio.key：ACL 未随部署补上
+
+**现象**：`ecs-update.sh --only portal` 后 portal 反复重启，`readyz` 挂，日志报 `EACCES: permission denied, open '/opt/navigation/data/portal-portfolio.key'`。
+
+**根因**：生产用 postgres 引擎时 portal 以低权限账户 `navigation-portal` 运行，读 key 依赖 ACL（`setfacl -m u:navigation-portal:r-- data/portal-portfolio.key`）。该 ACL 因部署过程中断/环境漂移缺失，key 本身是 root:root 0640，低权限账户读不到。
+
+**修复**：在服务器手动跑一次 ACL 配置脚本补回：`NAVIGATION_DATABASE_ENGINE=postgres bash scripts/configure-portal-service-user.sh`（输出 UID/GID 即成功），`getfacl data/portal-portfolio.key` 确认出现 `user:navigation-portal:r--`，再重跑部署。
+
+**教训**：① portal 起不来先看 `/root/.pm2/logs/portal-error.log` 的 EACCES，不要只看 pm2 status online（uptime 0s + 反复重启说明在崩溃循环）；② key 文件属主 root:root 0640 本身正常，低权限账户靠 ACL 读，排查要看 `getfacl` 不只是 `ls -la`；③ 该 ACL 由 `configure-portal-service-user.sh` 维护，`start-scoped-portal.sh` 在 `NAVIGATION_DATABASE_ENGINE=postgres` 时才会调用，环境变量没设就直接跳过。
