@@ -367,7 +367,9 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
     const header = options.legend
       ? [h('legend', options.legend), searchBox()]
       : [searchBox()];
-    return [...header, empty || h('div', { class: 'admin-perm-tree-sections' }, sections)];
+    return [...header, empty || h('div', {
+      class: ['admin-perm-tree-sections', mode === 'readonly' ? 'admin-perm-tree-sections--readonly' : 'admin-perm-tree-sections--edit']
+    }, sections)];
   });
   app.mount(host);
 

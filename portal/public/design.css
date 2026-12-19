@@ -491,7 +491,7 @@ html[data-theme="light"] body.portal-experience {
 /* ── Shared panels / cards across every module ─────────────────── */
 html body.portal-experience :is(
   .sm-panel, .card, .quant-card, .kb-panel, .ml-panel, .bk-panel,
-  .resource-panel, .admin-panel, .piclist-panel, .channel-card,
+  .resource-panel, .piclist-panel, .channel-card,
   .monitor-card, .business-card, .watcher-card, .sm-summary-card,
   .sm-stat, .quant-stat, .resource-stat, .error-card, .codex-card,
   .codex-cli .panel, .login-card
@@ -504,7 +504,7 @@ html body.portal-experience :is(
 
 html body.portal-experience :is(
   .sm-panel, .card, .kb-panel, .ml-panel, .bk-panel, .resource-panel,
-  .admin-panel, .piclist-panel, .channel-card, .monitor-card, .business-card
+  .piclist-panel, .channel-card, .monitor-card, .business-card
 ):hover {
   border-color: var(--ds-border-strong);
 }
@@ -521,7 +521,7 @@ html body.portal-experience :is(
 html body.portal-experience :is(
   .sm-panel-head h2, .card h2, .quant-card-head h2,
   .kb-panel h2, .ml-panel h2, .bk-panel h2,
-  .resource-panel h2, .admin-panel h2, .piclist-panel h2
+  .resource-panel h2, .piclist-panel h2
 ) { letter-spacing: -0.015em; }
 
 /* ── Tabs ───────────────────────────────────────────────────────── */

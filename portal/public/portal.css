@@ -1061,11 +1061,12 @@ body:has(dialog[open]) {
 .admin-shell {
     max-width: 1200px;
     margin: 0 auto;
-    padding: 24px;
+    padding: 28px 28px 40px;
     display: grid;
     grid-template-columns: 180px minmax(0, 1fr);
-    gap: 20px;
+    gap: 24px;
 }
+.admin-main { min-width: 0; }
 .admin-sidebar {
     display: flex;
     flex-direction: column;
@@ -1096,7 +1097,7 @@ body:has(dialog[open]) {
     justify-content: space-between;
     align-items: flex-start;
     gap: 16px;
-    margin-bottom: 18px;
+    margin-bottom: 22px;
     flex-wrap: wrap;
 }
 .admin-panel-head h1 {
@@ -1121,11 +1122,13 @@ body:has(dialog[open]) {
 }
 .admin-table th,
 .admin-table td {
-    padding: 12px 14px;
+    padding: 14px 18px;
     border-bottom: 1px solid var(--border);
     text-align: left;
     vertical-align: middle;
 }
+.admin-table tr > :is(th, td):first-child { padding-left: 22px; }
+.admin-table tr > :is(th, td):last-child { padding-right: 22px; }
 .admin-table th {
     color: var(--muted);
     font-size: 13px;
@@ -1148,31 +1151,33 @@ body:has(dialog[open]) {
 .admin-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 14px;
+    gap: 16px;
 }
 .admin-role-card {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 16px;
+    padding: 20px;
 }
 .admin-role-head {
     display: flex;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     align-items: flex-start;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
 }
 .admin-role-head h3 { margin: 0; font-size: 18px; }
 .admin-role-card p {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     color: var(--muted);
     font-size: 14px;
+    line-height: 1.65;
 }
 .admin-role-perms {
     font-size: 13px;
     color: var(--text);
-    line-height: 1.5;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
 }
 .admin-perm-groups {
     display: grid;
@@ -1222,16 +1227,16 @@ body:has(dialog[open]) {
     border-radius: 14px;
     background: var(--card);
     color: var(--text);
-    padding: 20px;
+    padding: 24px;
 }
 .admin-dialog-inner h2 {
-    margin: 0 0 16px;
+    margin: 0 0 18px;
     font-size: 20px;
 }
-.admin-dialog-inner label {
+.admin-dialog-inner > label {
     display: grid;
     gap: 6px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
     font-size: 14px;
     color: var(--muted);
 }
@@ -1247,16 +1252,18 @@ body:has(dialog[open]) {
 }
 .admin-checks {
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px;
-    margin: 0 0 12px;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 0 0 14px;
     display: grid;
-    gap: 8px;
+    gap: 10px;
 }
-.admin-check {
+.admin-check,
+.admin-dialog-inner .admin-check {
     display: flex;
     align-items: center;
     gap: 8px;
+    margin: 0;
     color: var(--text);
     font-size: 14px;
 }
@@ -1289,8 +1296,8 @@ body:has(dialog[open]) {
 .admin-dialog-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 8px;
+    gap: 10px;
+    margin-top: 12px;
 }
 .admin-input-sm { width: 72px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); }
 .admin-input-md { width: 100%; min-width: 140px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); }
@@ -1376,7 +1383,7 @@ body:has(dialog[open]) {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 4px 0 14px;
+    margin: 6px 0 16px;
 }
 .admin-perm-search-input {
     flex: 1 1 auto;
@@ -1394,11 +1401,11 @@ body:has(dialog[open]) {
 .admin-perm-search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .admin-perm-search-clear {
     flex: 0 0 auto;
-    width: 30px;
-    height: 30px;
+    width: 38px;
+    height: 38px;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--card);
     color: var(--muted);
     cursor: pointer;
@@ -1427,20 +1434,20 @@ body:has(dialog[open]) {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 16px;
-    margin-bottom: 16px;
+    padding: 20px 22px;
+    margin-bottom: 20px;
 }
 .admin-perm-tree-group:last-child { margin-bottom: 0; }
 .admin-perm-tree-group-title {
-    margin: 0 0 12px;
+    margin: 0 0 14px;
     font-size: 16px;
 }
 .admin-perm-tree-head {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 0 8px;
-    margin-bottom: 4px;
+    gap: 14px;
+    padding: 0 2px 10px;
+    margin-bottom: 6px;
     border-bottom: 1px solid var(--border);
     font-size: 12px;
     color: var(--muted);
@@ -1456,7 +1463,7 @@ body:has(dialog[open]) {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 0 6px;
+    padding: 12px 2px 8px;
 }
 .admin-perm-tree-toggle {
     width: 24px;
@@ -1492,13 +1499,13 @@ body:has(dialog[open]) {
     border-left: 1px solid var(--border);
 }
 .admin-perm-tree-children.collapsed { display: none; }
-.admin-perm-branch { margin: 2px 0; }
+.admin-perm-branch { margin: 4px 0; }
 .admin-perm-branch-node {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 38px;
-    padding: 4px 0;
+    min-height: 40px;
+    padding: 6px 2px;
 }
 .admin-perm-branch-children {
     margin-left: 11px;
@@ -1508,7 +1515,8 @@ body:has(dialog[open]) {
 .admin-perm-branch-children.collapsed { display: none; }
 .admin-perm-branch .admin-perm-tree-row--feature .admin-perm-tree-label { padding-left: 8px; }
 .admin-perm-tree-section-label {
-    margin: 10px 0 4px;
+    margin: 12px 0 6px;
+    padding-left: 2px;
     font-size: 12px;
     font-weight: 600;
     color: var(--muted);
@@ -1516,8 +1524,8 @@ body:has(dialog[open]) {
 .admin-perm-tree-row {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 8px 0;
+    gap: 14px;
+    padding: 10px 2px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
 [data-theme="light"] .admin-perm-tree-row {
@@ -1541,8 +1549,33 @@ body:has(dialog[open]) {
 }
 .admin-perm-code {
     font-size: 11px;
+    line-height: 1.45;
     color: var(--accent);
-    word-break: break-all;
+    word-break: normal;
+    overflow-wrap: anywhere;
+}
+/* Read-only tree: size columns to the permission IDs instead of clipping them
+   into narrow 80px cells, so identifiers no longer wrap mid-word against the
+   card edge. */
+.admin-perm-tree-sections--readonly .admin-perm-tree-cols {
+    flex: 0 1 auto;
+    gap: 20px;
+    max-width: 58%;
+}
+.admin-perm-tree-sections--readonly .admin-perm-tree-col {
+    flex: 0 0 auto;
+    min-width: 88px;
+}
+.admin-perm-tree-sections--readonly .admin-perm-code {
+    display: inline-block;
+    max-width: 100%;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+}
+.admin-perm-tree-sections--readonly .admin-perm-tree-head--service .admin-perm-tree-cols {
+    flex-basis: auto;
+    max-width: 58%;
 }
 .admin-check--inline {
     margin: 0;

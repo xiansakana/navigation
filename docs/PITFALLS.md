@@ -709,3 +709,13 @@ PY
 **修复**：在服务器手动跑一次 ACL 配置脚本补回：`NAVIGATION_DATABASE_ENGINE=postgres bash scripts/configure-portal-service-user.sh`（输出 UID/GID 即成功），`getfacl data/portal-portfolio.key` 确认出现 `user:navigation-portal:r--`，再重跑部署。
 
 **教训**：① portal 起不来先看 `/root/.pm2/logs/portal-error.log` 的 EACCES，不要只看 pm2 status online（uptime 0s + 反复重启说明在崩溃循环）；② key 文件属主 root:root 0640 本身正常，低权限账户靠 ACL 读，排查要看 `getfacl` 不只是 `ls -la`；③ 该 ACL 由 `configure-portal-service-user.sh` 维护，`start-scoped-portal.sh` 在 `NAVIGATION_DATABASE_ENGINE=postgres` 时才会调用，环境变量没设就直接跳过。
+
+## 2026-12-19 · design.css 把 .admin-panel 当卡片套边框，权限管理页内容全部贴边
+
+**现象**：权限管理页（`/admin/`）各标签页内容（标题、搜索框、表格、树卡片、表单）都贴着外层卡片边框；按钮/输入框也显得顶到边缘。实际 `.admin-panel` 没有任何 padding。
+
+**根因**：`design.css` 的 "Shared panels / cards" 通用规则把 `.admin-panel` 列入了卡片选择器，给它加了 `border` + 圆角 + 渐变背景 + 阴影。但 `.admin-panel` 只是 `/admin/` 的标签页显隐容器（`.admin-panel { display:none } / .active { display:block }`），在 `portal.css` 里从来没有 padding/尺寸，也不会被其它模块当卡片用。于是外层多出一圈紧贴内容的边框，里面卡片又与之齐边。
+
+**修复**：提交见本次 `fix(portal): fix admin page spacing and permission tree layout`。① `design.css` 三个共享卡片选择器移除 `.admin-panel`；② `portal.css` 调整 admin 间距（shell 28px/gap 24、表格首尾列 22px、树卡片 20/22px、角色卡 20px、弹窗 24px、checkbox 行 gap 等）；③ 权限树只读模式增加 `.admin-perm-tree-sections--readonly`，列宽按权限 ID 自适应、不再在 80px 内 `break-all` 拆词；④ 修复 `.admin-dialog-inner label` 误伤树内 `.admin-check` display:grid 的规则（改为 `> label`）。
+
+**教训**：① 全局 `:is(...)` 卡片选择器只收真正当卡片用的类；容器类（tab panel / wrapper）混进去会多出无 padding 的外框，先查该类在 JavaScript/CSS 里的真实职责；② 看到"内容贴着边框"先量元素 `padding/border` 计算值（`getComputedStyle`），确认是哪个选择器加的边框，不要盲调 margin；③ 同一模块的 label 样式改用子选择器限定表单直接子项，避免把嵌套的 checkbox/树节点标签一并变成 grid。
