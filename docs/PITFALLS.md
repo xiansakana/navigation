@@ -608,3 +608,32 @@ revision 自增后 portal 的 RBAC 缓存（按 revision 作 key）会自动失�
 **修复**：提交 `69bf08d fix(knowledge): slow down 503 retries across all models`（已 `--only portal` 部署）：`cooldownFor()` 对 503 改为 5 分钟起步（5/10/20/40/60 分钟），上限仍 1 小时且尊重 `retry-after`；生成阶段 503 标记 `accountWide:true`，`pauseGeminiJob` 对整个账号写 `*` 冷却，不再立刻换模型重试。单测 12/12，生产 `/readyz` ok，浏览器确认队列页仍正常显示等待提示。
 
 **教训**：① 限流类错误要区分「模型级」和「账号/服务端级」，503 high demand 属于后者，必须让所有候选一起退避；② 退避起点要按错误语义设定，1 分钟适合偶发抖动，503 这种繁忙信号从 5 分钟起步更稳；③ 已经写入的冷却不会被新策略追溯修改——改完规则后，老的 60 分钟等待仍要等自然到期，除非明确清理冷却行，不要为了「立刻生效」而人为加速请求。
+
+## 2026-12-19 · 通知管理页改表单只改 index.html 不会生效，Vue 壳会替换整段 DOM
+
+**现象**：给 QQ 卡片新增「掉线告警渠道」勾选框后，`curl http://127.0.0.1:8787/` 能看到新 HTML，JSDOM 测试也通过，但真实浏览器打开通知管理页完全看不到新控件；`app.js` 里 `byId('alert-channel-email')` 直接拿到 `null`，页面加载失败。
+
+**根因**：`qq-bot/public/index.html` 只是骨架，`generated/main.js` 由 `public/vue/App.vue` 构建后会挂载并替换 `#notification-app` 的整段内容。页面最终 DOM 来自 `App.vue`，不是 `index.html`；只改后者等于改了一个会被覆盖的模板。
+
+**修复**：提交 `05648ce fix(notifications): render offline alert channel controls in Vue shell`，在 `qq-bot/public/vue/App.vue` 的 QQ 卡片里同步加入同样的勾选框，并加测试断言 `App.vue` 模板包含 `alert-channel-email` / `alert-channel-slack`。部署时 `npm run build` 会重建 `generated/main.js`。
+
+**教训**：① 改通知管理页任何结构前先判断来源：`index.html` 是首屏骨架，`App.vue` 才是运行时 DOM；② 新增表单控件必须两处同改，或直接在 `App.vue` 改完再回头同步 `index.html`；③ 只跑 JSDOM（读 `index.html`）不足以证明页面可见，必须真实浏览器打开生产页并截图核对；④ 入口 JS 的手工版本号（`app.js?v=...`）也要同步更新，否则浏览器可能继续用旧脚本。
+
+## 2026-12-19 · qq-bot 部署被 Codex 默认模型过期值卡住
+
+**现象**：执行 `./scripts/ecs-update.sh --expected-sha <sha> --only qq-bot` 在 `npm run build` 后失败，报 `AssertionError: catalog.models.some(model => model.id === catalog.defaults.model)`，进程未更新。
+
+**根因**：`scripts/configure-qq-bot-user.sh` 的前置检查会读取 Codex 模型目录，要求用户配置里的默认模型存在于可用模型列表。服务器 `/var/lib/qq-codex/home/.codex/config.toml` 里仍是 `model = "gpt-6.2-sol"`，而 socket 返回的可用模型只有 `gpt-6-luna`（`isDefault: true`）和 `gpt-5.6-luna`，所以前置检查必失败。这是既有配置漂移，与本次代码改动无关。
+
+**修复**：在服务器把默认值改成实际可用的默认型号：
+```
+python3 - <<'PY'
+from pathlib import Path
+p = Path('/var/lib/qq-codex/home/.codex/config.toml')
+s = p.read_text()
+p.write_text(s.replace('model = "gpt-6.2-sol"', 'model = "gpt-6-luna"', 1))
+PY
+```
+然后重跑同一条 `ecs-update.sh`，部署成功。
+
+**教训**：① `ecs-update.sh` 的 qq-bot 路径包含专用账号、Postgres、NapCat restart socket 和 Codex catalog 四重前置检查，失败时先看报错定位到具体脚本，不要直接 `pm2 restart` 绕过；② Codex 默认模型由 `~/.codex/config.toml` 的 `model` 决定，模型列表来自 CLI，型号下线后配置不会自动更新；③ 诊断用 socket 读目录：`NAVIGATION_QQ_CODEX_CATALOG_SOCKET=/run/navigation-qq-codex-catalog.sock node --input-type=module -e '...'`，能同时看到 `defaults.model` 和 `models[]`，比猜快。
