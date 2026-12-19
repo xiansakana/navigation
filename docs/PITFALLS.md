@@ -739,3 +739,13 @@ PY
 **修复**：提交 `befcab6` + `6eccf24`。新增 `.admin-perm-panel` 统一卡片，把搜索框和树内容包进同一个面板；搜索框作为面板头部用 `border-bottom` 分隔线连接（负 margin 铺满面板宽度），树组去掉独立背景/边框改为纯内容分区；弹窗 fieldset 去掉边框/padding 只留滚动约束。顺带：搜索态下整组无可见内容时隐藏整个 group（含表头），仍用 CSS hidden 保留 checkbox。
 
 **教训**：① 相邻区块出现“悬浮/缝隙”感，先查是不是多层独立卡片叠加（各自 border/radius/背景），统一到一个容器卡片比调 margin 更彻底；② sticky 元素作为面板头部要用负 margin 铺满面板内边距，否则滚动内容从两侧露出；③ 搜索空组要连表头一起隐藏，否则出现“有标题无内容”的断裂感，但仍用 CSS hidden 保留 checkbox 不丢勾选。
+
+## 2026-12-19 · 503 账号级冷却把可用备用模型一起锁死
+
+**现象**：视频「若知何人贫：财神反不真！！！」从 16:09 跑到 20:00 仍卡在 48%，attempt=7，`Gemini 冷却中（HTTP 503）· 20:01 自动续跑`；账号级冷却 `*` strikes 6，每次等 1 小时。
+
+**根因**：前一天把生成阶段 503 改成 `accountWide:true`（写 `*` 冷却），本意是少发请求，但不同模型的容量/配额独立：当时 `gemini-3.6-flash` 文本请求超时，`gemini-3.5-flash-lite` 的视频请求却 200（10s），账号级 `*` 冷却把可用模型一起锁死。另外 strikes 只在整篇成功时才清零，长任务反复失败会迅速升到 60 分钟。
+
+**修复**：`72685ea fix(knowledge): keep 503 cooldown per model instead of account-wide`（已部署）：503 恢复为只冷却当前模型，仍保留 5 分钟起步；`generate` 成功后调用 `resetGeminiCooldownStrikes` 清零连续失败次数。`c60f8fc fix(knowledge): pace Gemini generation requests`：同一任务相邻两次生成请求至少间隔 5 秒（`minIntervalMs: 5000`），避免 17 段长视频几十个请求连续打满；单测 12/12，CI 两项均 success。
+
+**教训**：① 「降低发送频率」应该用**模型级退避 + 请求间隔**，不要用账号级熔断，否则会把还能用的备用模型一起锁死；② 503 是否代表整体不可用要通过真实请求验证（文本超时 ≠ 视频不可用，反之亦然）；③ 连续失败计数要在任一阶段成功后就清零，长任务不能等整篇完成才重置。
