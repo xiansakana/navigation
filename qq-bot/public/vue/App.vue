@@ -150,6 +150,12 @@ onMounted(() => {
         <div class="status-row"><span class="status-dot"></span><span class="status-text">检查中</span></div>
         <p id="qq-login-status" class="biz-hint" role="status">正在检查 QQ 登录与消息接收连接…</p>
         <p id="qq-alert-status" class="biz-hint">掉线告警使用已启用且配置完整的 Slack／邮件，不依赖 QQ。</p>
+        <div class="biz-global qq-alert-channels">
+          <span class="biz-hint">掉线告警渠道</span>
+          <label class="biz-check"><input id="alert-channel-email" type="checkbox" checked> 邮件</label>
+          <label class="biz-check"><input id="alert-channel-slack" type="checkbox" checked> Slack</label>
+        </div>
+        <p class="biz-hint">只影响 QQ 账号掉线、恢复失败和恢复在线告警，不影响其他通知。</p>
         <div class="form-grid">
           <label class="wide">NapCat 地址<input id="qq-base-url" placeholder="http://127.0.0.1:3000"></label>
           <label class="wide">Access Token<input id="qq-token" type="password" autocomplete="new-password" placeholder="留空则保持原值"></label>

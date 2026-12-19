@@ -63,6 +63,12 @@ test('notification channel status loads and saves when Chain controls arrive bef
   } finally { w.close(); }
 });
 
+test('Vue shell template exposes QQ offline alert channel controls', () => {
+  const template = fs.readFileSync(new URL('../../qq-bot/public/vue/App.vue', import.meta.url), 'utf8');
+  assert.match(template, /id="alert-channel-email"/);
+  assert.match(template, /id="alert-channel-slack"/);
+});
+
 test('notification viewers load status without requesting configuration', async () => {
   const dom = new JSDOM(read('index.html'), { runScripts: 'outside-only', url: 'https://test/notifications/' });
   const w = dom.window;
