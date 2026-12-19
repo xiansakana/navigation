@@ -647,3 +647,13 @@ PY
 **修复**：在 `portal-user-menu.js` 里把重定向抽成一个可覆盖钩子：`var redirect = window.portalUserMenuRedirect || function (url) { window.location.href = url; }; redirect('/login/');`。单测覆盖 `window.portalUserMenuRedirect`，等到钩子被调用再结束，不触发真实导航。
 
 **教训**：① JSDOM 里凡是 `location.href/assign/replace` 这类会触发导航的代码，测试必须能拦截，否则异步尾巴会在测试结束后爆炸；② 给前端模块留一个默认无害、测试可覆盖的重定向钩子，比在测试里强行 mock `window.location` 稳；③ 断言「请求已发出」不等于「处理已完成」，还要等最终副作用（重定向/状态复位）完成。
+
+## 2026-12-19 · 新增功能权限若走"默认全给游客"口径，会把敏感功能一并开放
+
+**现象**：以游客身份打开 `/stock-manage/`，「海外报税」按钮可见且能打开看到基于真实持仓/交易的报税数据。权限校验代码其实都在（前端 `can('tax')`、后端 `requireStockPermission('tax')`），但游客 `role_guest` 本身就持有 `service:stock-manage:tax:view`，所以校验全部通过。
+
+**根因**：两处把报税开放给了游客。① `portal/src/rbac.js` 的 `buildDefaultGuestPermissions()` 对 `buildStockManagePermissions()` 里所有 `action === 'view'` 的权限无脑全加给游客，只排除了 `cash`——2026-12-18 新加的 `tax:view` 自动被纳入。② 同一文件的 `ensureGuestAccess()` 里还有一段 `guestTaxBrowsingVersion` 迁移，专门给已存在的游客补授 `tax:view`（与 backtest tab 同一套"一次性补授"写法）。这类"默认全给 + 显式补授"的组合，导致新增敏感 view 权限时无需任何改动就对游客生效。
+
+**修复**：提交 `77d95b8 fix(rbac): revoke guest access to overseas tax report`。① `buildDefaultGuestPermissions()` 排除条件加上 `&& item.feature !== 'tax'`；② 把 `guestTaxBrowsingVersion` 补授迁移换成 `guestTaxAccessRevokedVersion` 撤销迁移（filter 掉 `tax:view`，admin 显式重授后不再剔除）；③ 同步改 `rbac.test.js` / `guest-browsing.test.js` 断言。部署 `--only portal`，服务器 `loadRbac` 触发迁移落库。
+
+**教训**：① 新增带 `action: view` 的功能权限时，必须意识到它会通过"默认全给游客"口径自动对游客生效——敏感财务数据（持仓成本、报税、资金）要显式加入排除名单，不要依赖事后发现；② "一次性补授"迁移（`guestXxxBrowsingVersion`）本质是白名单扩张，加之前先确认该功能是否适合游客；③ 验证撤销类权限变更要看链路：`/api/me` 的 permissions → 前端 `can()` 按钮显隐 → 后端 `requireStockPermission` 接口 403 → 真实浏览器截图，缺一不可；④ 生产库读 RBAC blob 用 `loadRbacBlob(getDatabase())`，但迁移是 `loadRbac()` 时才跑并持久化，直接读 blob 可能看到未迁移的旧数据，要先触发一次 `loadRbac(config)`。
