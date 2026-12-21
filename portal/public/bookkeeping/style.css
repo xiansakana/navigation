@@ -157,3 +157,18 @@
 /* 周期按钮始终占位，折线模式下隐藏，保证 K线/折线 切换位置不动 */
 .bk-chart-modes-slot { display:inline-flex; }
 .bk-chart-modes-slot.is-hidden { visibility:hidden; }
+/* 星期消费分布 */
+.bk-weekday { --bk-weekday-from:#6d9cf5; --bk-weekday-to:#3d6fe0; --bk-weekend-from:#b07cf7; --bk-weekend-to:#7c4ddd; }
+.bk-weekday-peak { display:inline-flex; align-items:center; padding:6px 12px; margin:0; border-radius:999px; background:rgba(124,77,221,.14); color:var(--text); font-size:13px; font-weight:600; }
+.bk-weekday-bars { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px; align-items:end; height:210px; margin:18px 0 0; padding-top:26px; border-bottom:1px solid var(--border); }
+.bk-weekday-col { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; min-width:0; }
+.bk-weekday-share { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:6px; }
+.bk-weekday-track { display:flex; align-items:flex-end; width:100%; max-width:40px; flex:1; min-height:0; }
+.bk-weekday-bar { width:100%; border-radius:8px 8px 3px 3px; background:linear-gradient(180deg,var(--bk-weekday-from),var(--bk-weekday-to)); box-shadow:0 2px 8px rgba(61,111,224,.18); }
+.bk-weekday-col.is-weekend .bk-weekday-bar { background:linear-gradient(180deg,var(--bk-weekend-from),var(--bk-weekend-to)); box-shadow:0 2px 8px rgba(124,77,221,.18); }
+.bk-weekday-label { padding-top:8px; color:var(--muted); font-size:12px; white-space:nowrap; }
+.bk-weekday-col.is-peak .bk-weekday-label { color:var(--bk-weekend-to); font-weight:700; }
+.bk-weekday-averages { display:flex; gap:12px; flex-wrap:wrap; margin-top:14px; }
+.bk-weekday-averages span { flex:1 1 180px; padding:10px 14px; border:1px solid var(--border); border-radius:12px; background:var(--hover-bg); color:var(--muted); font-size:13px; }
+.bk-weekday-averages [data-money] { color:var(--text); font-size:15px; font-weight:700; }
+@media(max-width:760px) { .bk-weekday-bars { gap:4px; height:180px; } .bk-weekday-share,.bk-weekday-label { font-size:11px; } }

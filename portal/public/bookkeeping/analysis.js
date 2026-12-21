@@ -129,9 +129,29 @@
       if(item.kind==='increase')return '同范围支出较 '+esc(item.previous)+' 增长 '+(item.change*100).toFixed(1)+'%，建议打开分类明细核对一次性大额支出。';
       return '可从“'+esc(item.category)+'”明细检查重复订阅和可延后的购买，结合实际需求设定分类预算。';
     }
+    function renderWeekday() {
+      const host=$('weekday-chart');if(!host)return;
+      const weekday=getState()?.analysis?.weekday;
+      if(!weekday){host.innerHTML='<p class="bk-empty">缺少历史汇率，暂不能汇总 CNY 星期消费。</p>';return;}
+      if(!weekday.total){host.innerHTML='<p class="bk-empty">当前筛选范围暂无消费记录</p>';return;}
+      const percent=value=>(value*100).toFixed(0)+'%';
+      const max=Math.max(...weekday.days.map(day=>day.share));
+      const summary=weekday.days.map(day=>day.label+' '+percent(day.share)).join('，')+'；工作日日均 '+money(weekday.workdayAvg,'CNY')+'，周末日均 '+money(weekday.weekendAvg,'CNY');
+      host.innerHTML='<div class="bk-weekday">'
+        +(weekday.peak?'<p class="bk-weekday-peak">峰值：'+esc(weekday.peak.label)+'（'+percent(weekday.peak.share)+'）</p>':'')
+        +'<div class="bk-weekday-bars" role="img" aria-label="'+esc(summary)+'">'+weekday.days.map(day=>{
+          const isPeak=weekday.peak&&weekday.peak.weekday===day.weekday;
+          const height=max>0?day.share/max*100:0;
+          return '<div class="bk-weekday-col'+(day.weekday>5?' is-weekend':'')+(isPeak?' is-peak':'')+'" title="'+esc(day.label+' 净支出 '+money(day.expense,'CNY')+'，'+day.count+' 笔，占比 '+percent(day.share))+'">'
+            +'<span class="bk-weekday-share">'+percent(day.share)+'</span>'
+            +'<div class="bk-weekday-track"><div class="bk-weekday-bar" style="height:'+height.toFixed(1)+'%"></div></div>'
+            +'<span class="bk-weekday-label">'+esc(day.label)+'</span></div>';
+        }).join('')+'</div>'
+        +'<div class="bk-weekday-averages"><span>工作日日均: '+m(weekday.workdayAvg,'CNY')+'</span><span>周末日均: '+m(weekday.weekendAvg,'CNY')+'</span></div></div>';
+    }
     function render() {
-      const analysis=getState()?.analysis;if(!analysis){for(const id of ['spending-insights','billing-charts','asset-overview-charts'])$(id).innerHTML='';$('asset-overview').classList.add('hidden');return;}
-      renderBilling();
+      const analysis=getState()?.analysis;if(!analysis){for(const id of ['spending-insights','billing-charts','weekday-chart','asset-overview-charts'])$(id).innerHTML='';$('asset-overview').classList.add('hidden');return;}
+      renderBilling();renderWeekday();
       $('spending-insights').innerHTML=analysis.insights.map(i=>'<section class="bk-insight"><h3>'+esc(i.currency)+' · '+i.count+' 笔账单</h3><p>收入 '+m(i.income,i.currency)+'，净支出 '+m(i.expense,i.currency)+'，结余 '+m(i.net,i.currency)+'。</p>'+(i.topCategory?'<p>最大支出分类 <button class="bk-text-button"'+attr({category:i.topCategory.category,currency:$('currency').value,flow:'expense'})+'>'+esc(i.topCategory.category)+' →</button> '+m(i.topCategory.amount,i.currency)+'，占正向分类支出的 <span data-money>'+(i.share*100).toFixed(1)+'%</span>。</p>':'')+(i.comparison?'<p>较 '+esc(i.comparison.month)+' '+(i.comparison.change>=0?'增长':'下降')+' <span data-money>'+Math.abs(i.comparison.change*100).toFixed(1)+'%</span>。</p>':'')+'<ul>'+i.suggestions.map(s=>'<li>'+suggestion(s,i.currency)+'</li>').join('')+'</ul></section>').join('')+'<p class="bk-muted">'+esc(analysis.comparisonNote)+' 分类建议基于当前记录，未设置预算时不推测你的收入或消费能力。</p>';
       renderAsset();
     }

@@ -9,7 +9,12 @@ function fixture() {
   const state={analysis:{billing:{missingCurrencies:[],granularity:'day',points:[
     {date:'2026-10-01',currency:'CNY',income:1000,expense:20,cumulative:980},
     {date:'2026-10-02',currency:'CNY',income:0,expense:30,cumulative:950}
-  ]},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
+  ]},weekday:{days:[
+    {weekday:1,label:'周一',expense:23,count:3,share:0.23},{weekday:2,label:'周二',expense:18,count:2,share:0.18},
+    {weekday:3,label:'周三',expense:5,count:1,share:0.05},{weekday:4,label:'周四',expense:4,count:1,share:0.04},
+    {weekday:5,label:'周五',expense:11,count:2,share:0.11},{weekday:6,label:'周六',expense:20,count:2,share:0.2},
+    {weekday:7,label:'周日',expense:18,count:2,share:0.18}
+  ],total:99,peak:{weekday:1,label:'周一',share:0.23},workdayAvg:12.2,weekendAvg:19},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
   w.HTMLElement.prototype.scrollIntoView=function(){};
   w.eval(fs.readFileSync(new URL('../public/bookkeeping/candles.js',import.meta.url),'utf8'));
   w.__chartCalls=[];
@@ -44,6 +49,26 @@ test('legend toggles drive the shared chart payload', () => {
     assert.equal(f.button('income').getAttribute('aria-pressed'), 'false');
     assert.equal(f.w.__chartCalls.at(-1).series.join(','), 'expense,cumulative');
     assert.equal(f.$('billing-charts').querySelector('.bk-chart-legend').textContent, f.$('billing-charts').querySelector('.bk-chart-legend').textContent.trim());
+  } finally { f.dom.window.close(); }
+});
+
+test('weekday panel shows seven bars, the peak day and workday/weekend averages', () => {
+  const f = fixture();
+  try {
+    const host = f.$('weekday-chart');
+    assert.equal(host.querySelectorAll('.bk-weekday-col').length, 7);
+    assert.equal(host.querySelectorAll('.bk-weekday-col.is-weekend').length, 2);
+    assert.match(host.querySelector('.bk-weekday-peak').textContent, /峰值：周一（23%）/);
+    assert.ok(host.querySelector('.bk-weekday-col.is-peak'));
+    assert.match(host.textContent, /工作日日均: CNY 12\.20/);
+    assert.match(host.textContent, /周末日均: CNY 19\.00/);
+    assert.match(host.querySelector('.bk-weekday-bars').getAttribute('aria-label'), /周一 23%.*周日 18%/);
+    f.state.analysis.weekday = null;
+    f.controller.render();
+    assert.match(host.textContent, /缺少历史汇率/);
+    f.state.analysis.weekday = { days: [], total: 0, peak: null, workdayAvg: 0, weekendAvg: 0 };
+    f.controller.render();
+    assert.match(host.textContent, /暂无消费记录/);
   } finally { f.dom.window.close(); }
 });
 

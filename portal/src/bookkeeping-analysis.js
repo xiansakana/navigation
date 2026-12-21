@@ -28,6 +28,24 @@ function series(entries, month, today, filter={}) {
   }
   return {granularity,points:result};
 }
+const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+function weekdaySpending(entries) {
+  const raw = new Array(7).fill(0), counts = new Array(7).fill(0);
+  const indexOf = date => (new Date(date.slice(0, 10) + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  for (const day of summarize(entries).days) raw[indexOf(day.date)] += day.expense;
+  for (const entry of entries) {
+    if (isBalanceOnlyEntry(entry)) continue;
+    const contributes = ['支出', '已报销', '退款入账', '报销入账'].includes(entry.type) || Number(entry.fee || 0) > 0;
+    if (contributes) counts[indexOf(entry.date)]++;
+  }
+  const days = raw.map((value, i) => ({ weekday: i + 1, label: WEEKDAY_LABELS[i], expense: rounded(Math.max(0, value)), net: rounded(value), count: counts[i], share: 0 }));
+  const total = rounded(days.reduce((sum, day) => sum + day.expense, 0));
+  for (const day of days) day.share = total > 0 ? rounded(day.expense / total) : 0;
+  const top = days.reduce((best, day) => day.expense > best.expense ? day : best, days[0]);
+  const workdayTotal = rounded(days.slice(0, 5).reduce((sum, day) => sum + day.expense, 0));
+  const weekendTotal = rounded(days.slice(5).reduce((sum, day) => sum + day.expense, 0));
+  return { days, total, peak: top.expense > 0 ? { weekday: top.weekday, label: top.label, share: top.share } : null, workdayAvg: rounded(workdayTotal / 5), weekendAvg: rounded(weekendTotal / 2) };
+}
 function conversion(entries, rates) {
   const missing=[...new Set(entries.filter(e=>e.fxMissing || (!Number.isFinite(e.cnyAmount) && (!Number.isFinite(Number(rates[e.currency]))||rates[e.currency]<=0))).map(e=>e.currency))];
   return {missing,entries:missing.length?[]:entries.map(e=>({...e,currency:'CNY',amount:Number.isFinite(e.cnyAmount)?e.cnyAmount:rounded(e.amount*rates[e.currency]),fee:Number.isFinite(e.cnyFee)?e.cnyFee:rounded((e.fee||0)*rates[e.currency])}))};
@@ -99,5 +117,5 @@ export function analyzeBookkeeping(entries, allEntries, accounts, settings, filt
     insights.push({currency,count:entries.length,...t,topCategory:lead||null,share:lead && positive?lead.amount/positive:0,comparison:change===null?null:{month:previous,expense:prev.expense,change},budget,suggestions});
   }
   const asset=accounts?assetTrends(accounts,assetEntries,today,rates,filter):null;
-  return {billing:{...series(converted.entries,month,today,filter),missingCurrencies:converted.missing},equivalentSummary:summary,insights,asset,rates,conversionNote:'账单按日期的历史参考汇率折算 CNY；非报价日或尚未发布的日期使用此前最近已发布报价日，最多回溯 14 天；筛选货币仍指原始账单币种。',comparisonNote:!month?'周、年和自定义范围不直接计算整月环比，可选择完整月份进行比较。':month===today.slice(0,7)?'本月尚未结束，不与完整上月直接比较。':filter.day||filter.flow||filter.through?'当前为穿透筛选，不计算整月环比。':'环比基于相同筛选范围的上一完整月份；缺少上月支出时不计算。'};
+  return {billing:{...series(converted.entries,month,today,filter),missingCurrencies:converted.missing},weekday:converted.missing.length?null:weekdaySpending(converted.entries),equivalentSummary:summary,insights,asset,rates,conversionNote:'账单按日期的历史参考汇率折算 CNY；非报价日或尚未发布的日期使用此前最近已发布报价日，最多回溯 14 天；筛选货币仍指原始账单币种。',comparisonNote:!month?'周、年和自定义范围不直接计算整月环比，可选择完整月份进行比较。':month===today.slice(0,7)?'本月尚未结束，不与完整上月直接比较。':filter.day||filter.flow||filter.through?'当前为穿透筛选，不计算整月环比。':'环比基于相同筛选范围的上一完整月份；缺少上月支出时不计算。'};
 }

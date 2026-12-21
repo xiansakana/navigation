@@ -31,6 +31,25 @@ test('billing trends reconcile refunds and fees, zero-fill days, and combine cur
   assert.equal(result.insights.find(i=>i.currency==='CNY').net,37);assert.equal(result.asset,null);
   assert.equal(result.insights[0].comparison,null);
 });
+test('weekday spending buckets CNY-equivalent expenses, flags the peak and separates workday/weekend averages',()=>{
+  const entries=[
+    e('支出',50,{date:'2026-10-12T12:00:00'}),e('支出',30,{date:'2026-10-13T12:00:00'}),e('退款入账',10,{date:'2026-10-13T12:00:00'}),
+    e('支出',3,{date:'2026-10-17T12:00:00',currency:'USD',cnyAmount:20,cnyFee:0}),e('支出',10,{date:'2026-10-18T12:00:00'}),
+    e('转账',100,{date:'2026-10-14T12:00:00',fee:2}),e('收入',500,{date:'2026-10-15T12:00:00'}),e('历史余额基准',99,{date:'2026-10-16T12:00:00'})
+  ];
+  const result=analyzeBookkeeping(entries,entries,null,settings,{},day,{CNY:1,USD:7});
+  const weekday=result.weekday;
+  assert.deepEqual(weekday.days.map(d=>d.label),['周一','周二','周三','周四','周五','周六','周日']);
+  assert.deepEqual(weekday.days.map(d=>d.expense),[50,20,2,0,0,20,10]);
+  assert.deepEqual(weekday.days.map(d=>d.count),[1,2,1,0,0,1,1]);
+  assert.equal(weekday.total,102);
+  assert.equal(weekday.days[0].share,0.49);assert.equal(weekday.days[5].share,0.2);
+  assert.deepEqual(weekday.peak,{weekday:1,label:'周一',share:0.49});
+  assert.equal(weekday.workdayAvg,14.4);assert.equal(weekday.weekendAvg,15);
+  const empty=analyzeBookkeeping([],[],null,settings,{},day);
+  assert.equal(empty.weekday.total,0);assert.equal(empty.weekday.peak,null);
+  assert.ok(empty.weekday.days.every(d=>d.share===0));
+});
 test('complete month comparison uses matching book scope and partial category views do not claim total budget',()=>{
   const prior=[e('支出',40,{date:'2026-09-10T12:00:00',book:'个人'}),e('支出',1000,{date:'2026-09-10T12:00:00',book:'其他'})];
   const current=[e('支出',80,{book:'个人'})];
@@ -60,7 +79,7 @@ test('historical cross-currency internal transfers cancel principal, while exter
 });
 test('missing FX blocks equivalent totals and asset curves rather than silently dropping foreign currencies',()=>{
   const entries=[e('支出',3,{currency:'USD'})],accounts=[{id:'a',currency:'USD',balance:10,included:true}];
-  const result=analyzeBookkeeping(entries,entries,accounts,settings,{},day,{CNY:1});assert.deepEqual(result.billing.points,[]);assert.deepEqual(result.billing.missingCurrencies,['USD']);assert.deepEqual(result.asset.points,[]);assert.deepEqual(result.asset.missingCurrencies,['USD']);
+  const result=analyzeBookkeeping(entries,entries,accounts,settings,{},day,{CNY:1});assert.deepEqual(result.billing.points,[]);assert.deepEqual(result.billing.missingCurrencies,['USD']);assert.deepEqual(result.asset.points,[]);assert.deepEqual(result.asset.missingCurrencies,['USD']);assert.equal(result.weekday,null);
 });
 test('actual cross-currency destination amounts and linked adjustments reverse exactly',()=>{
   const result=assetTrends([{id:'a',currency:'CNY',balance:70,included:true},{id:'b',currency:'USD',balance:10,included:true}],[e('转账',70,{accountId:'a',toAccountId:'b',toAmount:9,fee:1}),e('余额调整',-5,{accountId:'a'})],day,{CNY:1,USD:7});
