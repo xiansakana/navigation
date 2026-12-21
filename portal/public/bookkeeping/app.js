@@ -56,6 +56,14 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     const accountCurrency = $('asset-currency')?.value || '';
     if (accountCurrency) url.searchParams.set('accountCurrency', accountCurrency); else url.searchParams.delete('accountCurrency');
     if ($('salary-only')?.checked) url.searchParams.set('salaryOnly', '1'); else url.searchParams.delete('salaryOnly');
+    if ($('weekday-ignore-large')?.checked) {
+      url.searchParams.set('weekdayIgnore', '1');
+      const threshold = $('weekday-threshold')?.value || '';
+      if (threshold && Number(threshold) > 0) url.searchParams.set('weekdayThreshold', threshold); else url.searchParams.delete('weekdayThreshold');
+    } else {
+      url.searchParams.delete('weekdayIgnore');
+      url.searchParams.delete('weekdayThreshold');
+    }
     history.replaceState(null, '', url);
   }
   function showError(message) { const node = $('error'); node.textContent = message; node.classList.remove('hidden'); }
@@ -78,7 +86,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     return list.map(x => '<button class="bk-category bk-category-drill"'+analysis.attr({category:x.category,currency:equivalent?$('currency').value:x.currency,flow})+'><div class="bk-category-title"><span>' + esc(x.category) + ' <small class="bk-muted">' + esc(x.currency) + '</small>'+(flow==='income'?'<small> · '+x.count+' 笔 · '+(x.amount>0?(x.amount/(totals[x.currency]||1)*100).toFixed(1)+'%':'冲减')+'</small>':'')+'</span>' + m(x.amount,x.currency) + '</div><div class="bk-bar"><span style="width:' + Math.max(0,Math.min(100,x.amount/(totals[x.currency] || 1)*100)) + '%"></span></div></button>').join('') || '<p class="bk-empty">'+(flow==='income'?'暂无非零分类收入':'暂时没有支出记录')+'</p>';
   }
 
-  const epoch = window.__bookkeepingViewEpoch || 'vue-shell-5';
+  const epoch = window.__bookkeepingViewEpoch || 'vue-shell-6';
   let viewModule;
   try {
     viewModule = await import('../generated/bookkeeping-app-view.js?epoch=' + encodeURIComponent(epoch));
@@ -499,6 +507,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     clearTimeout(searchTimer);
     for(const id of ['book','currency','type','category','account','search','asset-currency'])if($(id))$(id).value='';
     if($('salary-only'))$('salary-only').checked=false;
+    if($('weekday-ignore-large')){$('weekday-ignore-large').checked=false;if($('weekday-threshold'))$('weekday-threshold').value='1000';analysis.syncWeekdayFilter();}
     periods.choose('all');
   };
   $('all-dates').onclick=()=>periods.choose('all'); $('more').onclick=()=>load(true);
@@ -646,6 +655,12 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       if (initialParams.get('currency')) $('currency').value = initialParams.get('currency');
       if (initialParams.get('accountCurrency') && $('asset-currency')) $('asset-currency').value = initialParams.get('accountCurrency');
       if (initialParams.get('salaryOnly') === '1' && $('salary-only')) $('salary-only').checked = true;
+      if ($('weekday-ignore-large') && (initialParams.get('weekdayIgnore') === '1' || initialParams.get('weekdayThreshold'))) {
+        $('weekday-ignore-large').checked = true;
+        const threshold = Number(initialParams.get('weekdayThreshold'));
+        if (Number.isFinite(threshold) && threshold > 0) $('weekday-threshold').value = String(threshold);
+        analysis.syncWeekdayFilter();
+      }
       populate('type',[...types,'余额调整'],'所有类型');$('month').value=now().slice(0,7);
       $('extra-filters').open = window.innerWidth > 760;
       for(const [id,p] of [['add-entry','entries:edit'],['add-account','accounts:edit'],['settings','settings:edit'],['import-label','import:edit'],['snapshot-label','accounts:edit'],['export','export:view'],['import-shortcut','import:edit']])$(id).classList.toggle('hidden',!can(p));

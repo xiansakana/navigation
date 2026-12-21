@@ -75,4 +75,7 @@ test('the Vue shell mounts the weekday spending panel',()=>{
   // invisible in production after the shell renders.
   const source=fs.readFileSync(new URL('../src/client/bookkeeping-app-view.ts',import.meta.url),'utf8');
   assert.match(source,/id: 'weekday-chart'/);
+  assert.match(source,/id: 'weekday-ignore-large'/);
+  assert.match(source,/id: 'weekday-threshold'/);
+  assert.match(source,/id: 'weekday-threshold-hint'/);
 });

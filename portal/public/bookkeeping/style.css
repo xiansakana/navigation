@@ -171,4 +171,11 @@
 .bk-weekday-averages { display:flex; gap:12px; flex-wrap:wrap; margin-top:14px; }
 .bk-weekday-averages span { flex:1 1 180px; padding:10px 14px; border:1px solid var(--border); border-radius:12px; background:var(--hover-bg); color:var(--muted); font-size:13px; }
 .bk-weekday-averages [data-money] { color:var(--text); font-size:15px; font-weight:700; }
+.bk-weekday-controls { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; margin:12px 0 4px; }
+.bk-weekday-threshold { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:13px; }
+.bk-weekday-threshold input { width:108px; padding:7px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--text); font:inherit; }
+.bk-weekday-threshold input:disabled { opacity:.5; }
+.bk-weekday-threshold input:focus-visible { outline:2px solid var(--bk-gold); outline-offset:2px; }
+.bk-weekday-controls>.bk-muted { flex-basis:100%; margin:0; font-size:12px; }
+.bk-weekday-filter-note { margin:10px 0 0; padding:8px 12px; border-radius:10px; background:rgba(244,189,66,.12); color:var(--text); font-size:12px; }
 @media(max-width:760px) { .bk-weekday-bars { gap:4px; height:180px; } .bk-weekday-share,.bk-weekday-label { font-size:11px; } }

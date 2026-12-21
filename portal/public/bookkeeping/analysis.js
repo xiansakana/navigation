@@ -10,6 +10,48 @@
     let assetUnit='day';
     let assetChartRef=null;
     const hiddenBillingSeries=new Set(), billingLines=[{key:'income',label:'收入',color:'var(--green)'},{key:'expense',label:'净支出',color:'var(--red)'},{key:'cumulative',label:'累计账单结余',color:'#d89812'}];
+    let weekdayThresholdTimer=null, weekdayPending=null;
+    const weekdayIgnore=$('weekday-ignore-large'), weekdayThreshold=$('weekday-threshold'), weekdayHint=$('weekday-threshold-hint');
+    function weekdayThresholdValue(){
+      if(!weekdayIgnore?.checked)return '';
+      const value=Number(weekdayThreshold?.value);
+      return Number.isFinite(value)&&value>0?String(value):'';
+    }
+    function syncWeekdayControls(){
+      if(!weekdayIgnore||!weekdayThreshold)return;
+      weekdayThreshold.disabled=!weekdayIgnore.checked;
+      if(!weekdayHint)return;
+      const value=Number(weekdayThreshold.value);
+      if(!weekdayIgnore.checked)weekdayHint.textContent='开启后，单笔 CNY 等效支出 ≥ 阈值的账单不计入本图。';
+      else if(!(Number.isFinite(value)&&value>0))weekdayHint.textContent='请输入大于 0 的阈值金额。';
+      else weekdayHint.textContent='单笔 CNY 等效支出 ≥ ¥'+value.toLocaleString('zh-CN')+' 的账单不计入本图。';
+    }
+    function applyWeekdayFilter(){
+      syncWeekdayControls();
+      const next=weekdayThresholdValue(), threshold=Number(getState()?.analysis?.weekday?.threshold||0), applied=threshold>0?String(threshold):'';
+      if(next===applied||weekdayPending===next)return;
+      weekdayPending=next;
+      clearFocus();
+      load();
+    }
+    if(weekdayIgnore&&weekdayThreshold){
+      weekdayIgnore.addEventListener('change',()=>{
+        if(weekdayIgnore.checked&&!(Number(weekdayThreshold.value)>0))weekdayThreshold.value='1000';
+        clearTimeout(weekdayThresholdTimer);
+        applyWeekdayFilter();
+      });
+      weekdayThreshold.addEventListener('input',()=>{
+        if(!weekdayIgnore.checked)return;
+        clearTimeout(weekdayThresholdTimer);
+        weekdayThresholdTimer=setTimeout(applyWeekdayFilter,450);
+      });
+      weekdayThreshold.addEventListener('change',()=>{
+        if(!weekdayIgnore.checked)return;
+        clearTimeout(weekdayThresholdTimer);
+        applyWeekdayFilter();
+      });
+    }
+    syncWeekdayControls();
     $('asset-overview-charts').addEventListener('click',event=>{
       const unitButton=event.target.closest('[data-asset-unit]');
       if(unitButton){
@@ -131,14 +173,18 @@
     }
     function renderWeekday() {
       const host=$('weekday-chart');if(!host)return;
+      weekdayPending=null;syncWeekdayControls();
       const weekday=getState()?.analysis?.weekday;
       if(!weekday){host.innerHTML='<p class="bk-empty">缺少历史汇率，暂不能汇总 CNY 星期消费。</p>';return;}
-      if(!weekday.total){host.innerHTML='<p class="bk-empty">当前筛选范围暂无消费记录</p>';return;}
+      const threshold=Number(weekday.threshold||0), ignored=Number(weekday.ignored||0);
+      const filterNote=threshold>0?'<p class="bk-weekday-filter-note">'+(ignored>0?'已忽略 '+ignored+' 笔单笔 ≥ '+money(threshold,'CNY')+' 的支出':'阈值 '+money(threshold,'CNY')+' 下没有需要忽略的大额支出')+'</p>':'';
+      if(!weekday.total){host.innerHTML='<p class="bk-empty">当前筛选范围暂无消费记录</p>'+filterNote;return;}
       const percent=value=>(value*100).toFixed(0)+'%';
       const max=Math.max(...weekday.days.map(day=>day.share));
-      const summary=weekday.days.map(day=>day.label+' '+percent(day.share)).join('，')+'；工作日日均 '+money(weekday.workdayAvg,'CNY')+'（'+weekday.workdayDays+' 天），周末日均 '+money(weekday.weekendAvg,'CNY')+'（'+weekday.weekendDays+' 天）';
+      const summary=weekday.days.map(day=>day.label+' '+percent(day.share)).join('，')+'；工作日日均 '+money(weekday.workdayAvg,'CNY')+'（'+weekday.workdayDays+' 天），周末日均 '+money(weekday.weekendAvg,'CNY')+'（'+weekday.weekendDays+' 天）'+(threshold>0?'；已忽略 '+ignored+' 笔单笔 ≥ '+money(threshold,'CNY')+' 的支出':'');
       host.innerHTML='<div class="bk-weekday">'
         +(weekday.peak?'<p class="bk-weekday-peak">峰值：'+esc(weekday.peak.label)+'（'+percent(weekday.peak.share)+'）</p>':'')
+        +filterNote
         +'<div class="bk-weekday-bars" role="img" aria-label="'+esc(summary)+'">'+weekday.days.map(day=>{
           const isPeak=weekday.peak&&weekday.peak.weekday===day.weekday;
           const height=max>0?day.share/max*100:0;
@@ -213,6 +259,6 @@
       $('billing-charts').innerHTML=(!billing?'':billing.missingCurrencies.length?'<p class="bk-empty">缺少 '+esc(billing.missingCurrencies.join('、'))+' 汇率，暂不能汇总 CNY 走势。</p>':chart(billing.points,billingLines,'CNY 等效总收支走势',billing.granularity,true))+(excluded?'<p class="bk-muted">统计已排除社保公积金等分组中的 '+excluded+' 个账户。</p>':'');
       if(billing&&!billing.missingCurrencies.length&&billing.points.length)mountBilling(billing.points,billing.granularity);
     }
-    return {render,renderAsset,attr,query:()=>({...focus,billingDaily:'1'}),clearFocus,drill};
+    return {render,renderAsset,attr,query:()=>{const threshold=weekdayThresholdValue();return {...focus,billingDaily:'1',...(threshold?{weekdayThreshold:threshold}:{})};},clearFocus,drill,syncWeekdayFilter:syncWeekdayControls};
   };
 })();

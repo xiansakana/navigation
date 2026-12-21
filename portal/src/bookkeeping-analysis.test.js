@@ -54,6 +54,26 @@ test('weekday spending buckets CNY-equivalent expenses, flags the peak and separ
   assert.equal(empty.weekday.workdayDays,0);assert.equal(empty.weekday.weekendDays,0);
   assert.ok(empty.weekday.days.every(d=>d.share===0));
 });
+test('weekday threshold ignores single large expenses without changing the rest of the analysis',()=>{
+  const entries=[
+    e('支出',50,{date:'2026-10-12T12:00:00'}),e('支出',1000,{date:'2026-10-13T12:00:00'}),
+    e('支出',10,{date:'2026-10-17T12:00:00'}),e('支出',5,{date:'2026-10-18T12:00:00'}),e('退款入账',3,{date:'2026-10-18T12:00:00'})
+  ];
+  const filtered=analyzeBookkeeping(entries,entries,null,settings,{weekdayThreshold:'1000'},day,{CNY:1});
+  const wd=filtered.weekday;
+  assert.equal(wd.threshold,1000);assert.equal(wd.ignored,1);
+  assert.deepEqual(wd.days.map(d=>d.expense),[50,0,0,0,0,10,2]);
+  assert.equal(wd.total,62);assert.equal(wd.days[0].share,0.81);
+  assert.deepEqual(wd.peak,{weekday:1,label:'周一',share:0.81});
+  assert.equal(wd.workdayDays,1);assert.equal(wd.workdayAvg,50);assert.equal(wd.weekendDays,2);assert.equal(wd.weekendAvg,6);
+  assert.equal(wd.days[1].count,0);
+  // The threshold is inclusive and only affects the weekday chart.
+  assert.equal(filtered.equivalentSummary.totals.CNY.expense,1062);
+  const boundary=analyzeBookkeeping(entries,entries,null,settings,{weekdayThreshold:50},day,{CNY:1}).weekday;
+  assert.equal(boundary.ignored,2);assert.equal(boundary.total,12);
+  const invalid=analyzeBookkeeping(entries,entries,null,settings,{weekdayThreshold:'abc'},day,{CNY:1}).weekday;
+  assert.equal(invalid.threshold,0);assert.equal(invalid.ignored,0);assert.equal(invalid.total,1062);
+});
 test('complete month comparison uses matching book scope and partial category views do not claim total budget',()=>{
   const prior=[e('支出',40,{date:'2026-09-10T12:00:00',book:'个人'}),e('支出',1000,{date:'2026-09-10T12:00:00',book:'其他'})];
   const current=[e('支出',80,{book:'个人'})];

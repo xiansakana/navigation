@@ -14,7 +14,7 @@ function fixture() {
     {weekday:3,label:'周三',expense:5,count:1,share:0.05},{weekday:4,label:'周四',expense:4,count:1,share:0.04},
     {weekday:5,label:'周五',expense:11,count:2,share:0.11},{weekday:6,label:'周六',expense:20,count:2,share:0.2},
     {weekday:7,label:'周日',expense:18,count:2,share:0.18}
-  ],total:99,peak:{weekday:1,label:'周一',share:0.23},workdayDays:9,weekendDays:4,workdayAvg:12.2,weekendAvg:19},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
+  ],total:99,peak:{weekday:1,label:'周一',share:0.23},workdayDays:9,weekendDays:4,workdayAvg:12.2,weekendAvg:19,threshold:0,ignored:0},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
   w.HTMLElement.prototype.scrollIntoView=function(){};
   w.eval(fs.readFileSync(new URL('../public/bookkeeping/candles.js',import.meta.url),'utf8'));
   w.__chartCalls=[];
@@ -31,14 +31,15 @@ function fixture() {
   w.eval(fs.readFileSync(new URL('../public/bookkeeping/analysis.js',import.meta.url),'utf8'));
   const money=(amount,currency)=>currency+' '+amount.toFixed(2);
   const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  const controller=w.createBookkeepingAnalysis({$,esc,money,m:(a,c)=>'<span data-money>'+money(a,c)+'</span>',can:()=>true,load(){},tab:name=>drills.push(name),getState:()=>state,periods:{focusDate:data=>drills.push(data),restore(){}}});
+  const loads=[];
+  const controller=w.createBookkeepingAnalysis({$,esc,money,m:(a,c)=>'<span data-money>'+money(a,c)+'</span>',can:()=>true,load(){loads.push('load');},tab:name=>drills.push(name),getState:()=>state,periods:{focusDate:data=>drills.push(data),restore(){}}});
   controller.render();
   // The page now defaults to candlesticks; these cases cover the line view, so
   // switch once here and keep every later render in that mode.
   w.document.querySelector('[data-chart-mode="line"]').click();
   const button=key=>$('billing-charts').querySelector('[data-billing-series="'+key+'"]');
   const toggle=key=>button(key).click();
-  return {dom,w,$,state,controller,button,toggle,drills};
+  return {dom,w,$,state,controller,button,toggle,drills,loads};
 }
 
 test('legend toggles drive the shared chart payload', () => {
@@ -69,6 +70,45 @@ test('weekday panel shows seven bars, the peak day and workday/weekend averages'
     f.state.analysis.weekday = { days: [], total: 0, peak: null, workdayAvg: 0, weekendAvg: 0 };
     f.controller.render();
     assert.match(host.textContent, /暂无消费记录/);
+  } finally { f.dom.window.close(); }
+});
+
+test('the weekday large-expense toggle and threshold drive the query and render ignored count', () => {
+  const f = fixture();
+  try {
+    const ignore = f.$('weekday-ignore-large');
+    const threshold = f.$('weekday-threshold');
+    assert.equal(threshold.disabled, true);
+    ignore.checked = true;
+    ignore.dispatchEvent(new f.w.Event('change'));
+    assert.equal(threshold.disabled, false);
+    assert.equal(threshold.value, '1000');
+    assert.equal(f.loads.length, 1);
+    assert.equal(f.controller.query().weekdayThreshold, '1000');
+    assert.match(f.$('weekday-threshold-hint').textContent, /1,000/);
+
+    f.state.analysis.weekday = { ...f.state.analysis.weekday, threshold: 1000, ignored: 2, total: 62 };
+    f.controller.render();
+    assert.match(f.$('weekday-chart').textContent, /已忽略 2 笔单笔 ≥ CNY 1000\.00 的支出/);
+    assert.match(f.$('weekday-chart').querySelector('.bk-weekday-bars').getAttribute('aria-label'), /已忽略 2 笔/);
+
+    threshold.value = '2000';
+    threshold.dispatchEvent(new f.w.Event('change'));
+    assert.equal(f.loads.length, 2);
+    assert.equal(f.controller.query().weekdayThreshold, '2000');
+
+    // Pending threshold is cleared after the next state arrives; unchanged edits do not reload.
+    f.state.analysis.weekday = { ...f.state.analysis.weekday, threshold: 2000, ignored: 0 };
+    f.controller.render();
+    threshold.dispatchEvent(new f.w.Event('change'));
+    assert.equal(f.loads.length, 2);
+    assert.match(f.$('weekday-chart').textContent, /阈值 CNY 2000\.00 下没有需要忽略的大额支出/);
+
+    ignore.checked = false;
+    ignore.dispatchEvent(new f.w.Event('change'));
+    assert.equal(f.loads.length, 3);
+    assert.equal(f.controller.query().weekdayThreshold, undefined);
+    assert.equal(threshold.disabled, true);
   } finally { f.dom.window.close(); }
 });
 

@@ -294,6 +294,11 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
     h('article', { class: 'bk-panel bk-analysis-panel' }, [
       h('h2', null, '星期消费分布'),
       h('p', { class: 'bk-muted' }, '按账单日期的周一至周日汇总 CNY 等效净支出；退款与报销冲减后为负的星期按 0 计。占比按正向消费计算，日均按筛选范围内有消费的工作日/周末天数计算。'),
+      h('div', { class: 'bk-weekday-controls' }, [
+        h('label', { class: 'bk-check' }, [h('input', { type: 'checkbox', id: 'weekday-ignore-large' }), '忽略大额支出']),
+        h('label', { class: 'bk-weekday-threshold' }, ['单笔 ≥ ¥ ', h('input', { type: 'number', id: 'weekday-threshold', min: '0', step: '100', value: '1000', inputmode: 'decimal', 'aria-label': '大额支出阈值（元）', disabled: true }), ' 元']),
+        h('span', { class: 'bk-muted', id: 'weekday-threshold-hint' }, '开启后，单笔 CNY 等效支出 ≥ 阈值的账单不计入本图。')
+      ]),
       h('div', { id: 'weekday-chart' })
     ]),
     h('div', { class: 'bk-two-col' }, [
