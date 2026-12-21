@@ -769,3 +769,13 @@ PY
 **修复**：改为按筛选范围内**实际有消费的日期**去重计数（`activeDays`），`workdayAvg = 工作日净支出 / workdayDays`、`weekendAvg = 周末净支出 / weekendDays`，并把天数显示在 UI 与 aria-label。测试验证 3 个工作日 + 2 个周末日的样例得到 24 / 15，而不是 14.4 / 15。
 
 **教训**：① 凡「日均/周均/月均」类指标，分子筛选后还要检查分母是否跟着范围变化；② 分母写死 5/2 只有在严格单周筛选下才成立，跨周必须按实际天数；③ 把分母（天数）直接展示出来，用户能自行核对口径，也便于发现异常放大。
+
+## 2026-12-22 · Vue 静态 vnode 的 value/disabled 覆盖阈值输入框
+
+**现象**：给星期消费分布加大额阈值输入后，在浏览器把 1000 改成 500，图表和提示显示服务端已按 ¥500 计算，但输入框又弹回 `1000`，下方提示也回到 ¥1,000，前后端口径不一致。
+
+**根因**：`bookkeeping-app-view.ts` 用 `h('input', { value: '1000', disabled: true, ... })` 写死了默认值和禁用态。Vue 重渲染（如加载状态/周期切换）时把这些 vnode props 重新写回 DOM，覆盖控制器用 `input.value` 和 `input.disabled` 做的命令式修改。同 `period-kind` 注释里记录的 Vue 模板覆盖问题。
+
+**修复**：Vue 侧移除 `value` 与 `disabled` 两个 prop，只保留 `type/min/step/aria-label` 等静态属性；初始值和禁用态由 `analysis.js` 的 `syncWeekdayControls()` 统一控制（空值时设 1000）。`bookkeeping-periods.test.js` 增加断言禁止模板再写 `value:`/`disabled:`。
+
+**教训**：① 在 Vue/React 挂载的静态壳里，凡由原生 JS 命令式维护的 `value`/`checked`/`disabled`，组件 vnode 不能再写死同名 prop，否则重渲染必回滚；② 浏览器验证必须实际改输入值并对比输入框、提示、服务端结果三者一致，不能只点一下开关；③ 这类回滚 jsdom 单测常看不出来（没有重渲染），要加源码断言 + 生产浏览器复验。

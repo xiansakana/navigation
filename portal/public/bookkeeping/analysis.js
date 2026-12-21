@@ -51,6 +51,7 @@
         applyWeekdayFilter();
       });
     }
+    if(weekdayThreshold&&!weekdayThreshold.value)weekdayThreshold.value='1000';
     syncWeekdayControls();
     $('asset-overview-charts').addEventListener('click',event=>{
       const unitButton=event.target.closest('[data-asset-unit]');

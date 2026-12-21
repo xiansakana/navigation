@@ -78,4 +78,8 @@ test('the Vue shell mounts the weekday spending panel',()=>{
   assert.match(source,/id: 'weekday-ignore-large'/);
   assert.match(source,/id: 'weekday-threshold'/);
   assert.match(source,/id: 'weekday-threshold-hint'/);
+  // The controller owns the input's value/disabled state; static vnode props here
+  // would reset them whenever Vue re-renders the shell.
+  assert.doesNotMatch(source,/id: 'weekday-threshold'[^\n]*value:/);
+  assert.doesNotMatch(source,/id: 'weekday-threshold'[^\n]*disabled:/);
 });
