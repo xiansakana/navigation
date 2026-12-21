@@ -42,12 +42,16 @@ test('weekday spending buckets CNY-equivalent expenses, flags the peak and separ
   assert.deepEqual(weekday.days.map(d=>d.label),['周一','周二','周三','周四','周五','周六','周日']);
   assert.deepEqual(weekday.days.map(d=>d.expense),[50,20,2,0,0,20,10]);
   assert.deepEqual(weekday.days.map(d=>d.count),[1,2,1,0,0,1,1]);
+  assert.deepEqual(weekday.days.map(d=>d.activeDays),[1,1,1,0,0,1,1]);
   assert.equal(weekday.total,102);
   assert.equal(weekday.days[0].share,0.49);assert.equal(weekday.days[5].share,0.2);
   assert.deepEqual(weekday.peak,{weekday:1,label:'周一',share:0.49});
-  assert.equal(weekday.workdayAvg,14.4);assert.equal(weekday.weekendAvg,15);
+  // Averages divide by the days actually present in the filtered range, not a fixed 5/2.
+  assert.equal(weekday.workdayDays,3);assert.equal(weekday.weekendDays,2);
+  assert.equal(weekday.workdayAvg,24);assert.equal(weekday.weekendAvg,15);
   const empty=analyzeBookkeeping([],[],null,settings,{},day);
   assert.equal(empty.weekday.total,0);assert.equal(empty.weekday.peak,null);
+  assert.equal(empty.weekday.workdayDays,0);assert.equal(empty.weekday.weekendDays,0);
   assert.ok(empty.weekday.days.every(d=>d.share===0));
 });
 test('complete month comparison uses matching book scope and partial category views do not claim total budget',()=>{

@@ -136,7 +136,7 @@
       if(!weekday.total){host.innerHTML='<p class="bk-empty">当前筛选范围暂无消费记录</p>';return;}
       const percent=value=>(value*100).toFixed(0)+'%';
       const max=Math.max(...weekday.days.map(day=>day.share));
-      const summary=weekday.days.map(day=>day.label+' '+percent(day.share)).join('，')+'；工作日日均 '+money(weekday.workdayAvg,'CNY')+'，周末日均 '+money(weekday.weekendAvg,'CNY');
+      const summary=weekday.days.map(day=>day.label+' '+percent(day.share)).join('，')+'；工作日日均 '+money(weekday.workdayAvg,'CNY')+'（'+weekday.workdayDays+' 天），周末日均 '+money(weekday.weekendAvg,'CNY')+'（'+weekday.weekendDays+' 天）';
       host.innerHTML='<div class="bk-weekday">'
         +(weekday.peak?'<p class="bk-weekday-peak">峰值：'+esc(weekday.peak.label)+'（'+percent(weekday.peak.share)+'）</p>':'')
         +'<div class="bk-weekday-bars" role="img" aria-label="'+esc(summary)+'">'+weekday.days.map(day=>{
@@ -147,7 +147,7 @@
             +'<div class="bk-weekday-track"><div class="bk-weekday-bar" style="height:'+height.toFixed(1)+'%"></div></div>'
             +'<span class="bk-weekday-label">'+esc(day.label)+'</span></div>';
         }).join('')+'</div>'
-        +'<div class="bk-weekday-averages"><span>工作日日均: '+m(weekday.workdayAvg,'CNY')+'</span><span>周末日均: '+m(weekday.weekendAvg,'CNY')+'</span></div></div>';
+        +'<div class="bk-weekday-averages"><span>工作日日均: '+m(weekday.workdayAvg,'CNY')+'（'+weekday.workdayDays+' 天）</span><span>周末日均: '+m(weekday.weekendAvg,'CNY')+'（'+weekday.weekendDays+' 天）</span></div></div>';
     }
     function render() {
       const analysis=getState()?.analysis;if(!analysis){for(const id of ['spending-insights','billing-charts','weekday-chart','asset-overview-charts'])$(id).innerHTML='';$('asset-overview').classList.add('hidden');return;}

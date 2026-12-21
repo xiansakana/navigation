@@ -293,7 +293,7 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
     ]),
     h('article', { class: 'bk-panel bk-analysis-panel' }, [
       h('h2', null, '星期消费分布'),
-      h('p', { class: 'bk-muted' }, '按账单日期的周一至周日汇总 CNY 等效净支出；退款与报销冲减后为负的星期按 0 计。占比按正向消费计算，日均按 5 个工作日和 2 个周末日计算。'),
+      h('p', { class: 'bk-muted' }, '按账单日期的周一至周日汇总 CNY 等效净支出；退款与报销冲减后为负的星期按 0 计。占比按正向消费计算，日均按筛选范围内有消费的工作日/周末天数计算。'),
       h('div', { id: 'weekday-chart' })
     ]),
     h('div', { class: 'bk-two-col' }, [

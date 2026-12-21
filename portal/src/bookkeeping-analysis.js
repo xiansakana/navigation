@@ -30,21 +30,28 @@ function series(entries, month, today, filter={}) {
 }
 const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 function weekdaySpending(entries) {
-  const raw = new Array(7).fill(0), counts = new Array(7).fill(0);
+  const raw = new Array(7).fill(0), counts = new Array(7).fill(0), activeDays = new Array(7).fill(0);
   const indexOf = date => (new Date(date.slice(0, 10) + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  for (const day of summarize(entries).days) raw[indexOf(day.date)] += day.expense;
+  const daily = summarize(entries).days;
+  for (const day of daily) {
+    const index = indexOf(day.date);
+    raw[index] += day.expense;
+    if (day.expense > 0) activeDays[index]++;
+  }
   for (const entry of entries) {
     if (isBalanceOnlyEntry(entry)) continue;
     const contributes = ['支出', '已报销', '退款入账', '报销入账'].includes(entry.type) || Number(entry.fee || 0) > 0;
     if (contributes) counts[indexOf(entry.date)]++;
   }
-  const days = raw.map((value, i) => ({ weekday: i + 1, label: WEEKDAY_LABELS[i], expense: rounded(Math.max(0, value)), net: rounded(value), count: counts[i], share: 0 }));
+  const days = raw.map((value, i) => ({ weekday: i + 1, label: WEEKDAY_LABELS[i], expense: rounded(Math.max(0, value)), net: rounded(value), count: counts[i], activeDays: activeDays[i], share: 0 }));
   const total = rounded(days.reduce((sum, day) => sum + day.expense, 0));
   for (const day of days) day.share = total > 0 ? rounded(day.expense / total) : 0;
   const top = days.reduce((best, day) => day.expense > best.expense ? day : best, days[0]);
   const workdayTotal = rounded(days.slice(0, 5).reduce((sum, day) => sum + day.expense, 0));
   const weekendTotal = rounded(days.slice(5).reduce((sum, day) => sum + day.expense, 0));
-  return { days, total, peak: top.expense > 0 ? { weekday: top.weekday, label: top.label, share: top.share } : null, workdayAvg: rounded(workdayTotal / 5), weekendAvg: rounded(weekendTotal / 2) };
+  const workdayDays = activeDays.slice(0, 5).reduce((sum, value) => sum + value, 0);
+  const weekendDays = activeDays.slice(5).reduce((sum, value) => sum + value, 0);
+  return { days, total, peak: top.expense > 0 ? { weekday: top.weekday, label: top.label, share: top.share } : null, workdayDays, weekendDays, workdayAvg: workdayDays ? rounded(workdayTotal / workdayDays) : 0, weekendAvg: weekendDays ? rounded(weekendTotal / weekendDays) : 0 };
 }
 function conversion(entries, rates) {
   const missing=[...new Set(entries.filter(e=>e.fxMissing || (!Number.isFinite(e.cnyAmount) && (!Number.isFinite(Number(rates[e.currency]))||rates[e.currency]<=0))).map(e=>e.currency))];

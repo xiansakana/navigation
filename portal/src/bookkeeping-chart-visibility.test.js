@@ -14,7 +14,7 @@ function fixture() {
     {weekday:3,label:'周三',expense:5,count:1,share:0.05},{weekday:4,label:'周四',expense:4,count:1,share:0.04},
     {weekday:5,label:'周五',expense:11,count:2,share:0.11},{weekday:6,label:'周六',expense:20,count:2,share:0.2},
     {weekday:7,label:'周日',expense:18,count:2,share:0.18}
-  ],total:99,peak:{weekday:1,label:'周一',share:0.23},workdayAvg:12.2,weekendAvg:19},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
+  ],total:99,peak:{weekday:1,label:'周一',share:0.23},workdayDays:9,weekendDays:4,workdayAvg:12.2,weekendAvg:19},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
   w.HTMLElement.prototype.scrollIntoView=function(){};
   w.eval(fs.readFileSync(new URL('../public/bookkeeping/candles.js',import.meta.url),'utf8'));
   w.__chartCalls=[];
@@ -60,8 +60,8 @@ test('weekday panel shows seven bars, the peak day and workday/weekend averages'
     assert.equal(host.querySelectorAll('.bk-weekday-col.is-weekend').length, 2);
     assert.match(host.querySelector('.bk-weekday-peak').textContent, /峰值：周一（23%）/);
     assert.ok(host.querySelector('.bk-weekday-col.is-peak'));
-    assert.match(host.textContent, /工作日日均: CNY 12\.20/);
-    assert.match(host.textContent, /周末日均: CNY 19\.00/);
+    assert.match(host.textContent, /工作日日均: CNY 12\.20（9 天）/);
+    assert.match(host.textContent, /周末日均: CNY 19\.00（4 天）/);
     assert.match(host.querySelector('.bk-weekday-bars').getAttribute('aria-label'), /周一 23%.*周日 18%/);
     f.state.analysis.weekday = null;
     f.controller.render();
