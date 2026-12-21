@@ -291,6 +291,11 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
       h('p', { class: 'bk-muted' }, '收入、净支出和累计账单结余统一按账单日期的历史汇率折算为 CNY 总计。累计结余不等于净资产；点击图中数据点可查看对应账单。'),
       h('div', { id: 'billing-charts' })
     ]),
+    h('article', { class: 'bk-panel bk-analysis-panel' }, [
+      h('h2', null, '星期消费分布'),
+      h('p', { class: 'bk-muted' }, '按账单日期的周一至周日汇总 CNY 等效净支出；退款与报销冲减后为负的星期按 0 计。占比按正向消费计算，日均按 5 个工作日和 2 个周末日计算。'),
+      h('div', { id: 'weekday-chart' })
+    ]),
     h('div', { class: 'bk-two-col' }, [
       h('article', { class: 'bk-panel', id: 'trend-panel' }, [
         h('h2', { id: 'trend-title' }, '每日收支'),

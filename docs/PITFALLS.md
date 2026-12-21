@@ -749,3 +749,13 @@ PY
 **修复**：`72685ea fix(knowledge): keep 503 cooldown per model instead of account-wide`（已部署）：503 恢复为只冷却当前模型，仍保留 5 分钟起步；`generate` 成功后调用 `resetGeminiCooldownStrikes` 清零连续失败次数。`c60f8fc fix(knowledge): pace Gemini generation requests`：同一任务相邻两次生成请求至少间隔 5 秒（`minIntervalMs: 5000`），避免 17 段长视频几十个请求连续打满；单测 12/12，CI 两项均 success。
 
 **教训**：① 「降低发送频率」应该用**模型级退避 + 请求间隔**，不要用账号级熔断，否则会把还能用的备用模型一起锁死；② 503 是否代表整体不可用要通过真实请求验证（文本超时 ≠ 视频不可用，反之亦然）；③ 连续失败计数要在任一阶段成功后就清零，长任务不能等整篇完成才重置。
+
+## 2026-12-21 · 记账统计页新增面板只改 index.html 不生效
+
+**现象**：星期消费统计已提交部署（`21010a5`），统计页在「收支走势」和「每日收支」之间仍然没有新面板；`analysis.js` 里 `#weekday-chart` 的渲染代码存在，但页面上找不到该元素。
+
+**根因**：记账页由 Vue 组件 `portal/src/client/bookkeeping-app-view.ts` 的 `statsView()` 生成，`public/bookkeeping/index.html` 只是启动挂载点；组件挂载后覆盖静态 HTML，所以只在 index.html 加面板会被 Vue 渲染结果抹掉。
+
+**修复**：后续提交补上 `bookkeeping-app-view.ts` 的 `h('article', ... h('div', { id: 'weekday-chart' }))`，并在 `bookkeeping-periods.test.js` 增加源码断言，防止再次只改静态模板。部署脚本会重建 `public/generated`（该目录 gitignore）。
+
+**教训**：① 改记账页 DOM 前先确认是静态 HTML 还是 Vue 挂载覆盖，查 `src/client/bookkeeping-app-view.ts`；② 浏览器验证必须看真实生产页面，单测用 jsdom 加载 index.html 会误报「渲染成功」；③ 新增挂载点要在 Vue 源码测试里加断言，不能只测控制器渲染。

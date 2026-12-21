@@ -68,3 +68,11 @@ test('the Vue shell binds the period kind instead of hardcoding it',()=>{
   assert.match(source,/id: 'period-anchor'[^\n]*value: periodAnchor\.value/);
   assert.match(source,/periodKind\.value === kind \? 'active' : ''/);
 });
+
+test('the Vue shell mounts the weekday spending panel',()=>{
+  // Regression: the controller renders into #weekday-chart, but the Vue shell
+  // owns the stats view markup; adding the panel only to index.html leaves it
+  // invisible in production after the shell renders.
+  const source=fs.readFileSync(new URL('../src/client/bookkeeping-app-view.ts',import.meta.url),'utf8');
+  assert.match(source,/id: 'weekday-chart'/);
+});
