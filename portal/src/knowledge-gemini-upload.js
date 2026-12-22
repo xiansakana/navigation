@@ -6,8 +6,8 @@ const transient = error => error?.code === 'GEMINI_TRANSPORT' || [408, 500, 502,
 const unsigned = value => /^\d+$/.test(value || '') ? Number(value) : NaN;
 
 export async function uploadGeminiFile({ apiKey, file, size, mimeType, signal, send, progress, wait, chunkBytes = chunkTarget }) {
-  const request = (url, stage, options) => send(url, stage, {
-    ...options, signal: AbortSignal.any([signal, AbortSignal.timeout(120000)])
+  const request = (url, stage, options, timeoutMs = 120000) => send(url, stage, {
+    ...options, signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
   });
   let start;
   for (let attempt = 0; ; attempt++) {
@@ -72,6 +72,10 @@ export async function uploadGeminiFile({ apiKey, file, size, mimeType, signal, s
         if (bytes && (await source.read(buffer, 0, bytes, offset)).bytesRead !== bytes) throw new Error('本地原视频长度已变化');
         upper = offset + bytes;
         await progress(stage(offset), percent(offset));
+        // Google confirms only whole granularity chunks (up to 8 MiB here).
+        // On a slow uplink a single chunk can take minutes, so scale the
+        // request timeout with the chunk size instead of cutting it off at 120s.
+        const timeoutMs = Math.max(120000, Math.ceil(bytes / 24576) * 1000 + 30000);
         const response = await request(uploadUrl, '上传视频', {
           method: 'POST', body: buffer, headers: {
             // Fetch sets Content-Length from the byte buffer. Sending it twice
@@ -79,7 +83,7 @@ export async function uploadGeminiFile({ apiKey, file, size, mimeType, signal, s
             'Content-Type': mimeType, 'X-Goog-Upload-Offset': String(offset),
             'X-Goog-Upload-Command': final ? (bytes ? 'upload, finalize' : 'finalize') : 'upload'
           }
-        });
+        }, timeoutMs);
         if (final) {
           try { return (await response.json()).file; }
           catch (error) {
