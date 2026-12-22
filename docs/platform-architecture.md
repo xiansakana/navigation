@@ -84,6 +84,12 @@ node scripts/backup-115.mjs decrypt backup.enc backup.tar.gz /secure/location/.e
 
 `bash scripts/install-navigation-backup.sh` 首次成功备份后安装每12小时任务。ECS 已切换到 PostgreSQL 时，安装脚本使用现有生产备份服务，目录为 `/opt/backups/navigation/postgres`，并将连接参数写入定时任务。已单独完成上传和恢复验证时，可传入 `--verified-receipt <备份目录>/<archive>.115.json` 复用12小时内的成功回执。云端暂不自动删除历史备份，定期检查网盘容量、收据、失败日志与异机恢复。日志失败写 syslog。尚未配置用户的外部告警投递。
 
+### 思源独立异地备份
+
+`scripts/backup-siyuan.sh` 每天 12:00 只生成并保留本地归档；`scripts/backup-siyuan-115.sh` 每天 13:30 错峰上传 115，`install-siyuan-backup-cron.sh` 同时安装这两条 cron。`scripts/backup-115.mjs` 以 `NAVIGATION_BACKUP_PROFILE=siyuan` 使用独立目录 `/115/Siyuan-Backups` 和归档名 `siyuan-workspace-*`，复用 AES-256-GCM、16MiB 分片、逐片 SHA256 校验与 pending 续传；回执记录 `profile`，`download "$receipt"` 自动选择对应目录，navigation 默认行为不变。
+
+思源 profile 上传成功后**保留本地归档**（供分钟级快速回滚，导航 profile 仍删除本地包）；其解密密钥与回执位于 `/opt/backups/siyuan/.encryption-key` 和 `siyuan-workspace-*.tar.gz.115.json`，与导航备份的密钥相互独立，均须另存异机。只有在 115 出现 `state=verified` 的思源回执后，才调低 `SIYUAN_BACKUP_KEEP`（建议至少保留 2 份本地归档）。
+
 ## 首次切换与日常部署
 
 运行部署脚本前先通过可信的软件源准备 Node.js、npm 和 PM2。生产脚本使用 `/opt/navigation-runtime` 中的 Node.js 22；独立部署脚本沿用已安装的 PM2。应用依赖通过各模块的 `package-lock.json` 安装。
