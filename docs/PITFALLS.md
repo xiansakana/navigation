@@ -779,3 +779,17 @@ PY
 **修复**：Vue 侧移除 `value` 与 `disabled` 两个 prop，只保留 `type/min/step/aria-label` 等静态属性；初始值和禁用态由 `analysis.js` 的 `syncWeekdayControls()` 统一控制（空值时设 1000）。`bookkeeping-periods.test.js` 增加断言禁止模板再写 `value:`/`disabled:`。
 
 **教训**：① 在 Vue/React 挂载的静态壳里，凡由原生 JS 命令式维护的 `value`/`checked`/`disabled`，组件 vnode 不能再写死同名 prop，否则重渲染必回滚；② 浏览器验证必须实际改输入值并对比输入框、提示、服务端结果三者一致，不能只点一下开关；③ 这类回滚 jsdom 单测常看不出来（没有重渲染），要加源码断言 + 生产浏览器复验。
+
+## 2026-12-22 · Gemini 上传卡在 0.0/12.2 MiB · 15% 是上行带宽撞上 120s 单块超时
+
+**现象**：知识库任务「真正的贪生忘克，是有条件的」（`bfa6aeea79790591018463fb70f1e8ff`，12782814 B）长期停在 `上传至 Gemini · 0.0/12.2 MiB · 15%`，`heartbeat` 每 20 秒正常更新但已确认字节数始终为 0；块内重试耗尽后 `status=failed`，`error=Gemini 视频上传中断，已尝试断点续传（上传至 Gemini · 0.0/12.2 MiB）。请稍后重试。`。
+
+**根因**：`start` 请求返回 `x-goog-upload-chunk-granularity: 8388608`（8 MiB），Google 只有收到**完整 8 MiB 分块**才确认 `x-goog-upload-size-received`，中断后 `query` 断点仍返回 0。而 ECS 此时上行仅约 63–71 KB/s：经 mihomo 代理（`127.0.0.1:17890` → 德国 trojan 节点 `191.40.25.13:65335`）`ss -ti` 显示 `delivery_rate 357kbps`、重传 400+；`curl -X POST --data-binary @/tmp/up1m https://speed.cloudflare.com/__up` 实测直连 16.5s、走代理 14.8s（约 64–71 KB/s）。8 MiB ÷ 64 KB/s ≈ 128 秒，超过 `knowledge-gemini-upload.js` 对**所有阶段统一**的 `AbortSignal.timeout(120000)`，于是每块都在 120 秒被切断 → query 得 0 → 从第 0 字节重传，死循环。进度百分比 `percent = 15 + floor(29 * bytes / size)`，bytes=0 即显示 15%，所以文案和百分比都不再变化。用真实 Key 复现（`start` + 8 MiB chunk）得到 `START: 200 granularity=8388608`、`CHUNK 8MiB FAILED: TimeoutError ms=120128`，确认不是 API Key 或代理不通。
+
+**修复**：`portal/src/knowledge-gemini-upload.js` 的 `request` 增加 `timeoutMs` 参数（默认仍 120000），分块上传按块长放宽：`Math.max(120000, Math.ceil(bytes / 24576) * 1000 + 30000)`（8 MiB → 371s，按 24 KB/s 兜底留 2 倍余量；上层总租约超时为 120 分钟，安全）。提交 `9e69978` 部署，`knowledge-gemini.test.js` 12/12 通过，CI `Navigation checks` 成功。
+
+**教训**：
+1. 判断"卡住"先看数据库 `navigation.knowledge_documents` 的 `stage/progress/heartbeat/error`：`heartbeat` 持续更新而 `progress` 不变，说明进程活着、卡在某个上游请求里，不是队列停摆。
+2. 大文件上传异常要读 `x-goog-upload-chunk-granularity`，不能想当然把块调小；Google 按 granularity 整块确认，块内超时就永远 0 字节。
+3. 诊断链路：`ss -tnp | grep 17890` 看代理积压、`ss -ti | grep <节点IP>` 看 `delivery_rate/retrans`、1 MiB 实测 `speed.cloudflare.com/__up` 上行速率，再和单次请求超时做除法对比。
+4. 低速上行场景下，流式上传的请求超时必须按分块大小自适应，不能和轻量 JSON 请求共用 120s；同时注意 `15%` 是上传阶段起点而不是"已经传了 15%"。
