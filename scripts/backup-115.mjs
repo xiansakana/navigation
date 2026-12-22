@@ -38,16 +38,32 @@ export async function decryptBackup(input, output, key) {
   }
 }
 
-function backupStorage() {
+const backupProfiles = {
+  navigation: { root: settings => settings.rootPath, archive: /^navigation-[\d-]+\.tar\.gz$/, dir: /^navigation-[\d-]+$/ },
+  siyuan: { root: () => '/115/Siyuan-Backups', archive: /^siyuan-workspace-[\d-]+\.tar\.gz$/, dir: /^siyuan-workspace-[\d-]+$/ }
+};
+const profileName = () => process.env.NAVIGATION_BACKUP_PROFILE || 'navigation';
+
+export function validateBackupPath(profile, rootPath, objectPath) {
+  const target = backupProfiles[profile];
+  if (!target || !objectPath.startsWith(rootPath + '/')) throw new Error('Invalid backup object path');
+  const relative = objectPath.slice(rootPath.length + 1);
+  const slash = relative.indexOf('/');
+  const dir = relative.slice(0, slash), file = relative.slice(slash + 1);
+  if (!target.dir.test(dir) || !/^(?:backup\.tar\.gz\.enc|part-\d{6}\.enc|manifest\.json)$/.test(file)) throw new Error('Invalid backup object path');
+}
+
+function backupStorage(profile = profileName()) {
+  const target = backupProfiles[profile];
+  if (!target) throw new Error('Unknown backup profile');
   const settingsFile = process.env.NAVIGATION_BACKUP_CONFIG || path.join(root, 'data/backup115.json');
   const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
   const config = storageConfig(settings.userId);
   if (!config) throw new Error('Backup 115 account is not configured');
+  const rootPath = target.root(settings);
   // Backup objects cannot address or remove the knowledge-video tree.
   class BackupStorage extends OpenListStorage {
-    validatePath(objectPath) {
-      if (!objectPath.startsWith(this.config.rootPath + '/') || !/^navigation-[\d-]+\/(?:backup\.tar\.gz\.enc|part-\d{6}\.enc|manifest\.json)$/.test(objectPath.slice(this.config.rootPath.length + 1))) throw new Error('Invalid backup object path');
-    }
+    validatePath(objectPath) { return validateBackupPath(profile, rootPath, objectPath); }
     async download(objectPath, range) { return super.download(objectPath, range, AbortSignal.timeout(300000)); }
     async exists(objectPath) {
       this.validatePath(objectPath);
@@ -55,8 +71,9 @@ function backupStorage() {
       return (listing.content || []).find(file => file.name === path.posix.basename(objectPath));
     }
   }
-  if (!/^\/115\/[\w-]+$/.test(settings.rootPath) || settings.rootPath === config.rootPath) throw new Error('Use a dedicated backup directory');
-  return new BackupStorage({ ...config, rootPath: settings.rootPath });
+  if (!/^\/115\/[\w-]+$/.test(rootPath) || rootPath === config.rootPath) throw new Error('Use a dedicated backup directory');
+  if (profile !== 'navigation' && rootPath === settings.rootPath) throw new Error('Use a dedicated backup directory');
+  return new BackupStorage({ ...config, rootPath });
 }
 
 async function* splitEncrypted(source, limit) {
@@ -78,10 +95,13 @@ async function saveReceipt(file, receipt) {
   await fsp.rename(temporary, file);
 }
 
-export async function archiveBackup(file, { storage: suppliedStorage, chunkBytes = 16 * 1024 * 1024 } = {}) {
+export async function archiveBackup(file, { storage: suppliedStorage, chunkBytes = 16 * 1024 * 1024, profile = profileName(), keepLocal } = {}) {
+  const target = backupProfiles[profile];
+  if (!target) throw new Error('Unknown backup profile');
+  const retainLocal = keepLocal ?? profile !== 'navigation';
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1024 || chunkBytes > 16 * 1024 * 1024) throw new Error('Invalid backup part size');
   file = path.resolve(file);
-  if (!/^navigation-[\d-]+\.tar\.gz$/.test(path.basename(file))) throw new Error('Invalid backup archive name');
+  if (!target.archive.test(path.basename(file))) throw new Error('Invalid backup archive name');
   const directory = path.dirname(file), keyPath = path.join(directory, '.encryption-key');
   try { await fsp.writeFile(keyPath, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -101,7 +121,7 @@ export async function archiveBackup(file, { storage: suppliedStorage, chunkBytes
   if (receipt && (receipt.sha256 !== sha256 || receipt.objectPath !== objectPath)) throw new Error('Backup or key changed since upload; preserving local files');
   receipt ||= { objectPath, iv: iv.toString('hex'), sha256, bytes, state: 'pending', createdAt: new Date().toISOString() };
   if (receipt.chunkBytes && receipt.chunkBytes !== chunkBytes) throw new Error('Cannot change backup part size during resume');
-  Object.assign(receipt, { version: 2, chunkBytes, parts: receipt.parts || [] });
+  Object.assign(receipt, { version: 2, chunkBytes, parts: receipt.parts || [], profile });
   await saveReceipt(receiptFile, receipt);
   await storage.mkdir(objectPath);
   let index = 0, pending = [], saving = Promise.resolve();
@@ -150,8 +170,8 @@ export async function archiveBackup(file, { storage: suppliedStorage, chunkBytes
   await storage.verify(manifestPath, manifest.length, crypto.createHash('sha256').update(manifest).digest('hex'));
   receipt.state = 'verified'; receipt.verifiedAt = new Date().toISOString();
   await saveReceipt(receiptFile, receipt);
-  await fsp.unlink(file);
-  console.log(JSON.stringify({ ok: true, state: 'verified', receipt: receiptFile, localArchiveRemoved: true }));
+  if (!retainLocal) await fsp.unlink(file);
+  console.log(JSON.stringify({ ok: true, state: 'verified', receipt: receiptFile, localArchiveRemoved: !retainLocal }));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -160,7 +180,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   else if (command === 'decrypt') await decryptBackup(input, output, await fsp.readFile(keyFile));
   else if (command === 'download') {
     const receipt = JSON.parse(await fsp.readFile(input, 'utf8'));
-    const storage = backupStorage(), parts = receipt.version === 2 ? receipt.parts : [{ objectPath: receipt.objectPath, bytes: receipt.bytes, sha256: receipt.sha256 }];
+    const storage = backupStorage(receipt.profile || 'navigation'), parts = receipt.version === 2 ? receipt.parts : [{ objectPath: receipt.objectPath, bytes: receipt.bytes, sha256: receipt.sha256 }];
     const complete = crypto.createHash('sha256'); let total = 0;
     for (const part of parts) {
       const response = await storage.download(part.objectPath);
