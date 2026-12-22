@@ -793,3 +793,17 @@ PY
 2. 大文件上传异常要读 `x-goog-upload-chunk-granularity`，不能想当然把块调小；Google 按 granularity 整块确认，块内超时就永远 0 字节。
 3. 诊断链路：`ss -tnp | grep 17890` 看代理积压、`ss -ti | grep <节点IP>` 看 `delivery_rate/retrans`、1 MiB 实测 `speed.cloudflare.com/__up` 上行速率，再和单次请求超时做除法对比。
 4. 低速上行场景下，流式上传的请求超时必须按分块大小自适应，不能和轻量 JSON 请求共用 120s；同时注意 `15%` 是上传阶段起点而不是"已经传了 15%"。
+
+## 2026-12-22 · 误以为思源备份已传 115，清磁盘删掉 4 份本地归档
+
+**现象**：ECS 磁盘 92% 时清理 `/opt/backups/siyuan`，把思源每日 705M 归档的保留数从 7 降为 3，删除了 12/16–12/19 共 4 份 `siyuan-workspace-*.tar.gz` 及对应 `siyuan-env-*.bak`（约 2.8G）。用户随后指出「思源备份我记得不是传到 115 了么」。核查确认这 4 份**没有 115 副本**。
+
+**根因**：把两套独立备份混为一谈。传 115 的是 `scripts/backup-navigation-115.sh` → `scripts/backup-navigation.py` → `scripts/backup-115.mjs upload`，目标 `/115/Navigation-Backups/navigation-*/backup.tar.gz.enc`；`backup-navigation.py` 的 `folders` 仅包含 `data`、`portal/data`、`stock-manage/data`、`qqq-dip/data`、`qq-bot/data`、`torn-toolbox-desktop/data`，**不含 `/opt/navigation/siyuan/data`，也不含 `/opt/backups/siyuan`**。而思源每日备份是 `scripts/backup-siyuan.sh`（每天 12:00 cron），只做本地 `tar -czf` 到 `/opt/backups/siyuan` 并按 `SIYUAN_BACKUP_KEEP`（默认 7）本地 prune，脚本里没有任何 115 上传逻辑；`/opt/backups/siyuan` 下也不存在 `.115.json` 上传回执。
+
+**修复**：确认思源实时 workspace `/opt/navigation/siyuan/data/siyuan`（984M）完好，12/20–12/22 三份本地归档仍在；立即删除 crontab 顶部新增的 `SIYUAN_BACKUP_KEEP=3`，恢复脚本默认保留 7 份。已删除的 4 份无法从 115 找回，只能依赖 ECS 云盘快照（如有）。若需要思源异地备份，须单独给 `backup-siyuan.sh` 增加 115 上传与校验步骤。
+
+**教训**：
+1. 清理任何"备份"目录前，必须读实际打包清单和上传回执确认异地副本覆盖范围，不能凭「这个服务有 115 备份」推断其子目录也被覆盖。
+2. 本服务两套备份边界：`backup-navigation-115.sh` 只覆盖 navigation 运行数据（上传 115 后本地仅留最新 1 份 + `.115.json`）；`backup-siyuan.sh` 是纯本地 7 天滚动，无异地副本。
+3. 115 回执要区分 `state: "verified"` 与 `state: "pending"`：如 2026-12-22 04:17 的整体备份回执仍是 `pending`，本地 `/opt/backups/navigation/postgres/navigation-20261222-041703-*.tar.gz`（1.2G）就是唯一完整副本，清理时绝不能删。
+4. 磁盘宽裕（清完还有 13G）时不要为了省 2.8G 降低备份保留窗口；清理报告和日常记录里要明确标注"纯本地、无异地副本"的目录。
