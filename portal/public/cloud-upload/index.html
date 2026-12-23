@@ -39,7 +39,7 @@
       <div class="cu-section-head"><h2>上传</h2><span id="upload-capacity" class="cu-hint"></span></div>
       <div class="cu-tabs" id="provider-tabs" role="group" aria-label="选择网盘">
         <button type="button" data-provider="115" aria-pressed="true">115 网盘</button>
-        <button type="button" data-provider="baidu" aria-pressed="false">百度网盘</button>
+        <button type="button" data-provider="baidu" aria-pressed="true">百度网盘</button>
       </div>
       <p class="cu-hint">可同时选择两个网盘，一次上传到两处；每个网盘分别设置目标文件夹。</p>
 
@@ -51,11 +51,11 @@
       <div id="favorites" class="cu-favorites" aria-label="快捷路径"></div>
 
       <div class="cu-tabs" id="mode-tabs" role="tablist" aria-label="上传来源">
-        <button type="button" data-mode="file" aria-pressed="true">本地文件</button>
-        <button type="button" data-mode="link" aria-pressed="false">B站链接</button>
+        <button type="button" data-mode="file" aria-pressed="false">本地文件</button>
+        <button type="button" data-mode="link" aria-pressed="true">B站链接</button>
       </div>
 
-      <div id="mode-file">
+      <div id="mode-file" hidden>
         <label class="cu-drop" id="drop-zone">拖拽文件到这里，或选择文件
           <input id="files" type="file" multiple>
           <span class="cu-hint">支持多选；单个文件最大 4GB，按 4MB 分片上传，中断后可续传未传分片。</span>
@@ -68,7 +68,7 @@
         </div>
       </div>
 
-      <div id="mode-link" hidden>
+      <div id="mode-link">
         <label for="links">B站视频链接
           <textarea id="links" class="cu-links" rows="6" maxlength="30000" placeholder="每行一条视频页或 b23.tv 分享链接，也支持粘贴分享文本；每批最多 20 条"></textarea>
         </label>
@@ -165,6 +165,6 @@
   </dialog>
 
   <script src="/theme.js"></script><script src="/layout.js?v=layout-20261018"></script><script src="/toast.js"></script><script src="/portal-ui.js"></script>
-  <script type="module" src="/cloud-upload/app.js?v=cloud-upload-1"></script>
+  <script type="module" src="/cloud-upload/app.js?v=cloud-upload-2"></script>
 </body>
 </html>

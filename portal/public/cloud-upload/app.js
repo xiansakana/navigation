@@ -1,9 +1,9 @@
 const providers = { '115': '115 网盘', baidu: '百度网盘' };
 const state = {
-  selected: ['115'],
-  paths: { '115': '/Navigation-Uploads', baidu: '/Navigation-Uploads' },
+  selected: ['115', 'baidu'],
+  paths: { '115': '/', baidu: '/' },
   pathTouched: { '115': false, baidu: false },
-  mode: 'file',
+  mode: 'link',
   folderPath: '/',
   browseProvider: '115',
   files: [],
@@ -124,8 +124,8 @@ function renderAccounts() {
     const info = document.createElement('p');
     info.className = 'cu-hint';
     if (account?.source === 'gateway') {
-      info.textContent = '复用 OpenList 已授权的' + providers[provider] + '账号，可浏览并选择网盘任意已有目录；默认上传到 '
-        + (account.defaultPath || '/') + '（物理路径 ' + (account.rootPath || '') + '）。';
+      info.textContent = '复用 OpenList 已授权的' + providers[provider] + '账号，可浏览并选择网盘任意已有目录（网关挂载路径 '
+        + (account.defaultPath || '/') + '，物理路径 ' + (account.rootPath || '') + '）。';
     } else if (account?.bound) {
       info.textContent = '账号：' + (account.account || '未命名') + (account.appReady ? '' : '（服务器未配置开放平台应用，仅支持刷新令牌）');
     } else if (account?.gatewayConfigured && account.gatewayError) {
@@ -196,8 +196,7 @@ function toggleProvider(provider) {
 function applyDefaults() {
   for (const provider of state.selected) {
     if (state.pathTouched[provider]) continue;
-    const account = accountOf(provider);
-    state.paths[provider] = account?.bound ? (account.defaultPath || '/') : '/';
+    state.paths[provider] = '/';
   }
   renderTargets();
 }
@@ -926,7 +925,7 @@ async function boot() {
   renderFiles();
   renderProviderTabs();
   renderTargets();
-  setMode('file');
+  setMode('link');
   try {
     await Promise.all([loadAccounts(), loadFavorites(), loadJobs()]);
   } catch (error) { showError(error.message); }
