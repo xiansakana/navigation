@@ -824,6 +824,27 @@ ssh navigation 'grep "行情请求失败" /root/.pm2/logs/stock-manage-error.log
 ssh navigation 'cd /opt/navigation && time node --input-type=module -e "import { createForeignExchangeService } from \"./shared/foreign-exchange.js\"; const s = createForeignExchangeService(); const t = Date.now(); console.log(Date.now()-t, JSON.stringify(await s.getRates([\"USD\",\"HKD\"])));"'
 ```
 
-**修复**：本轮仅诊断未改代码。建议：① 给汇率加持久化缓存（按交易日缓存成功值，失败回退上次成功值并标陈旧），不要每次外网重取；② 从回退链移除已知 403 的 Finnhub forex / Yahoo 或加熔断，避免每次白跑 5s+5s 超时；③ 汇率刷新与报价刷新解耦，无需每分钟重取；④ 导入后补查合并进已有后台刷新，避免重复排队。
+**修复**（提交 `d45b2f7` / `1f26e4b`）：① 新增 `stock-manage/src/fx-cache.js`，按北京时间自然日持久化缓存成功汇率到 `data/fx-cache/rates.json`，上游失败时回退上次成功值并进入 10 分钟冷却，写盘失败自动降级内存缓存；② `quotes.js` 的 `createForeignExchangeService` 不再传 Finnhub forex Key（`finnhubApiKey: ''`）且关闭 Yahoo 汇率兜底（`yahooFallback: false`），`shared/foreign-exchange.js` 增加该选项默认 `true` 不影响其他服务；③ `server.js` 的 `refreshQuoteSet` 把汇率错误拆到 `fxErrors`（只 warn，不计入报价失败数），并把 `USDHKD` 触发条件扩展到港币现金/交易，而非只看港币账户；④ `trade-import-routes.js` 在当日缓存已存在时不再排队补查港币汇率，也不再弹「正在补查港币汇率」。
 
-**教训**：① 缓存 TTL 与定时刷新周期相等时，缓存几乎必定每次失效，要留明显余量或改成按日/按业务事件刷新；② 多源串行回退链里如果有长期 403 的源，会同时拖慢耗时并放大失败率，必须定期用生产日志统计各源成功率，不能只看单元测试 mock 全绿；③ 用户说「导入后要等很久」时，要分别核对导入请求内的同步逻辑、后台异步队列、以及用户随后点的「刷新价格」，三者触发条件不同。
+**验证**：CI `Navigation checks` 全绿；生产 `data/fx-cache/rates.json` 落盘 `USD 6.705 / HKD 0.8556`（`date: 2026-12-24`，`source: sina`），缓存命中读取 14ms、零上游请求；`16:08:10` 后错误日志不再出现 Finnhub 403 与 `USD/HKD 汇率不可用`；真实浏览器（agent-browser）打开生产持仓页显示「美元兑人民币 6.7050 · 美元兑港币 7.8362」，点「刷新价格」28/28 成功完成。
+
+**教训**：① 缓存 TTL 与定时刷新周期相等时，缓存几乎必定每次失效，要留明显余量或改成按日/按业务事件刷新；② 多源串行回退链里如果有长期 403 的源，会同时拖慢耗时并放大失败率，必须定期用生产日志统计各源成功率，不能只看单元测试 mock 全绿；③ 用户说「导入后要等很久」时，要分别核对导入请求内的同步逻辑、后台异步队列、以及用户随后点的「刷新价格」，三者触发条件不同；④ 持久化缓存目录必须验证服务降权用户真的能写，不能只看目录属主（见下一条）。
+
+## 2026-12-24 · 降权服务写不了父目录 700 下的自有子目录
+
+**现象**：汇率缓存已改到 `data/fx-cache/rates.json`，`data/fx-cache` 属 `navigation-stock:navigation-stock` 且 `700`，但 `stock-manage` 仍报 `EACCES: permission denied, mkdir '/opt/navigation/stock-manage/data/fx-cache'`，缓存始终降级内存。
+
+**根因**：父目录 `stock-manage/data` 是 `root:root 700`（`drwx------`），`navigation-stock` 没有穿越（execute）权限，Linux 路径解析在进入 `data/fx-cache` 之前就被拒绝，子目录属主是谁都无所谓。
+
+**修复**：
+```bash
+mkdir -p /opt/navigation/stock-manage/data/fx-cache
+chown navigation-stock:navigation-stock /opt/navigation/stock-manage/data/fx-cache
+chmod 700 /opt/navigation/stock-manage/data/fx-cache
+# 关键：给降权用户父目录仅 --x（可穿越、不可列目录/创建文件）
+setfacl -m u:navigation-stock:--x /opt/navigation/stock-manage/data
+su -s /bin/sh navigation-stock -c "touch /opt/navigation/stock-manage/data/fx-cache/t && rm /opt/navigation/stock-manage/data/fx-cache/t"
+```
+随后 `pm2 restart stock-manage`，缓存成功落盘。
+
+**教训**：① 给降权服务建独立可写子目录时，必须同时检查从根到目标每一级父目录是否有 `x` 权限；② 用 `setfacl -m u:<user>:--x` 授予最小穿越权限，不要放宽 `data` 自身的 `700`；③ 上线后不要只看代码路径对了，要看实际缓存文件和进程日志确认落盘，代码里的「写盘失败降级内存」会静默掩盖权限问题。
