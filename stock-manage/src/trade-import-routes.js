@@ -148,7 +148,7 @@ export function registerTradeImportRoutes(app, {
                   try { return [symbol, await quotes.getQuote(symbol)]; }
                   catch (error) { console.warn('导入后行情刷新失败:', symbol, error.message); return [symbol, null]; }
                 }),
-                missingHkdRate(before) ? quotes.getUsdHkd().then(({ rate }) => rate).catch(error => {
+                missingHkdRate(before) && !quotes.hasFreshFx(['USD', 'HKD']) ? quotes.getUsdHkd().then(({ rate }) => rate).catch(error => {
                   console.warn('导入后港币汇率补查失败:', error.message);
                   return null;
                 }) : null
@@ -283,7 +283,7 @@ export function registerTradeImportRoutes(app, {
         for (const symbol of account.missingQuotes) quoteCandidates.add(symbol);
       }
       const refreshSymbols = await stillHeldSymbols(saved, quoteCandidates);
-      const importHkdRatePending = Boolean(missingHkdRate(saved));
+      const importHkdRatePending = Boolean(missingHkdRate(saved)) && !quotes.hasFreshFx(['USD', 'HKD']);
       queueImportedHoldingQuotes(refreshSymbols, importHkdRatePending);
       reply.finish({ ...(await portfolioForRequest(req, saved)), importSummary, historicalBackfillCount: selected.length,
         importQuoteRefreshCount: refreshSymbols.length, importHkdRatePending });

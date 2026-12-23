@@ -10,6 +10,7 @@ import { fetchQuoteResource } from '../../shared/quote-network.js';
 import { finnhubRequestOptions } from '../../shared/finnhub-auth.js';
 import { massiveRequestOptions } from '../../shared/massive-auth.js';
 import { createForeignExchangeService } from '../../shared/foreign-exchange.js';
+import { createFxCache } from './fx-cache.js';
 import { fundCode, hongKongFundIsin } from '../../shared/fund-holdings.js';
 import { getHkFundQuote, hkFundInfo } from './hk-fund-nav.js';
 import { findMainlandInstruments, getFundNav } from './fund-nav.js';
@@ -153,7 +154,7 @@ export function adjustCandlesForSplits(candles) {
   return { candles: adjusted, splitCount };
 }
 
-export function createQuoteService(config, { alpacaRegularCredentials = config } = {}) {
+export function createQuoteService(config, { alpacaRegularCredentials = config, fxCache = createFxCache() } = {}) {
   const finnhubKey = config.finnhubApiKey;
   const requestFinnhub = url => fetchQuoteResource(url, finnhubRequestOptions(finnhubKey));
   const polygonKey = config.polygonApiKey;
@@ -699,14 +700,19 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
     }
   }
 
-  const foreignExchange = createForeignExchangeService({ finnhubApiKey: finnhubKey, yahooQuote: getYahooQuote });
+  // 免费套餐不含 forex 端点（Finnhub 403），Yahoo 在生产出口同样 403；
+  // 汇率改走 FRED/官方周报/新浪，并由 fx-cache 按日缓存、失败回退上次成功值。
+  const foreignExchange = createForeignExchangeService({ finnhubApiKey: '', yahooQuote: getYahooQuote, yahooFallback: false });
 
   async function getUsdCny() {
-    return foreignExchange.getRate('USD');
+    const { quotes } = await fxCache.getRates(['USD'], () => foreignExchange.getRates(['USD']));
+    const quote = quotes.USD;
+    if (!quote || quote.stale) throw new Error('USD/CNY 汇率不可用');
+    return { rate: quote.rate, source: quote.source, asOf: quote.asOf, fetchedAt: quote.fetchedAt };
   }
 
   async function getUsdHkd() {
-    const { quotes } = await foreignExchange.getRates(['USD', 'HKD']);
+    const { quotes } = await fxCache.getRates(['USD', 'HKD'], () => foreignExchange.getRates(['USD', 'HKD']));
     if (!quotes.USD || !quotes.HKD || quotes.USD.stale || quotes.HKD.stale) throw new Error('USD/HKD 汇率不可用');
     return { rate: quotes.USD.rate / quotes.HKD.rate };
   }
@@ -1013,5 +1019,5 @@ export function createQuoteService(config, { alpacaRegularCredentials = config }
     return realName((await getQuote(sym)).name);
   }
 
-  return { getStock, getOption, getQuote, getInstrumentName, getStockHistory, getAShareQuote, getUsdCny, getUsdHkd, search };
+  return { getStock, getOption, getQuote, getInstrumentName, getStockHistory, getAShareQuote, getUsdCny, getUsdHkd, hasFreshFx: currencies => fxCache.hasFresh(currencies), search };
 }

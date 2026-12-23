@@ -28,8 +28,9 @@ import XLSX from 'xlsx';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import { loadConfig } from './storage.js';
+import { loadConfig, resolveDataPath } from './storage.js';
 import { createQuoteService } from './quotes.js';
+import { createFxCache } from './fx-cache.js';
 import { createBacktestDataLoader } from './backtest-data.js';
 import { createBacktestSeriesStore } from './backtest-series-store.js';
 import { fetchQuoteResource } from '../../shared/quote-network.js';
@@ -99,7 +100,9 @@ const store = {
   read: () => portfolio.read(),
   write: (data, options) => portfolio.write(data, options)
 };
-const quotes = createQuoteService(config);
+const quotes = createQuoteService(config, {
+  fxCache: createFxCache({ filePath: path.join(path.dirname(resolveDataPath(config)), 'fx-cache.json') })
+});
 const app = express();
 app.use((req, res, next) => { if (!serveUiAsset(req, res)) next(); });
 
@@ -1043,22 +1046,26 @@ async function refreshQuoteSet(symbols, hooks = {}) {
     report('quotes', { symbol: sym, valuation });
   });
   report('fx');
+  const fxErrors = [];
   const refreshFx = async (symbol, field, getRate) => {
     try {
       const { rate } = await getRate();
       if (rate > 0) rates[field] = rate;
     } catch (error) {
-      errors.push({ symbol, error: error.message || '汇率失败' });
+      fxErrors.push({ symbol, error: error.message || '汇率失败' });
+      console.warn(`汇率刷新失败: ${symbol}`, error.message);
     }
   };
   const latest = await store.read();
   const fx = [refreshFx('USDCNY', 'usdCnyRate', quotes.getUsdCny)];
-  if (latest.investmentAccounts?.some(account => account.currency === 'HKD')) {
+  if (latest.investmentAccounts?.some(account => account.currency === 'HKD')
+    || latest.cashHkd
+    || latest.trades?.some(trade => inferCurrency(trade.symbol, trade.currency) === 'HKD')) {
     fx.push(refreshFx('USDHKD', 'usdHkdRate', quotes.getUsdHkd));
   }
   await Promise.all(fx);
   const saved = await store.write({ ...withRefreshedQuotes(latest), ...rates });
-  return { ok, errors, data: saved };
+  return { ok, errors, fxErrors, data: saved };
 }
 
 app.post('/api/quotes/refresh', async (req, res) => {
@@ -1094,7 +1101,7 @@ app.post('/api/quotes/refresh', async (req, res) => {
       }
     });
     const payload = await portfolioForRequest(req, result.data);
-    payload.refresh = { ok: result.ok, failed: result.errors.length, errors: result.errors };
+    payload.refresh = { ok: result.ok, failed: result.errors.length, errors: result.errors, fxErrors: result.fxErrors };
     if (!result.ok && result.errors.length) {
       if (streaming) return reply.finish(payload);
       return reply.finish({ error: '行情刷新全部失败', ...payload }, 502);

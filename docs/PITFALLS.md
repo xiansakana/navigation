@@ -807,3 +807,23 @@ PY
 2. 本服务两套备份边界：`backup-navigation-115.sh` 只覆盖 navigation 运行数据（上传 115 后本地仅留最新 1 份 + `.115.json`）；`backup-siyuan.sh` 是纯本地 7 天滚动，无异地副本。
 3. 115 回执要区分 `state: "verified"` 与 `state: "pending"`：如 2026-12-22 04:17 的整体备份回执仍是 `pending`，本地 `/opt/backups/navigation/postgres/navigation-20261222-041703-*.tar.gz`（1.2G）就是唯一完整副本，清理时绝不能删。
 4. 磁盘宽裕（清完还有 13G）时不要为了省 2.8G 降低备份保留窗口；清理报告和日常记录里要明确标注"纯本地、无异地副本"的目录。
+
+## 2026-12-23 · 股票页每次导入/刷新都要重取汇率且很慢：60s 缓存撞上 60s 后台刷新 + 失效上游串行回退
+
+**现象**：股票持仓页导入后提示「正在补查港币汇率」，或点「刷新价格」进度条最后长时间停在「已处理 N/N · 正在更新汇率」；生产日志反复出现 `导入后港币汇率补查失败: USD/HKD 汇率不可用`、`后台行情刷新部分失败：usr_admin 成功 28，失败 1 [ { symbol: 'USDHKD', error: 'USD/HKD 汇率不可用' } ]`。
+
+**根因**：三层叠加，不是导入本身要算汇率。
+1. 触发点有三处：`trade-import-routes.js:125-127,286-287`（`usdHkdRate <= 0` 且有港币现金/账户/交易 → 每次导入都排队补查 `getUsdHkd()`）、`server.js:1045-1060`（`refreshQuoteSet` 刷完所有报价后无条件刷 `USDCNY`，有港币账户再刷 `USDHKD`）、`server.js:1110-1161`（后台每 60s 跑一次 `refreshQuoteSet`）。
+2. `shared/foreign-exchange.js:42` 的 `cacheMs = 60000`，与后台刷新周期 60s 完全重合；且缓存只在内存，成功后才写，失败时 `lastAttempt` 也只挡 60s。所以每次刷新/导入基本都必然重跑汇率回退链。
+3. `retrieve()` 是串行瀑布回退：Finnhub → FRED → 美联储周报（5s 超时）→ 新浪（5s 超时）→ Yahoo（12s × 3 次重试）。生产日志累计失败：`finnhub.io` 403 约 2 万次（免费套餐不含 forex，见 2026-12-08 条目）、`fred.stlouisfed.org` 403 约 733 次、`query1.finance.yahoo.com` 403 约 35 次、`hq.sinajs.cn` 超时 ~6.5s、`www.federalreserve.gov` 超时 ~5s。只有新浪恰好可用时才能成功（实测 708ms 拿到当日价）；一旦全挂就抛 `USD/HKD 汇率不可用`，缓存仍为空，下次从头再来。
+
+**排查命令**（服务器上只读）：
+```bash
+ssh navigation 'grep -E "导入后|汇率不可用|后台行情刷新" /root/.pm2/logs/stock-manage-error.log | tail -n 20 | cut -c1-260'
+ssh navigation 'grep "行情请求失败" /root/.pm2/logs/stock-manage-error.log | sed -E "s/.*\"host\":\"([^\"]+)\".*\"error\":\"[^\"]*（尝试([0-9]+)次，本次([0-9]+)ms）.*/\1 attempts=\2 ms=\3/" | awk -F" " "{h=\$1;m=\$3;sub(/ms=/,\"\",m);cnt[h]++;sum[h]+=m} END{for(h in cnt) printf \"%-28s count=%-6d avg_ms=%d\n\",h,cnt[h],sum[h]/cnt[h]}" | sort -k2 -t= -rn'
+ssh navigation 'cd /opt/navigation && time node --input-type=module -e "import { createForeignExchangeService } from \"./shared/foreign-exchange.js\"; const s = createForeignExchangeService(); const t = Date.now(); console.log(Date.now()-t, JSON.stringify(await s.getRates([\"USD\",\"HKD\"])));"'
+```
+
+**修复**：本轮仅诊断未改代码。建议：① 给汇率加持久化缓存（按交易日缓存成功值，失败回退上次成功值并标陈旧），不要每次外网重取；② 从回退链移除已知 403 的 Finnhub forex / Yahoo 或加熔断，避免每次白跑 5s+5s 超时；③ 汇率刷新与报价刷新解耦，无需每分钟重取；④ 导入后补查合并进已有后台刷新，避免重复排队。
+
+**教训**：① 缓存 TTL 与定时刷新周期相等时，缓存几乎必定每次失效，要留明显余量或改成按日/按业务事件刷新；② 多源串行回退链里如果有长期 403 的源，会同时拖慢耗时并放大失败率，必须定期用生产日志统计各源成功率，不能只看单元测试 mock 全绿；③ 用户说「导入后要等很久」时，要分别核对导入请求内的同步逻辑、后台异步队列、以及用户随后点的「刷新价格」，三者触发条件不同。

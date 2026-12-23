@@ -39,7 +39,7 @@ export function parseSinaFx(text) {
 }
 
 export function createForeignExchangeService({ finnhubApiKey = '', request = fetchQuoteResource,
-  yahooQuote = null, clock = Date.now, cacheMs = 60000, requestOptions = {} } = {}) {
+  yahooQuote = null, yahooFallback = true, clock = Date.now, cacheMs = 60000, requestOptions = {} } = {}) {
   const cache = new Map(), lastAttempt = new Map(); let pending = null;
   const fetchResource = (url, options = {}) => request(url, { ...requestOptions, ...options });
   async function retrieve(needed) {
@@ -110,7 +110,7 @@ export function createForeignExchangeService({ finnhubApiKey = '', request = fet
         }
       } catch { /* Keep the official observations when the indicative source is unavailable. */ }
     }
-    const missing = needed.filter(c => !found[c]);
+    const missing = yahooFallback ? needed.filter(c => !found[c]) : [];
     // Bound parallel Yahoo requests rather than issuing one request for each page reader.
     for (let i = 0; i < missing.length; i += 3) {
       await Promise.all(missing.slice(i, i + 3).map(async c => {

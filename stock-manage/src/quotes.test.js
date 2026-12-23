@@ -149,12 +149,12 @@ test('Alpaca minute data recovers the exact premarket, postmarket and night wind
   }
 });
 
-test('USD/CNY uses the shared Finnhub/FRED fallback and caches observation metadata', async context => {
+test('USD/CNY skips Finnhub forex (403) and caches daily FRED observation metadata', async context => {
   const original = global.fetch; context.after(() => { global.fetch = original; });
   let requests = 0;
   global.fetch = async url => {
     requests++;
-    if (String(url).includes('finnhub')) return new Response('{}', { status:403 });
+    if (String(url).includes('finnhub')) throw new Error('Finnhub forex must not be called');
     if (String(url).includes('federalreserve.gov')) return new Response('<html>no release</html>');
     if (String(url).includes('hq.sinajs.cn')) return new Response('<html>no quote</html>');
     assert.match(String(url), /fredgraph.csv\?id=DEXCHUS&/);
@@ -162,7 +162,8 @@ test('USD/CNY uses the shared Finnhub/FRED fallback and caches observation metad
   };
   const service = createQuoteService({ finnhubApiKey:'x', polygonApiKey:'' });
   const first = await service.getUsdCny(), second = await service.getUsdCny();
-  assert.equal(first.rate,7.1);assert.equal(first.source,'fred');assert.equal(second.asOf,'2026-10-01');assert.equal(requests,4);
+  assert.equal(first.rate,7.1);assert.equal(first.source,'fred');assert.equal(second.asOf,'2026-10-01');assert.equal(requests,3);
+  assert.equal(service.hasFreshFx(['USD']), true);
 });
 
 function response(data, status = 200) {
