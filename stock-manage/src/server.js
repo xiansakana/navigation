@@ -101,7 +101,7 @@ const store = {
   write: (data, options) => portfolio.write(data, options)
 };
 const quotes = createQuoteService(config, {
-  fxCache: createFxCache({ filePath: path.join(path.dirname(resolveDataPath(config)), 'fx-cache.json') })
+  fxCache: createFxCache({ filePath: path.join(path.dirname(resolveDataPath(config)), 'fx-cache', 'rates.json') })
 });
 const app = express();
 app.use((req, res, next) => { if (!serveUiAsset(req, res)) next(); });
