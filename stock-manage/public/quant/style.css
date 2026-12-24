@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 .quant-app {
   max-width: 1680px;
 }
@@ -600,4 +602,15 @@
 @media (max-width: 420px) {
   .quant-summary,
   .quant-config-grid { grid-template-columns: 1fr; }
+}
+
+
+/* WP-7 polish: quant shell + chart surfaces follow tokens */
+.quant-shell { max-width: 1400px; }
+.quant-panel, .quant-card, .quant-explain-grid > div, .quant-paper-settings, .quant-rule { border-radius: var(--radius-md, 12px); border-color: var(--border-subtle, rgba(148,163,184,.13)); }
+.quant-table th, .quant-trades-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2, #151c29); }
+.quant-table td, .quant-trades-table td, .quant-stat strong { font-variant-numeric: tabular-nums; }
+.quant-sidebar { border-radius: var(--radius-lg, 16px); }
+.quant-toolbar { gap: 12px; }
+.quant-kline-toolbar { gap: 6px; }
 }

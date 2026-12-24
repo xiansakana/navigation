@@ -70,13 +70,19 @@
     var isPrompt = item.type === 'prompt';
     var isConfirm = item.type === 'confirm';
     var showCancel = isConfirm || isPrompt;
+    var icons = window.navigationIcons;
+    var iconName = isPrompt ? 'edit' : (o.danger ? 'alertTriangle' : (item.type === 'alert' ? 'alertTriangle' : 'info'));
+    var iconHtml = icons && typeof icons.svg === 'function'
+      ? '<span class="portal-dialog-icon portal-dialog-icon--' + (o.danger || item.type === 'alert' ? 'danger' : 'info') + '">' + icons.svg(iconName, { size: 18 }) + '</span>'
+      : '';
 
     root.innerHTML = ''
       + '<div class="portal-dialog-backdrop" data-action="backdrop"></div>'
       + '<div class="portal-dialog" role="dialog" aria-modal="true"'
       + (o.title ? ' aria-labelledby="portal-dialog-title"' : ' aria-label="对话框"')
       + '>'
-      + (o.title ? '<h2 class="portal-dialog-title" id="portal-dialog-title">' + escapeHtml(o.title) + '</h2>' : '')
+      + (o.title ? '<h2 class="portal-dialog-title" id="portal-dialog-title">' + iconHtml + '<span>' + escapeHtml(o.title) + '</span></h2>' : '')
+      + (o.title ? '' : iconHtml)
       + '<div class="portal-dialog-message">' + formatMessage(o.message) + '</div>'
       + (isPrompt ? '<input type="text" class="portal-dialog-input" value="' + escapeAttr(o.defaultValue) + '">' : '')
       + '<div class="portal-dialog-actions">'

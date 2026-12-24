@@ -1,0 +1,209 @@
+/* Navigation Design Tokens — Obsidian Slate (dark) / Alabaster Slate (light)
+ * Single source of truth for colours, radii, typography and motion.
+ * Layer order is declared here first so every stylesheet shares the cascade.
+ * Layer order: reset < tokens < base < components < modules < layout < overrides
+ */
+@layer reset, tokens, base, components, modules, layout, overrides;
+
+@layer tokens {
+  :root {
+    color-scheme: dark;
+
+    /* Canvas & surfaces */
+    --bg-canvas: #090c12;
+    --bg-glow: rgba(96, 152, 255, 0.14);
+    --surface-1: #10151f;
+    --surface-2: #151c29;
+    --surface-3: #1c2536;
+    --surface-glass: rgba(11, 15, 23, 0.80);
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.25);
+
+    /* Text */
+    --text-primary: #eef2f9;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+
+    /* Semantic colour */
+    --accent: #5e9eff;
+    --accent-strong: #80b4ff;
+    --accent-soft: rgba(94, 158, 255, 0.13);
+    --good: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --danger-bg: #dc2626;
+    --focus-ring: 0 0 0 3px rgba(94, 158, 255, 0.28);
+
+    /* Radii */
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 9999px;
+
+    /* Typography */
+    --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+    --font-serif-sc: "Noto Serif SC", "Songti SC", "SimSun", serif;
+
+    /* Elevation & motion */
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.22);
+    --shadow-md: 0 14px 38px rgba(0, 0, 0, 0.34);
+    --shadow-lg: 0 28px 80px rgba(0, 0, 0, 0.50);
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --duration: 160ms;
+
+    /* Layout */
+    --navbar-height: 56px;
+    --content-max: 1240px;
+
+    /* ── Backwards compatible aliases ─────────────────────── */
+    --bg: var(--bg-canvas);
+    --card: var(--surface-1);
+    --panel: var(--surface-1);
+    --panel2: var(--surface-2);
+    --surface: var(--surface-1);
+    --elevated: var(--surface-2);
+    --border: var(--border-subtle);
+    --line: var(--border-subtle);
+    --text: var(--text-primary);
+    --text-soft: var(--text-secondary);
+    --muted: var(--text-muted);
+    --label: var(--text-secondary);
+    --accent-hover: var(--accent-strong);
+    --accent-text: #ffffff;
+    --input-bg: #0c111a;
+    --input: var(--input-bg);
+    --hover-bg: rgba(148, 163, 184, 0.08);
+    --row-hover: rgba(148, 163, 184, 0.05);
+    --navbar-bg: var(--surface-glass);
+    --navbar-shadow: 0 1px 0 rgba(148, 163, 184, 0.08), 0 10px 30px rgba(0, 0, 0, 0.26);
+    --green: var(--good);
+    --red: var(--bad);
+    --ui-shadow: var(--shadow-sm);
+    --ui-ring: var(--focus-ring);
+    --page-glow: var(--bg-glow);
+
+    /* Legacy design.css variables kept as aliases for third-party snippets */
+    --ds-bg: var(--bg-canvas);
+    --ds-bg-glow: var(--bg-glow);
+    --ds-surface: var(--surface-1);
+    --ds-surface-2: var(--surface-2);
+    --ds-surface-hover: var(--surface-3);
+    --ds-border: var(--border-subtle);
+    --ds-border-strong: var(--border-strong);
+    --ds-text: var(--text-primary);
+    --ds-muted: var(--text-secondary);
+    --ds-faint: var(--text-muted);
+    --ds-accent: var(--accent);
+    --ds-accent-strong: var(--accent-strong);
+    --ds-accent-soft: var(--accent-soft);
+    --ds-good: var(--good);
+    --ds-bad: var(--bad);
+    --ds-shadow: var(--shadow-md);
+    --ds-shadow-sm: var(--shadow-sm);
+    --ds-radius: var(--radius-lg);
+    --ds-radius-sm: var(--radius-sm);
+    --ds-font: var(--font-sans);
+    --ds-mono: var(--font-mono);
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+
+    --bg-canvas: #f5f7fb;
+    --bg-glow: rgba(55, 105, 216, 0.08);
+    --surface-1: #ffffff;
+    --surface-2: #f1f4f9;
+    --surface-3: #e7ecf4;
+    --surface-glass: rgba(255, 255, 255, 0.84);
+    --border-subtle: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.18);
+
+    --text-primary: #111827;
+    --text-secondary: #4b5563;
+    --text-muted: #6b7280;
+
+    --accent: #2563eb;
+    --accent-strong: #1d4ed8;
+    --accent-soft: rgba(37, 99, 235, 0.09);
+    --good: #059669;
+    --warn: #d97706;
+    --bad: #dc2626;
+    --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.20);
+
+    --shadow-sm: 0 2px 10px rgba(24, 39, 75, 0.06);
+    --shadow-md: 0 14px 36px rgba(24, 39, 75, 0.10);
+    --shadow-lg: 0 24px 64px rgba(24, 39, 75, 0.14);
+
+    --input-bg: #ffffff;
+    --hover-bg: rgba(15, 23, 42, 0.05);
+    --row-hover: rgba(15, 23, 42, 0.03);
+    --navbar-shadow: 0 1px 0 rgba(15, 23, 42, 0.04), 0 10px 28px rgba(24, 39, 75, 0.07);
+  }
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after { box-sizing: border-box; }
+
+  html { min-height: 100%; scrollbar-gutter: stable; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    background-image:
+      radial-gradient(900px 460px at 50% -120px, var(--bg-glow), transparent 70%),
+      radial-gradient(620px 380px at 100% 0%, rgba(125, 92, 255, 0.05), transparent 70%);
+    background-attachment: fixed;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, h4 { letter-spacing: -0.015em; font-weight: 650; line-height: 1.25; }
+
+  button, input, select, textarea { font-family: inherit; }
+
+  ::selection { background: var(--accent-soft); color: var(--text-primary); }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  *::-webkit-scrollbar { width: 9px; height: 9px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: var(--radius-pill);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover { background: var(--text-muted); background-clip: padding-box; }
+
+  /* Money, counts, percentages, ports, timestamps stay column-aligned. */
+  table, kbd, code, pre, samp,
+  input[type="number"],
+  .tabular, .num, .numeric, .amount, .value, .metric strong,
+  .sm-table, .admin-table, .quant-table, .bk-table, .ml-table,
+  .bk-entry-amount, .sm-summary-card .value, .quant-stat strong,
+  .resource-stat strong, .sm-stat strong, .metric strong {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

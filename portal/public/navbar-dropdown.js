@@ -1,11 +1,112 @@
 (function () {
   if (window.portalNavbarDropdown) return;
   window.portalNavbarDropdown = true;
-  var style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/navbar-dropdown.css?v=5'; document.head.append(style);
+  var style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/navbar-dropdown.css?v=6'; document.head.append(style);
   function touchMenu() { return matchMedia('(hover: none), (pointer: coarse), (max-width: 640px)').matches; }
+  function icon(name, size) { return window.navigationIcons ? window.navigationIcons.svg(name, { size: size || 16 }) : ''; }
+
+  function setupMoreMenu(navbar) {
+    var actions = navbar.querySelector('.navbar-actions');
+    if (!actions || actions.querySelector('.portal-nav-more')) return;
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn ghost portal-nav-more';
+    button.setAttribute('aria-label', '更多操作');
+    button.setAttribute('aria-expanded', 'false');
+    button.innerHTML = (icon('menu', 16) || '') + '<span class="portal-nav-more-label">更多</span>';
+    actions.append(button);
+    var panel = null;
+
+    function closeMore(focusButton) {
+      if (!panel) return;
+      panel.remove();
+      panel = null;
+      button.setAttribute('aria-expanded', 'false');
+      document.dispatchEvent(new CustomEvent('portal-navbar-more-close'));
+      if (focusButton) button.focus();
+    }
+
+    function item(label, iconName, onClick, href) {
+      var node = document.createElement(href ? 'a' : 'button');
+      if (href) node.href = href; else node.type = 'button';
+      node.className = 'portal-nav-more-item';
+      node.innerHTML = (icon(iconName, 16) || '') + '<span></span>';
+      node.querySelector('span').textContent = label;
+      node.addEventListener('click', function (event) {
+        if (href) { closeMore(); return; }
+        event.preventDefault();
+        closeMore();
+        onClick();
+      });
+      return node;
+    }
+
+    function openMore() {
+      if (panel) return;
+      panel = document.createElement('div');
+      panel.className = 'portal-nav-more-panel';
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-label', '更多操作');
+
+      var chip = document.querySelector('.portal-user-chip');
+      if (chip) {
+        var head = document.createElement('div');
+        head.className = 'portal-nav-more-user';
+        var badge = chip.querySelector('.portal-user-badge');
+        head.textContent = (chip.querySelector('.portal-user-name') || chip).textContent + (badge ? ' · ' + badge.textContent : '');
+        panel.append(head);
+      }
+
+      var layoutBtn = document.querySelector('.navbar-layout-btn');
+      if (layoutBtn) {
+        var full = layoutBtn.getAttribute('aria-pressed') === 'true';
+        panel.append(item(full ? '退出全宽布局' : '进入全宽布局', full ? 'compress' : 'expand', function () { layoutBtn.click(); }));
+      }
+      var themeBtn = document.querySelector('.navbar-theme-btn');
+      if (themeBtn) {
+        var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        panel.append(item(isLight ? '切换到夜间模式' : '切换到日间模式', isLight ? 'moon' : 'sun', function () { themeBtn.click(); }));
+      }
+      var adminLink = document.getElementById('admin-link');
+      if (adminLink && !adminLink.classList.contains('hidden') && !adminLink.hidden) {
+        panel.append(item(adminLink.textContent.trim() || '权限管理', 'shield', null, adminLink.getAttribute('href') || '/admin/'));
+      }
+
+      var slot = document.createElement('div');
+      slot.className = 'portal-nav-more-slot';
+      slot.setAttribute('data-navbar-more-slot', '');
+      panel.append(slot);
+      document.dispatchEvent(new CustomEvent('portal-navbar-more-open', { detail: { slot: slot } }));
+
+      var logout = document.querySelector('.navbar-logout-btn, #logout');
+      if (logout) {
+        var label = (logout.textContent || '').trim() || '退出登录';
+        panel.append(item(label, 'arrowLeft', function () { logout.click(); }));
+      }
+
+      document.body.append(panel);
+      button.setAttribute('aria-expanded', 'true');
+      var first = panel.querySelector('button, a');
+      if (first) first.focus({ preventScroll: true });
+    }
+
+    button.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (panel) closeMore(); else openMore();
+    });
+    document.addEventListener('pointerdown', function (event) {
+      if (panel && !panel.contains(event.target) && event.target !== button && !button.contains(event.target)) closeMore();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && panel) { event.preventDefault(); closeMore(true); }
+    });
+    window.addEventListener('resize', function () { if (panel && window.innerWidth > 768) closeMore(); });
+  }
+
   async function boot() {
     var navbar = document.querySelector('.navbar');
     if (!navbar) return;
+    setupMoreMenu(navbar);
     try {
       var [catalog, me] = await Promise.all([window.portalPage.services(), window.portalPage.user()]);
       var services = catalog.services || [];
@@ -25,17 +126,29 @@
         ['量化分析', '/stock-manage/quant/', 'service:stock-manage:tab-quant:view']
       ].filter(function (s) { return can(s[2]); }).map(function (s) { return { title: s[0], href: s[1] }; });
       function close() { if (!active) return; active.panel.remove(); active.button.setAttribute('aria-expanded', 'false'); active = null; }
+      function panelKeyHandler(event) {
+        var menu = event.currentTarget;
+        var nodes = Array.prototype.slice.call(menu.querySelectorAll('a,button'));
+        if (!nodes.length) return;
+        var index = nodes.indexOf(event.target);
+        if (event.key === 'ArrowDown') { event.preventDefault(); nodes[(index + 1) % nodes.length].focus(); }
+        else if (event.key === 'ArrowUp') { event.preventDefault(); nodes[(index - 1 + nodes.length) % nodes.length].focus(); }
+        else if (event.key === 'Home') { event.preventDefault(); nodes[0].focus(); }
+        else if (event.key === 'End') { event.preventDefault(); nodes[nodes.length - 1].focus(); }
+        else if (event.key === 'Escape') { event.preventDefault(); var button = active && active.button; close(); if (button) button.focus(); }
+      }
       function attach(element, name, entries) {
         if (!element || element.closest('.portal-nav-dropdown') || !entries().length) return;
         var wrap = document.createElement('span'); wrap.className = 'portal-nav-dropdown';
         element.before(wrap); wrap.append(element);
-        var button = document.createElement('button'); button.type = 'button'; button.className = 'portal-nav-toggle'; button.textContent = '▾';
+        var button = document.createElement('button'); button.type = 'button'; button.className = 'portal-nav-toggle';
+        button.innerHTML = icon('chevronDown', 14) || '▾';
         button.setAttribute('aria-label', '展开' + name + '子模块'); button.setAttribute('aria-expanded', 'false');
         wrap.append(button);
         var timer;
         function open() {
           clearTimeout(timer);
-          if (active?.button === button) return;
+          if (active && active.button === button) return;
           close();
           var items = entries().slice(); if (!items.length) return;
           var destination = element.getAttribute('href');
@@ -47,12 +160,13 @@
             else {
               try { var url = new URL(item.href, location.origin); if (!['https:', 'http:'].includes(url.protocol)) return; link.href = url.href; } catch { return; }
               if (item.newTab) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
-              if (new URL(link.href).pathname === path) link.setAttribute('aria-current', 'page');
+              if (new URL(link.href).pathname === path) { link.setAttribute('aria-current', 'page'); link.classList.add('portal-nav-current'); }
             }
             panel.append(link);
           });
           if (!panel.children.length) return;
           document.body.append(panel); active = { panel: panel, button: button, wrap: wrap };
+          panel.addEventListener('keydown', panelKeyHandler);
           var rect = wrap.getBoundingClientRect(); panel.style.left = Math.max(8, Math.min(rect.left, innerWidth - panel.offsetWidth - 8)) + 'px'; panel.style.top = Math.min(rect.bottom + 4, innerHeight - 80) + 'px';
           panel.style.maxHeight = Math.max(60, innerHeight - rect.bottom - 16) + 'px';
           button.setAttribute('aria-expanded', 'true');
@@ -61,10 +175,13 @@
         function deferClose(event) { if (event.pointerType !== 'mouse' || touchMenu()) return; timer = setTimeout(close, 180); }
         wrap.addEventListener('pointerenter', function (event) { if (event.pointerType === 'mouse' && !touchMenu()) open(); });
         wrap.addEventListener('pointerleave', deferClose);
-        function toggle() { if (active?.button === button && active.clicked) close(); else { open(); if (active?.button === button) active.clicked = true; } }
+        function toggle() { if (active && active.button === button && active.clicked) close(); else { open(); if (active && active.button === button) active.clicked = true; } }
         button.addEventListener('click', toggle);
         element.addEventListener('click', function (event) { if (touchMenu() && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); toggle(); } });
-        button.addEventListener('keydown', function (event) { if (event.key === 'ArrowDown') { event.preventDefault(); open(); active?.panel.querySelector('a,button')?.focus(); } });
+        button.addEventListener('keydown', function (event) {
+          if (event.key === 'ArrowDown') { event.preventDefault(); open(); active?.panel.querySelector('a,button')?.focus(); }
+          else if (event.key === 'ArrowUp') { event.preventDefault(); open(); var nodes = active?.panel.querySelectorAll('a,button'); if (nodes && nodes.length) nodes[nodes.length - 1].focus(); }
+        });
       }
       attach(navbar.querySelector('.navbar-brand'), '服务导航', function () { return home; });
       navbar.querySelectorAll('.navbar-link, .navbar-title').forEach(function (el) {

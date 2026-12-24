@@ -19,6 +19,12 @@
     return type + '\0' + text;
   }
 
+  function iconName(type) {
+    if (type === 'success') return 'check';
+    if (type === 'error' || type === 'warn') return 'alertTriangle';
+    return 'info';
+  }
+
   function dismiss(el, key, group) {
     if (!el || el.classList.contains('portal-toast--out')) return;
     el.classList.add('portal-toast--out');
@@ -29,6 +35,36 @@
     }
     if (group) groups.delete(group);
     setTimeout(function () { el.remove(); }, 200);
+  }
+
+  function buildToast(type, text, onClose) {
+    var el = document.createElement('div');
+    el.className = 'portal-toast portal-toast--' + type;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+
+    var icons = window.navigationIcons;
+    var icon = document.createElement('span');
+    icon.className = 'portal-toast-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    if (icons && typeof icons.svg === 'function') icon.innerHTML = icons.svg(iconName(type), { size: 16 });
+
+    var body = document.createElement('span');
+    body.className = 'portal-toast-text';
+    body.textContent = text;
+
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'portal-toast-close';
+    close.setAttribute('aria-label', '关闭提示');
+    if (icons && typeof icons.svg === 'function') close.innerHTML = icons.svg('close', { size: 14 });
+    else close.textContent = '×';
+    close.addEventListener('click', function (event) {
+      event.stopPropagation();
+      onClose();
+    });
+
+    el.append(icon, body, close);
+    return el;
   }
 
   function show(message, opts) {
@@ -56,15 +92,16 @@
       return;
     }
 
-    var el = document.createElement('div');
-    el.className = 'portal-toast portal-toast--' + type;
-    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    el.textContent = text;
+    var timer = null;
+    var el = buildToast(type, text, function () {
+      clearTimeout(timer);
+      dismiss(el, key);
+    });
 
     var root = ensureHost();
     root.appendChild(el);
 
-    var timer = setTimeout(function () { dismiss(el, key); }, duration);
+    timer = setTimeout(function () { dismiss(el, key); }, duration);
     var item = { el: el, timer: timer, group: group || null };
     active.set(key, item);
     if (group) groups.set(group, { el: el, timer: timer, key: key });

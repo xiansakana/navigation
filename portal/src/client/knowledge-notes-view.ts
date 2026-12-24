@@ -10,6 +10,14 @@ interface NoteRow {
   selection: null | { checked: boolean; disabled: boolean; visibility: string };
 }
 
+function phaseClass(phase: string): string {
+  const text = String(phase || '').toLowerCase();
+  if (/失败|错误|failed|error/.test(text)) return 'kb-phase--failed';
+  if (/排队|等待|queue|pending|submitted/.test(text)) return 'kb-phase--queued';
+  if (/处理|转写|分析|生成|processing|running|transcrib/.test(text)) return 'kb-phase--processing';
+  return 'kb-phase--ready';
+}
+
 export function mountNotes(host: HTMLElement, actions: {
   open(id: string): void;
   select(id: string, checked: boolean): boolean;
@@ -23,7 +31,7 @@ export function mountNotes(host: HTMLElement, actions: {
       onClick: () => actions.open(note.id)
     }, [
       h('strong', note.title), h('small', note.subtitle), h('p', note.preview),
-      note.phase ? h('small', note.phase) : null,
+      note.phase ? h('small', { class: ['kb-phase', phaseClass(note.phase)] }, note.phase) : null,
       note.selection ? h('span', { class: 'kb-hint' }, note.selection.visibility) : null
     ]);
     if (!note.selection) return button;

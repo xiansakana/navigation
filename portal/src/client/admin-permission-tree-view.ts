@@ -157,10 +157,33 @@ function buildFeatureHierarchy(features: Permission[]): FeatureBranch[] {
   return root;
 }
 
+function collectTreeKeys(rbac: Rbac): Set<string> {
+  const keys = new Set<string>();
+  buildPermissionTree(rbac).forEach(group => {
+    if (group.title === '系统') return;
+    (group.children as ServiceNode[]).forEach(node => {
+      const hasChildren = !!(node.view || node.edit || (node.features && node.features.length));
+      if (!hasChildren) return;
+      const key = 'service:' + node.serviceId;
+      keys.add(key);
+      const split = splitServiceFeatures(node.features || []);
+      if (!split.buttons.length) return;
+      const walk = (branches: FeatureBranch[], prefix: string) => branches.forEach(branch => {
+        const branchKey = prefix + ':' + branch.title;
+        keys.add(branchKey);
+        walk(branch.children, branchKey);
+      });
+      walk(buildFeatureHierarchy(split.buttons), key);
+    });
+  });
+  return keys;
+}
+
 export function mountPermissionTree(host: HTMLElement, options: { legend?: string } = {}) {
   const model = shallowRef<{ mode: 'readonly' | 'edit'; role: AdminRole | null; rbac: Rbac }>({ mode: 'readonly', role: null, rbac: {} });
   const collapsed = shallowRef<Set<string>>(new Set());
   const query = shallowRef('');
+  const selectedCount = shallowRef(0);
 
   const needle = () => query.value.trim().toLowerCase();
   const norm = (value: unknown) => String(value ?? '').toLowerCase();
@@ -234,7 +257,13 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
     if (mode === 'readonly') return h('code', { class: 'admin-perm-code' }, permission.id);
     const checked = isAdminRole || rolePerms.includes('*') || rolePerms.includes(permission.id);
     return h('label', { class: 'admin-check admin-check--inline' }, [
-      h('input', { type: 'checkbox', name: 'perm', value: permission.id, checked, disabled: isAdminRole }),
+      h('input', {
+        type: 'checkbox', name: 'perm', value: permission.id, checked, disabled: isAdminRole,
+        onChange: (event: Event) => {
+          const box = event.target as HTMLInputElement;
+          selectedCount.value = Math.max(0, selectedCount.value + (box.checked ? 1 : -1));
+        }
+      }),
       h('span', label)
     ]);
   };
@@ -321,20 +350,35 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
     ]);
   };
 
-  const searchBox = () => h('div', { class: 'admin-perm-search' }, [
-    h('input', {
-      type: 'search',
-      class: 'admin-perm-search-input',
-      placeholder: '搜索权限名称、ID、路径或菜单…',
-      'aria-label': '搜索权限',
-      value: query.value,
-      onInput: (event: Event) => { query.value = (event.target as HTMLInputElement).value; collapsed.value = new Set(); }
-    }),
-    query.value ? h('button', {
-      type: 'button', class: 'admin-perm-search-clear', 'aria-label': '清除搜索', title: '清除搜索',
-      onClick: () => { query.value = ''; collapsed.value = new Set(); }
-    }, '✕') : null
-  ]);
+  const searchBox = () => {
+    const isAdminRole = !!(model.value.role && model.value.role.id === 'role_admin');
+    const countLabel = isAdminRole ? '管理员 · 全部权限' : ('已选 ' + selectedCount.value + ' 项');
+    return h('div', { class: 'admin-perm-search' }, [
+      h('input', {
+        type: 'search',
+        class: 'admin-perm-search-input',
+        placeholder: '搜索权限名称、ID、路径或菜单…',
+        'aria-label': '搜索权限',
+        value: query.value,
+        onInput: (event: Event) => { query.value = (event.target as HTMLInputElement).value; collapsed.value = new Set(); }
+      }),
+      query.value ? h('button', {
+        type: 'button', class: 'admin-perm-search-clear', 'aria-label': '清除搜索', title: '清除搜索',
+        onClick: () => { query.value = ''; collapsed.value = new Set(); }
+      }, '✕') : null,
+      h('div', { class: 'admin-perm-tools' }, [
+        h('span', { class: 'admin-perm-count', role: 'status' }, countLabel),
+        h('button', {
+          type: 'button', class: 'btn ghost small admin-perm-expand-all',
+          onClick: () => { collapsed.value = new Set(); }
+        }, '全部展开'),
+        h('button', {
+          type: 'button', class: 'btn ghost small admin-perm-collapse-all',
+          onClick: () => { collapsed.value = collectTreeKeys(model.value.rbac); }
+        }, '全部收起')
+      ])
+    ]);
+  };
 
   const app = createApp(() => {
     const { mode, role, rbac } = model.value;
@@ -383,6 +427,9 @@ export function mountPermissionTree(host: HTMLElement, options: { legend?: strin
   return {
     render(mode: 'readonly' | 'edit', role: AdminRole | null, rbac: Rbac) {
       collapsed.value = new Set();
+      const isAdminRole = !!(role && role.id === 'role_admin');
+      const perms = role ? (role.permissions || []) : [];
+      selectedCount.value = isAdminRole || perms.includes('*') ? (rbac.permissions || []).length : perms.length;
       model.value = { mode, role, rbac };
     },
     dispose() { app.unmount(); }

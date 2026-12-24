@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 .cu-shell {
   width: 100%;
   max-width: 1180px;
@@ -187,4 +189,21 @@
   .cu-heading { gap: 12px; }
   .cu-tabs { width: 100%; }
   .cu-tabs button { flex: 1; }
+}
+
+
+.cu-panel { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg, 16px); background: linear-gradient(165deg, var(--surface-2), var(--surface-1) 72%); box-shadow: var(--shadow-sm); }
+.cu-drop { margin: 14px 0; padding: 26px 20px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg, 16px); background: color-mix(in srgb, var(--accent) 4%, var(--surface-1)); text-align: center; transition: border-color var(--duration,160ms) ease, background var(--duration,160ms) ease; }
+.cu-drop:hover, .cu-drop.dragover { border-color: var(--accent); background: var(--accent-soft); }
+.cu-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 12px); background: var(--surface-2); }
+.cu-tabs button { border: 0; border-radius: var(--radius-sm, 8px); background: transparent; color: var(--text-secondary); padding: 7px 13px; }
+.cu-tabs button.active, .cu-tabs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.cu-account { border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 12px); background: var(--surface-1); padding: 14px; }
+.cu-badge { border-radius: var(--radius-pill, 999px); font-size: 11px; padding: 2px 9px; }
+.cu-job { border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 12px); background: var(--surface-1); padding: 14px; }
+.cu-progress { height: 7px; border-radius: var(--radius-pill, 999px); background: var(--surface-3); overflow: hidden; }
+.cu-progress i, .cu-progress > span { background: linear-gradient(90deg, var(--accent), var(--accent-strong)); border-radius: inherit; }
+.cu-target-row { border: 1px solid var(--border-subtle); border-radius: var(--radius-sm, 8px); background: var(--surface-2); padding: 9px 12px; }
+.cu-favorite.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.cu-dialog { border-radius: var(--radius-lg, 16px); background: linear-gradient(165deg, var(--surface-2), var(--surface-1) 72%); }
 }

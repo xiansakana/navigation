@@ -31,7 +31,14 @@
       btn.setAttribute('aria-label', label);
       btn.title = label;
       var icon = btn.querySelector('.navbar-theme-icon');
-      if (icon) icon.textContent = isLight ? '🌙' : '☀️';
+      if (icon) {
+        var icons = window.navigationIcons;
+        if (icons && typeof icons.svg === 'function') {
+          icon.innerHTML = icons.svg(isLight ? 'moon' : 'sun', { size: 15 });
+        } else {
+          icon.textContent = isLight ? '🌙' : '☀️';
+        }
+      }
       var text = btn.querySelector('.navbar-theme-label');
       if (text) text.textContent = isLight ? '夜间' : '日间';
     });

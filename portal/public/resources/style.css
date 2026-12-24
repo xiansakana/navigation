@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 .resource-shell { max-width: 1480px; margin: 0 auto; padding: 32px 24px 48px; }
 .resource-heading { display: flex; justify-content: space-between; gap: 24px; align-items: center; margin-bottom: 28px; }
 .resource-back { color: var(--muted); text-decoration: none; font-size: 14px; }
@@ -43,3 +45,23 @@
 .resource-footer { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 12px; }
 @media (max-width: 1000px) { .resource-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }.resource-heading { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 700px) { .resource-shell { padding: 24px 14px; }.resource-two-col { grid-template-columns: 1fr; }.resource-panel { padding: 16px; }.resource-stat { padding: 16px; }.resource-stat strong { font-size: 25px; }.resource-panel-heading { flex-wrap: wrap; }.resource-search { width: 100%; }.resource-footer { flex-direction: column; }.resource-heading h1 { font-size: 28px; } }
+
+
+#usage-chart, #network-chart { position: relative; }
+.resource-tooltip {
+  position: absolute; z-index: 4; display: grid; gap: 2px;
+  min-width: 132px; padding: 7px 10px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm, 8px);
+  background: var(--surface-glass, rgba(11,15,23,.86)); color: var(--text-primary);
+  font-size: 11.5px; line-height: 1.5; pointer-events: none;
+  box-shadow: var(--shadow-md); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  font-variant-numeric: tabular-nums;
+}
+.resource-tooltip strong { font-weight: 650; font-size: 11.5px; }
+.resource-tooltip span { display: flex; align-items: center; gap: 5px; }
+.resource-tooltip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.resource-tooltip .dot.mem { background: #a78bfa; }
+.resource-panel svg .chart-cursor line { stroke: var(--border-strong); stroke-dasharray: 3 3; }
+.resource-panel svg .chart-cursor circle { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2; }
+.resource-panel svg .chart-cursor circle + circle { stroke: #a78bfa; }
+}

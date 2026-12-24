@@ -7,19 +7,11 @@
 
   function ensureStyle() {
     if (document.getElementById(STYLE_ID)) return;
+    // Visual rules live in /styles/primitives.css; this marker keeps the
+    // historical style-element contract used by tests and page scripts.
     var style = document.createElement('style');
     style.id = STYLE_ID;
-    style.textContent = ''
-      + '.portal-user-menu{display:inline-flex;align-items:center;gap:8px;padding-left:10px;border-left:1px solid var(--border);}'
-      + '.portal-user-chip{display:inline-flex;align-items:center;gap:7px;max-width:180px;color:var(--text);font-size:13px;white-space:nowrap;}'
-      + '.portal-user-avatar{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:0 0 24px;border-radius:50%;background:var(--accent);color:var(--accent-text,#fff);font-size:12px;font-weight:700;}'
-      + '.portal-user-name{overflow:hidden;text-overflow:ellipsis;}'
-      + '.portal-user-badge{padding:1px 6px;border-radius:999px;background:rgba(127,127,127,.18);color:var(--muted);font-size:11px;}'
-      + '.navbar-logout-btn{white-space:nowrap;}'
-      + '.navbar-user.portal-user-legacy{display:none !important;}'
-      + '@media (max-width:640px){.portal-user-menu{padding-left:0;border-left:0;}'
-      + '.portal-user-avatar,.portal-user-badge{display:none;}'
-      + '.portal-user-name{max-width:76px;}}';
+    style.textContent = '/* portal-user-menu styles are provided by /styles/primitives.css */';
     document.head.appendChild(style);
   }
 

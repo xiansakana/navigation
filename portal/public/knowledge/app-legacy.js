@@ -101,7 +101,7 @@ let notesViewLoad;
 
 function prepareNotesView() {
   if (!notesViewLoad) {
-    notesViewLoad = import('../generated/knowledge-notes-view.js?v=1').then(({ mountNotes }) => {
+    notesViewLoad = import('../generated/knowledge-notes-view.js?v=2').then(({ mountNotes }) => {
       notesView = mountNotes($('documents'), {
         open: id => open(id).catch(error),
         select(id, checked) {

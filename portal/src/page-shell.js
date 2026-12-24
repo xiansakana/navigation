@@ -1,16 +1,18 @@
-const pageAsset = '/portal-page.js?v=2';
-const paletteAsset = '/command-palette.js?v=2';
-const scopeAsset = '/data-scope.js?v=1';
-const navbarAsset = '/navbar-dropdown.js?v=9';
-const userMenuAsset = '/portal-user-menu.js?v=user-menu-20261219';
-const designAsset = '/design.css?v=design-6';
+const pageAsset = '/portal-page.js?v=3';
+const paletteAsset = '/command-palette.js?v=3';
+const scopeAsset = '/data-scope.js?v=2';
+const navbarAsset = '/navbar-dropdown.js?v=10';
+const userMenuAsset = '/portal-user-menu.js?v=user-menu-20261224';
+const designAsset = '/design.css?v=design-7';
+const styleAssets = ['/styles/tokens.css?v=1', '/styles/primitives.css?v=1'];
 
 // Runtime UI layer: dialog owns confirm/alert/prompt, toast owns transient
 // notices, portal-ui is the facade every module should call. Injecting all
 // three everywhere removes the "which page has which helper" trap that used
 // to force modules onto native window.confirm.
-const uiRuntimeAssets = ['/dialog.js?v=2', '/toast.js?v=2', '/portal-ui.js?v=1'];
-const sharedAssets = ['/ui/input-guard.js?v=20261011-2', '/ui/back-to-top.js?v=1'];
+const bootAssets = ['/ui/icons.js?v=1', '/ui/input-guard.js?v=20261011-2'];
+const uiRuntimeAssets = ['/dialog.js?v=3', '/toast.js?v=3', '/portal-ui.js?v=2'];
+const sharedAssets = ['/ui/back-to-top.js?v=3'];
 const pageAssets = [pageAsset, paletteAsset, scopeAsset, navbarAsset, userMenuAsset];
 
 function escapeRegExp(value) {
@@ -26,11 +28,22 @@ function hasScript(html, src) {
     return pattern.test(html);
 }
 
+function hasStyle(html, href) {
+    const path = href.split('?')[0];
+    const pattern = new RegExp(
+        `<link\\b[^>]*?\\shref\\s*=\\s*["']${escapeRegExp(path)}(?:\\?[^"']*)?["']`,
+        'i'
+    );
+    return pattern.test(html);
+}
+
 export function injectPageScripts(html) {
-    const scripts = [...uiRuntimeAssets, ...sharedAssets, ...pageAssets]
+    const scripts = [...bootAssets, ...uiRuntimeAssets, ...sharedAssets, ...pageAssets]
         .filter(src => !hasScript(html, src))
         .map((src) => `<script defer src="${src}"></script>`).join('');
-    const styles = html.includes('/design.css') ? '' : `<link rel="stylesheet" href="${designAsset}">`;
-    const injected = styles + scripts;
+    const links = [...styleAssets, designAsset]
+        .filter(href => !hasStyle(html, href))
+        .map((href) => `<link rel="stylesheet" href="${href}">`).join('');
+    const injected = links + scripts;
     return injected ? html.replace(/<\/head>/i, () => injected + '</head>') : html;
 }

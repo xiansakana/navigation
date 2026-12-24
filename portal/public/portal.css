@@ -1,41 +1,5 @@
-:root {
-    color-scheme: dark;
-    --bg: #0f1115;
-    --card: #171b22;
-    --border: #2a3140;
-    --text: #e8edf5;
-    --muted: #9aa4b2;
-    --accent: #5b9cff;
-    --accent-hover: #7eb6ff;
-    --green: #3ddc84;
-    --red: #ff7b7b;
-    --navbar-height: 56px;
-    --navbar-bg: rgba(15, 17, 21, 0.82);
-    --navbar-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
-    --input-bg: #0f131a;
-    --page-glow: rgba(91, 156, 255, 0.08);
-    --hover-bg: rgba(255, 255, 255, 0.05);
-}
-
-
-[data-theme="light"] {
-    color-scheme: light;
-    --bg: #f3f6fa;
-    --card: #ffffff;
-    --border: #d8e0ea;
-    --text: #152033;
-    --muted: #5c6b7f;
-    --accent: #2563eb;
-    --accent-hover: #1d4ed8;
-    --green: #059669;
-    --red: #dc2626;
-    --navbar-bg: rgba(255, 255, 255, 0.9);
-    --navbar-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
-    --input-bg: #ffffff;
-    --page-glow: rgba(37, 99, 235, 0.07);
-    --hover-bg: rgba(15, 23, 42, 0.04);
-}
-
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer base {
 * { box-sizing: border-box; }
 
 html.portal-loading::before {
@@ -1754,3 +1718,5 @@ body.stock-proxied .sm-summary-card {
 
 .blog-edit-host { margin-top: 12px; }
 .tiptap:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before { content: attr(data-placeholder); opacity: .5; pointer-events: none; position: absolute; }
+
+}

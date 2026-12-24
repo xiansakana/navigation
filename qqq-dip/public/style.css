@@ -1,34 +1,36 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 :root {
     color-scheme: dark;
-    --bg: #0f1115;
-    --card: #171b22;
-    --border: #2a3140;
-    --text: #e8edf5;
-    --muted: #9aa4b2;
-    --accent: #5b9cff;
-    --accent-hover: #7eb6ff;
+    --bg: #090c12;
+    --card: #10151f;
+    --border: rgba(148, 163, 184, 0.13);
+    --text: #eef2f9;
+    --muted: #64748b;
+    --accent: #5e9eff;
+    --accent-hover: #80b4ff;
     --green: #3ddc84;
     --red: #ff7b7b;
     --navbar-height: 56px;
-    --input-bg: #0f131a;
-    --page-glow: rgba(91, 156, 255, 0.08);
+    --input-bg: #0c111a;
+    --page-glow: rgba(96, 152, 255, 0.14);
     --hover-bg: rgba(255, 255, 255, 0.05);
     --warn: #f5c16c;
 }
 
 [data-theme="light"] {
     color-scheme: light;
-    --bg: #f3f6fa;
+    --bg: #f5f7fb;
     --card: #ffffff;
-    --border: #d8e0ea;
-    --text: #152033;
-    --muted: #5c6b7f;
+    --border: rgba(15, 23, 42, 0.09);
+    --text: #111827;
+    --muted: #6b7280;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
     --green: #059669;
     --red: #dc2626;
     --input-bg: #ffffff;
-    --page-glow: rgba(37, 99, 235, 0.07);
+    --page-glow: rgba(55, 105, 216, 0.08);
     --hover-bg: rgba(15, 23, 42, 0.04);
     --warn: #b45309;
 }
@@ -618,4 +620,19 @@ body.sm-doc-open-wide {
     height: min(90vh, 1040px);
     max-height: calc(100dvh - 32px);
   }
+}
+
+
+/* WP-7 polish: QQQ dip cards, progress and action timeline */
+.sm-panel { border-radius: var(--radius-lg, 16px); box-shadow: var(--shadow-sm); }
+.sm-summary-card { border-radius: var(--radius-md, 12px); }
+.sm-summary-card strong, .sm-table td, .sm-table th, .sm-buy-table td { font-variant-numeric: tabular-nums; }
+.sm-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2, #151c29); }
+.sm-action { border: 1px solid var(--border-subtle, rgba(148,163,184,.13)); border-radius: var(--radius-md, 12px); padding: 10px 12px; background: var(--surface-1, #10151f); }
+.sm-action-list { display: grid; gap: 8px; }
+.sm-feature-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border-subtle, rgba(148,163,184,.13)); border-radius: var(--radius-md, 12px); background: var(--surface-2, #151c29); }
+.sm-feature-tab { border: 0; border-radius: var(--radius-sm, 8px); }
+.sm-feature-tab.active { background: var(--accent-soft, rgba(94,158,255,.13)); color: var(--accent-strong, #80b4ff); }
+.sm-market-pill { border-radius: var(--radius-pill, 9999px); border: 1px solid var(--border-subtle); background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.sm-modal { border-radius: var(--radius-lg, 16px); background: linear-gradient(165deg, var(--surface-2, #151c29), var(--surface-1, #10151f) 72%); }
 }

@@ -5,23 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>登录 · 服务导航</title>
     <script>(function(){document.documentElement.classList.add("portal-loading");document.documentElement.setAttribute("aria-busy","true");try{var t=localStorage.getItem("portal-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
-    <link rel="stylesheet" href="/portal.css?v=layout-20261018">
-    <link rel="stylesheet" href="/experience.css?v=mobile-sheets-1">
+    <link rel="stylesheet" href="/portal.css?v=layout-20261224">
+    <link rel="stylesheet" href="/experience.css?v=design-7">
     <link rel="stylesheet" href="/skeleton/skeleton.css?v=2">
     <script src="/ui/input-guard.js?v=20261011-2"></script>
-  <script defer src="/ui/back-to-top.js?v=1"></script>
+  <script defer src="/ui/back-to-top.js?v=3"></script>
 </head>
 <body class="portal-experience login-page">
     <div class="login-top-bar">
         <a href="/" class="btn ghost login-close-btn" id="login-close" aria-label="关闭并返回首页">关闭</a>
         <button type="button" class="btn ghost navbar-theme-btn" aria-label="切换主题">
-            <span class="navbar-theme-icon" aria-hidden="true">☀️</span>
+            <span class="navbar-theme-icon" aria-hidden="true" data-nav-icon="sun" data-nav-icon-size="15"></span>
             <span class="label navbar-theme-label">日间</span>
         </button>
     </div>
     <main class="login-shell">
         <section class="login-brand" aria-hidden="true">
-            <div class="login-brand-mark">⚡</div>
+            <div class="login-brand-mark" data-nav-icon="bolt" data-nav-icon-size="27" aria-hidden="true"></div>
             <h2>Navigation</h2>
             <p>一个入口，抵达你的全部服务。</p>
             <div class="login-brand-lines">
@@ -41,9 +41,9 @@
         </div>
     </main>
     <script src="/skeleton/skeleton.js?v=1"></script>
-    <script src="/theme.js"></script>
-    <script src="/toast.js"></script>
-    <script src="/dialog.js"></script>
-    <script src="/login.js?v=vue-login-2"></script>
+    <script src="/theme.js?v=theme-icons-1"></script>
+    <script src="/toast.js?v=3"></script>
+    <script src="/dialog.js?v=3"></script>
+    <script src="/login.js?v=vue-login-3"></script>
 </body>
 </html>

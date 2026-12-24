@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 body.portal-experience .blog-post-images,
 body.portal-experience .blog-image-preview {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -66,4 +68,35 @@ button.blog-strip-item { cursor: zoom-in; }
 @media (max-width: 640px) {
   .blog-upload-progress { padding: 12px; }
   .blog-upload-progress-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+
+
+.blog-strip-wrap { position: relative; margin-top: 12px; }
+.blog-strip-wrap > .blog-post-images, .blog-strip-wrap > .blog-image-preview { margin-top: 0; }
+.blog-strip-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: 50%;
+  background: var(--surface-glass, rgba(11,15,23,.8)); color: var(--text-primary, #fff);
+  box-shadow: var(--shadow-sm); cursor: pointer;
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--duration, 160ms) ease, background var(--duration, 160ms) ease, transform var(--duration, 160ms) ease;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.blog-strip-prev { left: 8px; }
+.blog-strip-next { right: 8px; }
+.blog-strip-wrap:hover .blog-strip-nav, .blog-strip-wrap:focus-within .blog-strip-nav, .blog-strip-nav:focus-visible { opacity: 1; pointer-events: auto; }
+.blog-strip-nav:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: #fff; }
+.blog-strip-nav:disabled { opacity: .35; cursor: default; }
+.blog-strip-counter {
+  position: absolute; top: 10px; right: 10px; z-index: 3;
+  padding: 3px 9px; border-radius: var(--radius-pill, 999px);
+  background: var(--surface-glass, rgba(11,15,23,.8)); color: var(--text-primary, #fff);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border-subtle, rgba(148,163,184,.2));
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+@media (hover: none), (max-width: 760px) {
+  .blog-strip-nav { display: none; }
+}
 }

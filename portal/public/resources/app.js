@@ -44,8 +44,36 @@ import { createSampling } from './sampling.js?v=1';
       points.forEach((p) => { if (p[field] == null) flush(); else segment.push(p); }); flush();
     });
     const time = (at) => new Date(at).toLocaleTimeString('zh-CN', { hour12: false });
+    svg += `<g class="chart-cursor" style="display:none"><line x1="0" x2="0" y1="15" y2="155"></line><circle r="4"></circle><circle r="4"></circle></g>`;
     svg += `<text x="45" y="180">${esc(time(start))}</text><text x="590" y="180" text-anchor="end">${esc(time(end))}</text></svg>`;
-    $(id).innerHTML = svg;
+    const host = $(id);
+    host.innerHTML = svg + '<div class="resource-tooltip" hidden></div>';
+    const svgEl = host.querySelector('svg'), tip = host.querySelector('.resource-tooltip'), cursor = host.querySelector('.chart-cursor');
+    if (!svgEl || !tip || !cursor) return;
+    const dots = cursor.querySelectorAll('circle');
+    const labels = fields.map((f, i) => i ? '内存 / 发送' : 'CPU / 接收');
+    svgEl.addEventListener('pointermove', (event) => {
+      const box = svgEl.getBoundingClientRect(); if (!box.width) return;
+      const vx = (event.clientX - box.left) / box.width * 610;
+      const ratio = Math.min(1, Math.max(0, (vx - 45) / 545));
+      const targetAt = start + ratio * (end - start);
+      let best = usable[0], bestDistance = Infinity;
+      usable.forEach((point) => { const d = Math.abs(point.at - targetAt); if (d < bestDistance) { bestDistance = d; best = point; } });
+      const cx = x(best);
+      cursor.style.display = '';
+      const line = cursor.querySelector('line'); line.setAttribute('x1', cx); line.setAttribute('x2', cx);
+      fields.forEach((field, i) => {
+        if (best[field] == null) { dots[i].style.display = 'none'; return; }
+        dots[i].style.display = ''; dots[i].setAttribute('cx', cx); dots[i].setAttribute('cy', y(best[field]));
+      });
+      const rows = fields.map((field) => `<span><i class="dot ${field === fields[0] ? 'cpu' : 'mem'}"></i>${esc(labels[fields.indexOf(field)])}：${esc(fixedMax ? pct(best[field]) : bytes(best[field]) + '/s')}</span>`).join('');
+      tip.innerHTML = `<strong>${esc(time(best.at))}</strong>${rows}`;
+      tip.hidden = false;
+      const pctX = cx / 610 * 100;
+      tip.style.left = Math.min(78, Math.max(4, pctX)) + '%';
+      tip.style.top = '4px';
+    });
+    svgEl.addEventListener('pointerleave', () => { tip.hidden = true; cursor.style.display = 'none'; });
   }
 
   function renderServices() {

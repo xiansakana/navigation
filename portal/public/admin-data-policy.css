@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 #policy-editor { display: grid; gap: 20px; min-width: 0; }
 #policy-editor details { border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
 #policy-editor summary { cursor: pointer; font-weight: 600; }
@@ -8,3 +10,16 @@
 #policy-default-permissions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
 #policy-editor select { max-width: 100%; }
 @media (max-width: 600px) { #policy-grants > div, #policy-teams > div { flex-direction: column; align-items: stretch; } }
+
+
+.admin-perm-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-perm-search-input { flex: 1; min-width: 200px; }
+.admin-perm-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.admin-perm-count { color: var(--text-secondary); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admin-perm-tree-icon { font-size: 15px; }
+.admin-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+#security-codes, .security-code-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 0; margin: 14px 0; list-style: none; }
+.security-code-grid li { padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; text-align: center; font-variant-numeric: tabular-nums; }
+.security-recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#security-seed { padding: 2px 6px; border-radius: 5px; background: var(--surface-2); font-family: var(--font-mono); }
+}

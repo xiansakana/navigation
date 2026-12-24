@@ -5,41 +5,43 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>服务导航</title>
     <script>(function(){document.documentElement.classList.add("portal-loading");document.documentElement.setAttribute("aria-busy","true");try{var t=localStorage.getItem("portal-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
-    <link rel="stylesheet" href="/portal.css?v=layout-20261018">
-    <link rel="stylesheet" href="/experience.css?v=mobile-sheets-1">
-    <link rel="stylesheet" href="/blog-media.css?v=blog-full-width-1">
-    <link rel="stylesheet" href="/blog-social.css?v=shared-social-1">
+    <link rel="stylesheet" href="/portal.css?v=layout-20261224">
+    <link rel="stylesheet" href="/experience.css?v=design-7">
+    <link rel="stylesheet" href="/blog-media.css?v=design-7">
+    <link rel="stylesheet" href="/blog-social.css?v=design-7">
     <link rel="stylesheet" href="/skeleton/skeleton.css?v=2">
     <script src="/ui/input-guard.js?v=20261011-2"></script>
-  <script defer src="/ui/back-to-top.js?v=1"></script>
+  <script defer src="/ui/back-to-top.js?v=3"></script>
 </head>
 <body class="portal-experience has-navbar portal-layout-enabled dashboard-page">
     <header class="navbar">
         <div class="navbar-inner">
             <a class="navbar-brand" href="/">
-                <span class="navbar-logo">⚡</span>
+                <span class="navbar-logo" data-nav-icon="bolt" data-nav-icon-size="17" aria-hidden="true"></span>
                 <span>服务导航</span>
             </a>
             <div class="navbar-actions">
                 <button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false" aria-label="全宽布局"><span class="label">全宽</span></button>
                 <a class="btn ghost hidden" id="admin-link" href="/admin/">权限管理</a>
                 <button type="button" class="btn ghost navbar-theme-btn" aria-label="切换主题">
-                    <span class="navbar-theme-icon" aria-hidden="true">☀️</span>
+                    <span class="navbar-theme-icon" aria-hidden="true" data-nav-icon="sun" data-nav-icon-size="15"></span>
                     <span class="label navbar-theme-label">日间</span>
                 </button>
-                <span class="navbar-user" id="welcome">欢迎</span>
-                <button class="btn ghost" id="logout">退出登录</button>
             </div>
         </div>
     </header>
     <div class="page-header">
         <h1>我的服务</h1>
         <p>你的工作、工具与生活记录，都在这里。</p>
-        <a class="btn primary blog-shortcut hidden" id="blog-shortcut" href="#blog-section">博客动态</a>
+        <div class="hero-actions">
+            <a class="btn ghost blog-shortcut hidden" id="blog-shortcut" href="#blog-section">博客动态</a>
+            <button type="button" class="cmd-hint-btn" aria-label="打开命令面板"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span>快速跳转</span><kbd>⌘K</kbd></button>
+        </div>
         <div class="service-search">
             <label for="service-search">快速查找<input id="service-search" type="search" placeholder="搜索服务名称或功能…" autocomplete="off" aria-controls="service-grid"></label>
             <span class="service-search-status" id="service-search-status" role="status">正在加载服务…</span>
         </div>
+        <div id="service-filters" class="service-filters" role="group" aria-label="服务分类"></div>
     </div>
     <main class="grid" id="service-grid" data-layout-container data-skeleton="cards" data-skeleton-key="page"></main>
     <div id="blog-app"></div>
@@ -85,11 +87,11 @@
       </div>
     </section>
     <script src="/skeleton/skeleton.js?v=1"></script>
-    <script src="/theme.js"></script>
-    <script src="/layout.js?v=layout-20261018"></script>
-    <script src="/toast.js"></script>
-    <script src="/dialog.js"></script>
-    <script defer src="/dashboard.js?v=vue-catalog-2"></script>
+    <script src="/theme.js?v=theme-icons-1"></script>
+    <script src="/layout.js?v=layout-20261224"></script>
+    <script src="/toast.js?v=3"></script>
+    <script src="/dialog.js?v=3"></script>
+    <script defer src="/dashboard.js?v=vue-catalog-3"></script>
     <script src="/vendor/marked.js"></script>
     <script src="/vendor/purify.js?v=3.5.0"></script>
     <script src="/blog-widgets.js?v=blog-media-2"></script>

@@ -1,35 +1,37 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 /* 与 portal.css 设计体系一致；通过 portal 反代时会叠加 portal.css 的导航栏与基础组件 */
 :root {
     color-scheme: dark;
-    --bg: #0f1115;
-    --card: #171b22;
-    --border: #2a3140;
-    --text: #e8edf5;
-    --muted: #9aa4b2;
-    --accent: #5b9cff;
-    --accent-hover: #7eb6ff;
+    --bg: #090c12;
+    --card: #10151f;
+    --border: rgba(148, 163, 184, 0.13);
+    --text: #eef2f9;
+    --muted: #64748b;
+    --accent: #5e9eff;
+    --accent-hover: #80b4ff;
     --green: #3ddc84;
     --red: #ff7b7b;
     --navbar-height: 56px;
-    --input-bg: #0f131a;
-    --page-glow: rgba(91, 156, 255, 0.08);
+    --input-bg: #0c111a;
+    --page-glow: rgba(96, 152, 255, 0.14);
     --hover-bg: rgba(255, 255, 255, 0.05);
     --row-hover: rgba(255, 255, 255, 0.02);
 }
 
 [data-theme="light"] {
     color-scheme: light;
-    --bg: #f3f6fa;
+    --bg: #f5f7fb;
     --card: #ffffff;
-    --border: #d8e0ea;
-    --text: #152033;
-    --muted: #5c6b7f;
+    --border: rgba(15, 23, 42, 0.09);
+    --text: #111827;
+    --muted: #6b7280;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
     --green: #059669;
     --red: #dc2626;
     --input-bg: #ffffff;
-    --page-glow: rgba(37, 99, 235, 0.07);
+    --page-glow: rgba(55, 105, 216, 0.08);
     --hover-bg: rgba(15, 23, 42, 0.04);
     --row-hover: rgba(15, 23, 42, 0.03);
 }
@@ -1660,3 +1662,18 @@ select:focus {
 .sm-tax-details summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
 .sm-tax-details .sm-tax-table-scroll { margin: 8px 0 0; }
 .sm-tax-disclaimer { border-top: 1px solid var(--border); padding-top: 10px; }
+
+
+/* WP-7 polish: segmented feature tabs, sticky numeric tables, consistent cards */
+.sm-feature-tabs { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--border-subtle, rgba(148,163,184,.13)); border-radius: var(--radius-md, 12px); background: var(--surface-2, #151c29); width: fit-content; max-width: 100%; overflow-x: auto; }
+.sm-feature-tab { border: 0 !important; border-radius: var(--radius-sm, 8px) !important; min-height: 34px; padding: 6px 14px !important; color: var(--text-secondary, #94a3b8); background: transparent !important; font-weight: 550; }
+.sm-feature-tab:hover { color: var(--text-primary, #eef2f9); background: var(--hover-bg, rgba(148,163,184,.08)) !important; }
+.sm-feature-tab.active { background: var(--accent-soft, rgba(94,158,255,.13)) !important; color: var(--accent-strong, #80b4ff) !important; font-weight: 650; box-shadow: none !important; }
+.sm-table-wrap, .sm-table-wrap--modal { overflow-x: auto; border: 1px solid var(--border-subtle, rgba(148,163,184,.13)); border-radius: var(--radius-md, 12px); }
+.sm-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2, #151c29); }
+.sm-table td, .sm-table th { font-variant-numeric: tabular-nums; }
+.sm-panel, .sm-summary-card, .sm-stat { border-radius: var(--radius-md, 12px); box-shadow: var(--shadow-sm); }
+.sm-seg-btn { border-radius: var(--radius-sm, 8px); }
+.sm-modal { border-radius: var(--radius-lg, 16px); background: linear-gradient(165deg, var(--surface-2, #151c29), var(--surface-1, #10151f) 72%); }
+.sm-table-wrap::-webkit-scrollbar { height: 8px; }
+}

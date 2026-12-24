@@ -32,6 +32,25 @@
         submit.textContent = { begin: '设置两步验证', enable: '验证并启用', disable: '关闭两步验证' }[next];
     }
 
+    async function copyText(text, label) {
+        if (!text) return;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+            else {
+                const area = document.createElement('textarea');
+                area.value = text; area.style.position = 'fixed'; area.style.opacity = '0';
+                document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove();
+            }
+            window.portalToast?.success(label + '已复制');
+        } catch { window.portalToast?.error('复制失败，请手动选择文本'); }
+    }
+
+    byId('security-copy-codes')?.addEventListener('click', () => {
+        const codes = Array.from(byId('security-codes').children).map(item => item.textContent.trim()).filter(Boolean);
+        copyText(codes.join('\n'), '恢复码');
+    });
+    byId('security-copy-seed')?.addEventListener('click', () => copyText(byId('security-seed').textContent.trim(), '密钥'));
+
     document.querySelector('[data-tab="security"]').addEventListener('click', async () => {
         if (loaded) return;
         loaded = true;

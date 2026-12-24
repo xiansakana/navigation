@@ -321,17 +321,17 @@ function injectPortalShell(html, service, upstreamPath) {
     html = injectPageScripts(html);
     var themeBoot = '<script>(function(){document.documentElement.classList.add("portal-loading");document.documentElement.setAttribute("aria-busy","true");try{var t=localStorage.getItem("portal-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>';
     var themeJs = '<script src="/theme.js"></script>';
-    var toastJs = '<script src="/toast.js"></script>';
-    var dialogJs = '<script src="/dialog.js"></script>';
-    var layoutJs = '<script src="/layout.js?v=layout-20261018"></script>';
-    var themeBtn = '<button type="button" class="btn ghost navbar-theme-btn" aria-label="切换主题"><span class="navbar-theme-icon" aria-hidden="true">☀️</span><span class="label navbar-theme-label">日间</span></button>';
+    var toastJs = '<script src="/toast.js?v=3"></script>';
+    var dialogJs = '<script src="/dialog.js?v=3"></script>';
+    var layoutJs = '<script src="/layout.js?v=layout-20261224"></script>';
+    var themeBtn = '<button type="button" class="btn ghost navbar-theme-btn" aria-label="切换主题"><span class="navbar-theme-icon" aria-hidden="true" data-nav-icon="sun" data-nav-icon-size="15"></span><span class="label navbar-theme-label">日间</span></button>';
     var layoutBtn = '<button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false" aria-label="全宽布局"><span class="label">全宽</span></button>';
     var baseTag = '';
     if (service.injectBase !== false) {
         const quant = service.id === 'stock-manage' && /^\/quant(?:\/index\.html|\/)?$/.test(upstreamPath);
         baseTag = '<base href="' + service.path.replace(/\/$/, '') + (quant ? '/quant/' : '/') + '">';
     }
-    var portalCss = '<link rel="stylesheet" href="/portal.css?v=layout-20261018">';
+    var portalCss = '<link rel="stylesheet" href="/portal.css?v=layout-20261224">';
     if (service.injectBar === false) {
         var isSiyuanAuthPage = service.id === 'notes' && html.includes('id="authCode"');
         var skipShell = service.id === 'napcat' || service.id === 'siyuan-publish' || isSiyuanAuthPage;
@@ -358,7 +358,7 @@ function injectPortalShell(html, service, upstreamPath) {
         navLinks = '<span class="navbar-title">' + title + '</span>';
     }
     var bar = '<header class="navbar"><div class="navbar-inner">'
-        + '<a class="navbar-brand" href="/"><span class="navbar-logo">⚡</span><span>服务导航</span></a>'
+        + '<a class="navbar-brand" href="/"><span class="navbar-logo" data-nav-icon="bolt" data-nav-icon-size="17"></span><span>服务导航</span></a>'
         + '<nav class="navbar-nav">' + navLinks + '</nav>'
         + '<div class="navbar-actions">' + layoutBtn + themeBtn + '</div>'
         + '</div></header>';
@@ -371,7 +371,7 @@ function injectPortalShell(html, service, upstreamPath) {
     if (service.id === 'notifications') bodyClass += ' notifications-proxied';
     return html
         .replace('<head>', '<head>' + themeBoot + baseTag + portalCss + themeJs + toastJs + dialogJs + layoutJs)
-        .replace(/<\/head>/i, (useExperience ? '<link rel="stylesheet" href="/experience.css?v=mobile-sheets-2">' : '') + '</head>')
+        .replace(/<\/head>/i, (useExperience ? '<link rel="stylesheet" href="/experience.css?v=design-7">' : '') + '</head>')
         .replace(/<body([^>]*)>/, function(match, attrs) {
             var cls = bodyClass;
             if (/class="([^"]*)"/.test(attrs)) {

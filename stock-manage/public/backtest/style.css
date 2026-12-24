@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 /* 回测计算器：沿用股票管理的主题变量，深浅色自动适配 */
 .bt-app h1, .bt-app h2, .bt-app p { margin: 0; }
 
@@ -155,4 +157,16 @@
 }
 @media (max-width: 560px) {
   .bt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+
+/* WP-7 polish: backtest controls */
+.bt-card { border-radius: var(--radius-lg, 16px); }
+.bt-presets .bt-pill, .bt-pill { border-radius: var(--radius-pill, 9999px); padding: 5px 12px; border: 1px solid var(--border-subtle, rgba(148,163,184,.13)); background: var(--surface-2, #151c29); color: var(--text-secondary, #94a3b8); cursor: pointer; font-size: 12px; }
+.bt-presets .bt-pill:hover, .bt-pill:hover { color: var(--text-primary, #eef2f9); border-color: var(--border-strong, rgba(148,163,184,.25)); }
+.bt-presets .bt-pill.active, .bt-pill.active { background: var(--accent-soft, rgba(94,158,255,.13)); color: var(--accent-strong, #80b4ff); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.bt-table td, .bt-table th, .bt-kpi-v { font-variant-numeric: tabular-nums; }
+.bt-table th { position: sticky; top: 0; background: var(--surface-2, #151c29); z-index: 2; }
+.bt-seg button, .bt-seg .btn { border-radius: var(--radius-sm, 8px); }
+.bt-heat td { font-variant-numeric: tabular-nums; }
 }

@@ -107,6 +107,49 @@
                 }
                 media.src = item.url; tile.appendChild(media); root.appendChild(tile);
             });
+            var wrapper = root.parentElement && root.parentElement.classList.contains('blog-strip-wrap')
+                ? root.parentElement
+                : (function () {
+                    var wrap = document.createElement('div'); wrap.className = 'blog-strip-wrap';
+                    root.parentNode.insertBefore(wrap, root); wrap.appendChild(root);
+                    return wrap;
+                })();
+            Array.from(wrapper.querySelectorAll('.blog-strip-nav, .blog-strip-counter')).forEach(function (node) { node.remove(); });
+            if (list.length > 1) {
+                wrapper.classList.add('has-strip-nav');
+                var chevron = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+                var navPrev = document.createElement('button'); navPrev.type = 'button'; navPrev.className = 'blog-strip-nav blog-strip-prev';
+                navPrev.setAttribute('aria-label', '上一张'); navPrev.innerHTML = chevron + '<path d="m15 18-6-6 6-6"/></svg>';
+                var navNext = document.createElement('button'); navNext.type = 'button'; navNext.className = 'blog-strip-nav blog-strip-next';
+                navNext.setAttribute('aria-label', '下一张'); navNext.innerHTML = chevron + '<path d="m9 18 6-6-6-6"/></svg>';
+                var counter = document.createElement('span'); counter.className = 'blog-strip-counter'; counter.setAttribute('aria-hidden', 'true');
+                counter.textContent = '1 / ' + list.length;
+                function currentIndex() {
+                    var tiles = root.querySelectorAll('.blog-strip-item');
+                    if (!tiles.length) return 0;
+                    var left = root.getBoundingClientRect().left, at = 0;
+                    tiles.forEach(function (tile, i) { if (tile.getBoundingClientRect().left <= left + 24) at = i; });
+                    return at;
+                }
+                function step(delta) {
+                    var tile = root.querySelector('.blog-strip-item');
+                    var tileWidth = tile && tile.getBoundingClientRect().width ? tile.getBoundingClientRect().width + 10 : root.clientWidth * 0.8;
+                    if (typeof root.scrollBy === 'function') root.scrollBy({ left: delta * Math.max(tileWidth, 120), behavior: 'smooth' });
+                    else root.scrollLeft += delta * Math.max(tileWidth, 120);
+                    setTimeout(refreshStrip, 280);
+                }
+                function refreshStrip() {
+                    var at = currentIndex();
+                    counter.textContent = (at + 1) + ' / ' + list.length;
+                    navPrev.disabled = at <= 0;
+                    navNext.disabled = at >= list.length - 1;
+                }
+                navPrev.addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); step(-1); });
+                navNext.addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); step(1); });
+                root.addEventListener('scroll', refreshStrip, { passive: true });
+                wrapper.append(navPrev, navNext, counter);
+                refreshStrip();
+            }
             return;
         }
         list.slice(0, 9).forEach(function(item, position) {

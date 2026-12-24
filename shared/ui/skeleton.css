@@ -12,8 +12,8 @@
   visibility: hidden !important;
 }
 .nav-skeleton {
-  --sk-base: var(--border, var(--line, #e5e9ef));
-  --sk-shine: var(--card, var(--panel, var(--surface, #f5f7fa)));
+  --sk-base: var(--surface-2, var(--border, #e5e9ef));
+  --sk-shine: var(--surface-3, var(--card, #f5f7fa));
   position: absolute;
   inset: 0;
   padding: 24px;
@@ -33,7 +33,7 @@
 .nav-skeleton-title { width: 38%; height: 28px; margin-bottom: 24px; }
 .nav-skeleton-short { width: 64%; }
 .nav-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 24px 0; }
-.nav-skeleton-card { padding: 22px; border: 1px solid var(--sk-base); border-radius: 14px; }
+.nav-skeleton-card { padding: 22px; border: 1px solid var(--sk-base); border-radius: var(--radius-md, 12px); background: var(--surface-1, transparent); }
 .nav-skeleton-chart { height: 180px; margin: 24px 0; }
 .nav-skeleton-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 20px; padding: 10px 0; }
 .nav-skeleton-form { max-width: 620px; }

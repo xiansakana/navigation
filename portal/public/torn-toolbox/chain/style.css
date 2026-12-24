@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, modules, layout, overrides;
+@layer modules {
 .chain-app { max-width: 1100px; margin: 28px auto; padding: 0 20px 40px; box-sizing: border-box; }
 .chain-panel { margin: 18px 0; padding: 20px; border: 1px solid var(--border, #425066); border-radius: 12px; background: var(--bg-card, rgba(128,128,128,.06)); }
 .chain-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -51,3 +53,12 @@
 .chain-fields textarea { min-width: 0; resize: vertical; font: inherit; }
 
 #users-view .users-table-wrap{overflow-x:auto}#users-view table{min-width:700px;width:100%}#users-history article{padding:12px 0;border-bottom:1px solid var(--border,#344254)}#users-view textarea{max-width:100%;box-sizing:border-box}#users-view p{overflow-wrap:anywhere}
+
+
+.chain-panel { border: 1px solid var(--border-subtle, rgba(148,163,184,.13)); border-radius: var(--radius-lg, 16px); background: linear-gradient(165deg, var(--surface-2, #151c29), var(--surface-1, #10151f) 72%); box-shadow: var(--shadow-sm); }
+.chain-fields input, .chain-fields textarea { border-radius: var(--radius-sm, 8px); background: var(--input-bg, #0c111a); border-color: var(--border-subtle, rgba(148,163,184,.13)); }
+.chain-row { transition: background var(--duration,160ms) ease; border-radius: var(--radius-sm, 8px); padding-inline: 4px; }
+.chain-row:hover { background: var(--hover-bg, rgba(148,163,184,.08)); }
+.chain-badge { border-radius: var(--radius-pill, 9999px); border: 1px solid var(--border-subtle); background: var(--surface-2); color: var(--text-secondary); font-size: 11px; }
+.chain-actions .btn { border-radius: var(--radius-sm, 8px); }
+}
