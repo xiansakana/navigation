@@ -19,7 +19,9 @@ test('shopping thresholds are independent, validated and saved per user', () => 
     assert.equal(canTornShopping({ userId: 'a', isGuest: true, permissions: ['*'] }, 'control:edit'), false);
     const rows = [{ price: 80, amount: 2 }, { price: 100, amount: 3 }, { price: 101, amount: 1 }];
     assert.equal(lowListings(rows, 'market', 100, { id: 1, name: 'Test' }).length, 2);
-    assert.match(lowListings([{ price: 80, quantity: 1, player_id: 123 }], 'bazaar', 80, { id: 1 })[0].link, /userId=123/);
+    assert.equal(lowListings([{ price: 80, quantity: 1, player_id: 123, last_checked: 1798114457 }], 'bazaar', 80, { id: 553 })[0].link, 'https://www.torn.com/bazaar.php?userId=123&itemId=553&v=1798114457&price=80&highlight=1#/');
+    assert.equal(lowListings([{ price: 80, quantity: 1, player_id: 123, content_updated: 1798114456 }], 'bazaar', 80, { id: 1 })[0].link, 'https://www.torn.com/bazaar.php?userId=123&itemId=1&v=1798114456&price=80&highlight=1#/');
+    assert.match(lowListings([{ price: 80, quantity: 1, player_id: 123 }], 'bazaar', 80, { id: 1 })[0].link, /\?userId=123&itemId=1&v=0&price=80&highlight=1#\/$/);
   } finally { db.close(); }
 });
 test('shopping market percent, minimum quantity and source toggles are validated and applied', () => {

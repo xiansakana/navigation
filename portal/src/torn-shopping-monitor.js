@@ -76,9 +76,11 @@ export function lowListings(rows, source, limit, item) {
   if (!Array.isArray(rows)) throw new Error('挂单数据无效');
   const minQuantity = Number.isSafeInteger(Number(item?.minQuantity)) && Number(item.minQuantity) > 1 ? Number(item.minQuantity) : 1;
   return rows.filter(row => Number.isSafeInteger(Number(row.price)) && Number(row.price) > 0 && Number(row.price) <= limit && Number(row.amount ?? row.quantity) >= minQuantity).map(row => {
-    const seller = Number(row.player_id);
+    const seller = Number(row.player_id), price = Number(row.price);
     if (source === 'bazaar' && (!Number.isSafeInteger(seller) || seller <= 0)) return null;
-    return { kind: 'shopping', itemId: item.id, name: item.name, source, price: Number(row.price), quantity: Number(row.amount ?? row.quantity), seller: source === 'bazaar' ? seller : null, link: source === 'bazaar' ? 'https://www.torn.com/bazaar.php?userId=' + seller : 'https://www.torn.com/page.php?sid=ItemMarket#/market/view=search&itemID=' + item.id };
+    const updated = Number(row.last_checked ?? row.content_updated ?? 0), version = Number.isSafeInteger(updated) && updated >= 0 ? updated : 0;
+    const link = source === 'bazaar' ? `https://www.torn.com/bazaar.php?userId=${seller}&itemId=${item.id}&v=${version}&price=${price}&highlight=1#/` : 'https://www.torn.com/page.php?sid=ItemMarket#/market/view=search&itemID=' + item.id;
+    return { kind: 'shopping', itemId: item.id, name: item.name, source, price, quantity: Number(row.amount ?? row.quantity), seller: source === 'bazaar' ? seller : null, link };
   }).filter(Boolean).sort((a,b) => a.price - b.price).slice(0, 5);
 }
 export class ShoppingMonitor extends ChainMonitor {
