@@ -4,7 +4,7 @@ const scopeAsset = '/data-scope.js?v=2';
 const navbarAsset = '/navbar-dropdown.js?v=10';
 const userMenuAsset = '/portal-user-menu.js?v=user-menu-20261224';
 const designAsset = '/design.css?v=design-8';
-const styleAssets = ['/styles/tokens.css?v=1', '/styles/primitives.css?v=2'];
+const styleAssets = ['/styles/tokens.css?v=1', '/styles/primitives.css?v=3'];
 
 // Runtime UI layer: dialog owns confirm/alert/prompt, toast owns transient
 // notices, portal-ui is the facade every module should call. Injecting all

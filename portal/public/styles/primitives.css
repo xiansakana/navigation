@@ -517,6 +517,12 @@
     width: 100% !important;
     max-width: none !important;
   }
+  /* The notification shell has no horizontal padding of its own; full-width
+     mode must still keep side margins instead of bleeding to the edges. */
+  body.notifications-proxied .notify-app.portal-layout--full {
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
   body.portal-layout-enabled.portal-layout--full .navbar-inner { padding-left: 24px; padding-right: 24px; }
   body.portal-layout-enabled.portal-layout--full .piclist-shell { padding-left: 20px !important; padding-right: 20px !important; }
 
@@ -545,6 +551,7 @@
     body.portal-layout-enabled.portal-layout--full .cu-shell,
     body.portal-layout-enabled.portal-layout--full .codex-shell,
     body.portal-layout-enabled.portal-layout--full .resource-shell { padding-left: 16px !important; padding-right: 16px !important; }
+    body.notifications-proxied .notify-app.portal-layout--full { padding-left: 12px !important; padding-right: 12px !important; }
   }
 
   /* Mobile bottom-sheet for every dialog type (<=760px). */
