@@ -206,4 +206,12 @@ table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2, #1
 table td, .metric, .stat-value { font-variant-numeric: tabular-nums; }
 .card, .panel { border-radius: var(--radius-lg, 16px); border-color: var(--border-subtle, rgba(148,163,184,.13)); }
 .badge, .chip, .pill, .tag { border-radius: var(--radius-pill, 9999px); }
+
+@media (min-width: 861px) {
+  body { font-size: 13.5px; }
+  .app { padding: 18px 24px 52px; }
+  .panel, .card { padding: 16px 18px; border-radius: var(--radius-lg); }
+  table th, table td { padding: 8px 10px; font-size: 12.5px; }
+  .tabs, .toolbox-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-2); }
+}
 }

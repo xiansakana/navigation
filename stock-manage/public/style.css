@@ -1676,4 +1676,16 @@ select:focus {
 .sm-seg-btn { border-radius: var(--radius-sm, 8px); }
 .sm-modal { border-radius: var(--radius-lg, 16px); background: linear-gradient(165deg, var(--surface-2, #151c29), var(--surface-1, #10151f) 72%); }
 .sm-table-wrap::-webkit-scrollbar { height: 8px; }
+
+@media (min-width: 861px) {
+  .sm-app { max-width: 1360px; padding: 18px 24px 52px; }
+  .sm-header, .sm-app > .header { margin-bottom: 16px; }
+  .sm-panel { padding: 16px 18px; margin-bottom: 12px; border-radius: var(--radius-lg); }
+  .sm-panel-head { margin-bottom: 12px; }
+  .sm-panel-head h2 { font-size: 16px; }
+  .sm-summary-card { padding: 14px 16px; border-radius: var(--radius-md); }
+  .sm-summary-card strong, .sm-summary-card .value { font-size: 22px; }
+  .sm-table th, .sm-table td { padding: 8px 10px; font-size: 12.5px; }
+  .sm-filters, .sm-toolbar { gap: 8px; margin-bottom: 10px; }
+}
 }

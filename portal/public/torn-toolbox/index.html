@@ -35,35 +35,47 @@
     </header>
 
     <section class="toolbox-hero">
-        <div class="toolbox-hero-badge">🎮 Torn City 工具集</div>
+        <div class="toolbox-hero-badge"><span data-nav-icon="sparkles" data-nav-icon-size="13" aria-hidden="true"></span>Torn City 工具集</div>
         <h1>Torn 工具箱</h1>
         <p>扫货助手、压价助手、公司监听与监控，按账号独立管理</p>
     </section>
 
     <main class="toolbox-grid" data-layout-container data-skeleton="cards" data-skeleton-key="page" data-skeleton-static>
         <a id="shopping-card" class="toolbox-card" href="/torn-toolbox/shopping/" hidden>
-            <div class="toolbox-card-icon">🛒</div>
+            <div class="toolbox-card-top">
+                <div class="toolbox-card-icon" data-nav-icon="search" data-nav-icon-size="20" aria-hidden="true"></div>
+                <span class="toolbox-card-arrow" data-nav-icon="arrowUpRight" data-nav-icon-size="16" aria-hidden="true"></span>
+            </div>
             <h2>扫货助手</h2>
-            <p>市场 / 巴扎独立价格阈值，低价QQ提醒</p>
-            <span class="toolbox-card-arrow">进入 →</span>
+            <p>市场 / 巴扎独立价格阈值，低价 QQ 提醒</p>
+            <div class="toolbox-card-tags"><span>市场</span><span>巴扎</span><span>低价提醒</span></div>
         </a>
         <a id="chain-card" class="toolbox-card" href="/torn-toolbox/chain/" hidden>
-            <div class="toolbox-card-icon">⛓️</div>
+            <div class="toolbox-card-top">
+                <div class="toolbox-card-icon" data-nav-icon="activity" data-nav-icon-size="20" aria-hidden="true"></div>
+                <span class="toolbox-card-arrow" data-nav-icon="arrowUpRight" data-nav-icon-size="16" aria-hidden="true"></span>
+            </div>
             <h2>监控</h2>
             <p>持续扫描 respect 与帮派摧毁状态，筛选 Leader 历史资料</p>
-            <span class="toolbox-card-arrow">进入 →</span>
+            <div class="toolbox-card-tags"><span>帮派清零</span><span>帮派筛选</span><span>出院提醒</span></div>
         </a>
         <a class="toolbox-card" href="/torn-toolbox/undercut/">
-            <div class="toolbox-card-icon undercut">📉</div>
+            <div class="toolbox-card-top">
+                <div class="toolbox-card-icon" data-nav-icon="chart" data-nav-icon-size="20" aria-hidden="true"></div>
+                <span class="toolbox-card-arrow" data-nav-icon="arrowUpRight" data-nav-icon-size="16" aria-hidden="true"></span>
+            </div>
             <h2>压价助手</h2>
             <p>Bazaar / Item Market 压价监听，支持多账号独立配置与指定物品筛选</p>
-            <span class="toolbox-card-arrow">进入 →</span>
+            <div class="toolbox-card-tags"><span>多账号</span><span>物品筛选</span><span>压价监听</span></div>
         </a>
         <a class="toolbox-card" href="/torn-toolbox/company/">
-            <div class="toolbox-card-icon company">🏢</div>
+            <div class="toolbox-card-top">
+                <div class="toolbox-card-icon" data-nav-icon="server" data-nav-icon-size="20" aria-hidden="true"></div>
+                <span class="toolbox-card-arrow" data-nav-icon="arrowUpRight" data-nav-icon-size="16" aria-hidden="true"></span>
+            </div>
             <h2>公司监听</h2>
             <p>公司申请实时提醒，支持多账号与多种 QQ 通知方式（群 @ / 私聊）</p>
-            <span class="toolbox-card-arrow">进入 →</span>
+            <div class="toolbox-card-tags"><span>公司申请</span><span>群 @</span><span>私聊</span></div>
         </a>
     </main>
     <script src="/skeleton/skeleton.js?v=1"></script>
@@ -71,6 +83,6 @@
     <script src="/layout.js?v=layout-20261224"></script>
     <script src="/toast.js?v=3"></script>
     <script src="/dialog.js?v=3"></script>
-    <script src="/torn-toolbox/cards.js?v=1"></script>
+    <script src="/torn-toolbox/cards.js?v=compact-2"></script>
 </body>
 </html>

@@ -250,7 +250,6 @@ document.body.addEventListener('click', async function(e) {
 });
 
 api('me').then(function(data) {
-    document.getElementById('welcome').textContent = '欢迎，' + data.username;
     if (!data.canAdmin) {
         location.href = '/';
         return;

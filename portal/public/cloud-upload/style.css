@@ -206,4 +206,17 @@
 .cu-target-row { border: 1px solid var(--border-subtle); border-radius: var(--radius-sm, 8px); background: var(--surface-2); padding: 9px 12px; }
 .cu-favorite.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 .cu-dialog { border-radius: var(--radius-lg, 16px); background: linear-gradient(165deg, var(--surface-2), var(--surface-1) 72%); }
+
+@media (min-width: 721px) {
+  .cu-shell { max-width: 1160px; padding: 16px 24px 48px; }
+  .cu-heading { margin-bottom: 14px; align-items: flex-end; }
+  .cu-heading h1 { font-size: 26px; margin: 4px 0; }
+  .cu-panel { padding: 15px 17px; margin-bottom: 12px; }
+  .cu-section-head { margin-bottom: 10px; }
+  .cu-section-head h2 { font-size: 15px; }
+  .cu-account-grid { gap: 10px; }
+  .cu-account { padding: 12px; }
+  .cu-target-rows { gap: 8px; }
+  .cu-tabs { margin-bottom: 8px; }
+}
 }

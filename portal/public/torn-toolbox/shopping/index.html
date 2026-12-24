@@ -7,16 +7,97 @@
   <script defer src="/ui/back-to-top.js?v=3"></script>
   <link rel="stylesheet" href="/portal.css?v=layout-20261224">
   <link rel="stylesheet" href="/experience.css?v=design-7">
-  <link rel="stylesheet" href="/torn-toolbox/chain/style.css?v=design-20261224">
-<style>#item-picker{position:relative;display:inline-block;max-width:100%}#item-dropdown{position:absolute;z-index:20;top:100%;left:0;width:min(400px,75vw);padding:12px;background:var(--bg-card,#18212e);border:1px solid var(--border,#64748b);border-radius:8px;box-sizing:border-box}#item-search{box-sizing:border-box;width:100%;padding:8px}#item-options{max-height:260px;overflow:auto}#item-options button{display:block;width:100%;padding:9px;text-align:left;background:transparent;color:inherit;border:0;overflow-wrap:anywhere;cursor:pointer}#item-options button[aria-selected="true"]{opacity:.6} .shopping-item{border-top:1px solid var(--border,#425066);padding-top:16px}.shopping-item-head{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}.shopping-item-title{overflow-wrap:anywhere;flex:1 1 220px}.shopping-market-price{font-size:.9rem;opacity:.85}.shopping-item label.shopping-check{display:inline-flex;align-items:center;gap:8px;grid-template-columns:none}.shopping-item label.shopping-check input{width:auto}.shopping-item button{justify-self:start}</style></head>
+  <link rel="stylesheet" href="/torn-toolbox/shopping/style.css?v=compact-1">
+</head>
 <body class="portal-experience has-navbar portal-layout-enabled">
   <header class="navbar"><div class="navbar-inner">
-    <a class="navbar-brand" href="/">⚡ 服务导航</a>
-    <nav class="navbar-nav"><a class="navbar-link" href="/torn-toolbox/">Torn 工具箱</a></nav>
-    <div class="navbar-actions"><button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false">全宽</button></div>
+    <a class="navbar-brand" href="/"><span class="navbar-logo" data-nav-icon="bolt" data-nav-icon-size="17" aria-hidden="true"></span><span>服务导航</span></a>
+    <nav class="navbar-nav"><a class="navbar-link" href="/torn-toolbox/"><span class="label">Torn 工具箱</span></a></nav>
+    <div class="navbar-actions"><button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false" aria-label="全宽布局"><span class="label">全宽</span></button><button type="button" class="btn ghost navbar-theme-btn" aria-label="切换主题"><span class="navbar-theme-icon" aria-hidden="true" data-nav-icon="sun" data-nav-icon-size="15"></span><span class="label navbar-theme-label">日间</span></button></div>
   </div></header>
-  <main class="chain-app" data-layout-container><h1>扫货助手</h1><p>市场使用 Torn API，巴扎沿用压价助手的 Weav3r 数据。仅提醒，不自动购买；轮询和数据缓存均可能带来延迟。价格小于或等于上限触发，同物品/来源/卖家/价格持久去重；降价产生新提醒。仅展示每次查询发现的最低5条符合挂单，不保证全市场覆盖。清空历史不重置去重。</p>
-<section class="chain-panel"><form id="form"><div class="chain-fields"><label>API Keys（每行一个，留空保留）<textarea id="keys" autocomplete="off"></textarea></label><label>轮次间隔（秒）<input id="interval" type="number" min="1" max="3600" required></label><label>API请求间隔（秒/账号）<input id="apiInterval" type="number" min="1" max="60" step="0.1" required></label></div><p>每个物品勾选需要监控的来源（市场/巴扎），可填写最高购买价或设置“按市场价 %”（1–10000 的整数，触发上限=floor(市场价×百分比/100)：80 表示市场价的 80%，100 表示市场价以内，120 表示可高于市场价 20%）以及最小数量；来源勾选后至少填写最高购买价或按市场价百分比之一，最高购买价留空表示该来源不设绝对价格上限。市场价取自物品目录（Torn 每日市场价）与 Weav3r 巴扎数据，物品目录刷新后可更新。</p><div id="items"></div><div id="item-picker"><button type="button" id="add" class="btn ghost" aria-expanded="false" aria-controls="item-dropdown">选择物品 ▾</button><div id="item-dropdown" hidden><label>搜索物品<input id="item-search" type="search" placeholder="输入物品名称或 ID" autocomplete="off"></label><div id="item-options" role="listbox" aria-label="物品目录" aria-multiselectable="true"></div></div></div><button class="btn" id="save">保存配置</button></form><div class="chain-actions"><button id="start" class="btn">启动</button><button id="stop" class="btn ghost">停止</button><button id="clear" class="btn ghost">清空历史</button></div></section>
-<p>通知开关、QQ目标与测试请在<a href="/notifications/#shopping-notifications">通知管理 → 业务提醒 → 扫货助手</a>中统一配置。</p>
-<p id="message" role="status"></p><section class="chain-panel"><h2>监控状态</h2><p id="status"></p><div id="results"></div></section><section class="chain-panel"><h2>低价记录</h2><div id="history"></div><div class="chain-actions" aria-label="通知记录分页"><label>每页 <select id="history-page-size"><option value="10">10 条</option><option value="20" selected>20 条</option><option value="50">50 条</option></select></label><button type="button" id="history-prev" class="btn ghost" disabled>上一页</button><span id="history-page-info" aria-live="polite"></span><button type="button" id="history-next" class="btn ghost" disabled>下一页</button></div></section></main>
-<script src="/theme.js?v=theme-icons-1"></script><script src="/layout.js?v=layout-20261224"></script><script src="/torn-toolbox/shopping/app.js?v=shopping-rules-2"></script></body></html>
+  <main class="shopping-app" data-layout-container>
+    <header class="page-top">
+      <div>
+        <a href="/torn-toolbox/" class="page-back">← Torn 工具箱</a>
+        <h1>扫货助手</h1>
+        <p class="page-lead">市场 / 巴扎低价监控 · 仅提醒，不自动购买 · 同物品/来源/卖家/价格持久去重</p>
+      </div>
+      <div class="page-badges">
+        <span class="pill pill--warn" id="run-badge"><span class="status-dot" aria-hidden="true"></span><span id="run-badge-text">已停止</span></span>
+        <span class="pill" id="round-badge">0 轮</span>
+        <span class="pill" id="keys-badge">0 个 Key</span>
+      </div>
+    </header>
+
+    <details class="help-details">
+      <summary>使用说明与数据口径</summary>
+      <p>市场使用 Torn API，巴扎沿用压价助手的 Weav3r 数据；轮询和数据缓存均可能带来延迟。价格小于或等于上限触发，降价会产生新提醒。</p>
+      <p>仅展示每次查询发现的最低 5 条符合挂单，不保证全市场覆盖。清空历史不重置去重。</p>
+      <p>通知开关、QQ 目标与测试请在<a href="/notifications/#shopping-notifications">通知管理 → 业务提醒 → 扫货助手</a>中统一配置。</p>
+    </details>
+
+    <p id="message" class="chain-message" role="status"></p>
+
+    <section class="chain-panel">
+      <form id="form">
+        <div class="panel-head">
+          <div>
+            <h2>监控配置</h2>
+            <p class="panel-desc">每轮扫描间隔与 API 节奏；保存配置后请重新启动。</p>
+          </div>
+          <div class="chain-actions inline-actions">
+            <button class="btn primary" id="save" type="submit">保存配置</button>
+            <button class="btn" id="start" type="button">启动</button>
+            <button class="btn ghost" id="stop" type="button">停止</button>
+            <button class="btn ghost danger" id="clear" type="button">清空历史</button>
+          </div>
+        </div>
+
+        <div class="shopping-config-grid">
+          <label class="span-2">API Keys（每行一个，留空保留）<textarea id="keys" rows="2" autocomplete="off" spellcheck="false"></textarea></label>
+          <label>轮次间隔（秒）<input id="interval" type="number" min="1" max="3600" required></label>
+          <label>API 请求间隔（秒/账号）<input id="apiInterval" type="number" min="1" max="60" step="0.1" required></label>
+        </div>
+
+        <details class="help-details small">
+          <summary>监控物品规则</summary>
+          <p>每个物品勾选需要监控的来源（市场 / 巴扎），可填写最高购买价或设置「按市场价 %」（1–10000 的整数，触发上限 = floor(市场价 × 百分比 / 100)：80 表示市场价的 80%，100 表示市场价以内，120 表示可高于市场价 20%），以及最小数量。</p>
+          <p>来源勾选后至少填写最高购买价或按市场价百分比之一；最高购买价留空表示该来源不设绝对价格上限。市场价取自物品目录（Torn 每日市场价）与 Weav3r 巴扎数据，物品目录刷新后可更新。</p>
+        </details>
+
+        <div class="panel-subhead">
+          <h3>监控物品 <span class="muted" id="item-count"></span></h3>
+          <div id="item-picker">
+            <button type="button" id="add" class="btn ghost" aria-expanded="false" aria-controls="item-dropdown">选择物品</button>
+            <div id="item-dropdown" hidden>
+              <label for="item-search">搜索物品</label>
+              <input id="item-search" type="search" placeholder="输入物品名称或 ID" autocomplete="off">
+              <div id="item-options" role="listbox" aria-label="物品目录" aria-multiselectable="true"></div>
+            </div>
+          </div>
+        </div>
+        <div id="items" class="shopping-items" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <div class="shopping-grid">
+      <section class="chain-panel">
+        <div class="panel-head"><h2>监控状态</h2><span class="muted" id="status-meta"></span></div>
+        <p id="status" class="status-line"></p>
+        <div id="results"></div>
+      </section>
+      <section class="chain-panel">
+        <div class="panel-head"><h2>低价记录</h2><span class="muted" id="history-meta"></span></div>
+        <div id="history"></div>
+        <div class="chain-actions pager" aria-label="通知记录分页">
+          <label>每页 <select id="history-page-size"><option value="10">10 条</option><option value="20" selected>20 条</option><option value="50">50 条</option></select></label>
+          <button type="button" id="history-prev" class="btn ghost" disabled>上一页</button>
+          <span id="history-page-info" aria-live="polite"></span>
+          <button type="button" id="history-next" class="btn ghost" disabled>下一页</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="/theme.js?v=theme-icons-1"></script><script src="/layout.js?v=layout-20261224"></script><script src="/torn-toolbox/shopping/app.js?v=shopping-compact-1"></script>
+</body>
+</html>

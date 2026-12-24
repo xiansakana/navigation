@@ -7,20 +7,20 @@
   <script defer src="/ui/back-to-top.js?v=3"></script>
   <link rel="stylesheet" href="/portal.css?v=layout-20261224">
   <link rel="stylesheet" href="/experience.css?v=design-7">
-  <link rel="stylesheet" href="/torn-toolbox/chain/style.css?v=design-20261224">
+  <link rel="stylesheet" href="/torn-toolbox/chain/style.css?v=compact-2">
 </head>
 <body class="portal-experience has-navbar portal-layout-enabled">
   <header class="navbar"><div class="navbar-inner">
-    <a class="navbar-brand" href="/">⚡ 服务导航</a>
-    <nav class="navbar-nav"><a class="navbar-link" href="/torn-toolbox/">Torn 工具箱</a></nav>
-    <div class="navbar-actions"><button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false">全宽</button></div>
+    <a class="navbar-brand" href="/"><span class="navbar-logo" data-nav-icon="bolt" data-nav-icon-size="17" aria-hidden="true"></span><span>服务导航</span></a>
+    <nav class="navbar-nav"><a class="navbar-link" href="/torn-toolbox/"><span class="label">Torn 工具箱</span></a></nav>
+    <div class="navbar-actions"><button type="button" class="btn ghost navbar-layout-btn" aria-pressed="false" aria-label="全宽布局"><span class="label">全宽</span></button><button type="button" class="btn ghost navbar-theme-btn" aria-label="切换主题"><span class="navbar-theme-icon" aria-hidden="true" data-nav-icon="sun" data-nav-icon-size="15"></span><span class="label navbar-theme-label">日间</span></button></div>
   </div></header>
   <main class="chain-app" data-layout-container>
     <h1>监控</h1>
     <div class="toolbox-tabs" role="tablist" aria-label="工具箱功能"><button type="button" id="tab-chain" role="tab" aria-selected="true" aria-controls="chain-view">帮派摧毁监控</button><button type="button" id="tab-factions" role="tab" aria-selected="false" aria-controls="faction-view" hidden>帮派筛选</button><button type="button" id="tab-users" role="tab" aria-selected="false" aria-controls="users-view" hidden>用户监控</button></div>
     <section id="chain-view" role="tabpanel" aria-labelledby="tab-chain">
-      <p>持续观察范围内存活帮派的 respect。已跟踪帮派降到 0 即记录并通知，不等待整点后的摧毁状态；后续确认摧毁只补充状态，不重复提醒。首次扫描建立基线，不推送首次已为 0 的帮派。</p>
-      <p>通知在<a href="/notifications/#chain-notifications">通知管理 → 业务提醒 → 帮派清零 / 摧毁</a>配置，沿用原通知渠道和目标。</p>
+      <details class="help-details"><summary>规则与通知配置</summary><p>持续观察范围内存活帮派的 respect。已跟踪帮派降到 0 即记录并通知，不等待整点后的摧毁状态；后续确认摧毁只补充状态，不重复提醒。首次扫描建立基线，不推送首次已为 0 的帮派。</p>
+      <p>通知在<a href="/notifications/#chain-notifications">通知管理 → 业务提醒 → 帮派清零 / 摧毁</a>配置，沿用原通知渠道和目标。</p></details>
       <p id="chain-readonly-note" class="chain-note" hidden>当前为只读查看；修改配置、启停及清空记录需要编辑权限。</p>
       <section class="chain-panel"><form id="config-form"><div class="chain-fields">
         <label>最小 respect<input id="min-respect" type="number" min="0" step="1" required disabled></label>
@@ -32,7 +32,7 @@
         <button id="save" type="submit" class="btn" hidden>保存配置</button><button id="clear-key" type="button" class="btn ghost" hidden>删除全部 Keys</button>
         <button id="start" type="button" class="btn" hidden>启动监控</button><button id="stop" type="button" class="btn ghost" hidden>停止监控</button><button id="clear-history" type="button" class="btn ghost" hidden>清空记录</button>
       </div></form>
-      <p class="chain-note">respect 范围包含边界，默认 0–10000。每轮完成后默认等待 15 秒；实际延迟还包含 API 更新、缓存、分页和请求间隔。API 间隔默认 2 秒，同账号与帮派筛选共用额度；不同账号分担请求，失效 Key 自动跳过，限流等待原请求重试。没有每轮 40 条限制。保存配置会停止监控，请重新启动；关闭页面服务器仍继续，服务重启后恢复原运行意图。旧 Chain Key 和通知配置保留，冷却历史留存但不再显示。</p></section>
+      <details class="help-details"><summary>扫描节奏与限制说明</summary><p class="chain-note">respect 范围包含边界，默认 0–10000。每轮完成后默认等待 15 秒；实际延迟还包含 API 更新、缓存、分页和请求间隔。API 间隔默认 2 秒，同账号与帮派筛选共用额度；不同账号分担请求，失效 Key 自动跳过，限流等待原请求重试。没有每轮 40 条限制。保存配置会停止监控，请重新启动；关闭页面服务器仍继续，服务重启后恢复原运行意图。旧 Chain Key 和通知配置保留，冷却历史留存但不再显示。</p></details></section>
       <p id="message" role="status" aria-live="polite"></p>
       <section class="chain-panel"><h2>监控状态</h2><p id="status">正在加载…</p><p id="coverage"></p>
         <div class="chain-monitor-heading"><h3>存活帮派 · respect 升序 <span id="monitor-count"></span></h3><label>状态筛选 <select id="monitor-filter"><option value="all">全部</option><option value="problem">待确认</option></select></label></div>
@@ -44,8 +44,8 @@
     <section id="faction-view" role="tabpanel" aria-labelledby="tab-factions" hidden>
       <h2>帮派筛选 · Leader networth</h2>
       <p id="faction-readonly-note" class="chain-note" hidden>当前为只读查看，可筛选、翻页查看已授权的扫描进度和结果；修改配置、启停及重取列表需要编辑权限。</p>
-      <p>按 respect 升序自动连续分批检查 Leader，networth 历史也自动续批，跨 Torn 日期自动刷新当前帮派继续，无需手动启动。选择最近一次满足降幅、且之后没有任何日快照回到下跌前高点的日期，计算 A、B、C；仅 C≥A 且 A−B 在配置范围内才命中。</p>
-      <p class="chain-note">API 请求间隔可设 1–60 秒，默认 2 秒。同一 Torn 账号与帮派摧毁监控共用额度，同时运行时采用较慢的设置。仅修改 API 间隔会保留列表、结果及历史缓存，保存后点击继续扫描。长扫描跨日时保留已完成结果，A/B/C 以各行显示的核验基准日为准。</p>
+      <details class="help-details"><summary>筛选规则与请求说明</summary><p>按 respect 升序自动连续分批检查 Leader，networth 历史也自动续批，跨 Torn 日期自动刷新当前帮派继续，无需手动启动。选择最近一次满足降幅、且之后没有任何日快照回到下跌前高点的日期，计算 A、B、C；仅 C≥A 且 A−B 在配置范围内才命中。</p>
+      <p class="chain-note">API 请求间隔可设 1–60 秒，默认 2 秒。同一 Torn 账号与帮派摧毁监控共用额度，同时运行时采用较慢的设置。仅修改 API 间隔会保留列表、结果及历史缓存，保存后点击继续扫描。长扫描跨日时保留已完成结果，A/B/C 以各行显示的核验基准日为准。</p></details>
       <section class="chain-panel"><form id="faction-form"><div class="chain-fields faction-fields">
         <label>Public API Keys（每行一个，最多 10 个）<textarea id="faction-apiKeys" rows="3" maxlength="200" autocomplete="off" spellcheck="false" placeholder="留空保留已保存 Keys；填写后替换整个列表" disabled></textarea></label>
         <label>最小 respect<input id="faction-minRespect" type="number" min="0" required disabled></label>
@@ -60,16 +60,16 @@
         <label>A−B 最大值（天）<input id="faction-maxDifference" type="number" placeholder="不限，可为负" disabled></label>
       </div><p id="faction-key-status"></p><p id="faction-estimate" class="chain-note"></p>
       <div class="chain-actions"><button type="submit" id="faction-save" class="btn" hidden>保存筛选配置</button><button type="button" id="faction-start" class="btn" hidden>启动 / 继续扫描</button><button type="button" id="faction-stop" class="btn ghost" hidden>暂停</button><button type="button" id="faction-reset" class="btn ghost" hidden>重取列表（保留历史缓存）</button></div></form>
-      <p class="chain-note">A=下跌日至今天数，B=Leader 最后活动日至今天数，C=当前帮派中的天数。A、B 按 Torn UTC 日期计算。金额直接输入整数，例如 1000000000 表示减少 10 亿 Torn $。单日金额=前一日净资产−当日净资产；距高点金额=此前最高净资产−当日净资产。再次回到或超过该高点的旧下跌会被排除。选择有限窗口时只确认窗口内高点。</p>
-      <p class="chain-note">从最近日期倒序追溯，利用最后更新时间跳过未变化区间；先用身份条件排除不可能命中的帮派。多个已授权账号的 Key 分担请求；同一 Torn 账号的多个 Key 与帮派摧毁监控共用配置的账号请求额度，不会叠加提速。返回时间戳为该数值最后更新时间，早于查询日属正常，按截至查询日的数值使用；重复时间戳不算新的下跌。缺失、未来更新、时间和值矛盾或 Leader 变更标为“待确认”。修改筛选条件会重置当前列表和结果，仅改 API 间隔则保留；历史缓存始终保留。此功能不发送通知。</p></section>
+      <details class="help-details"><summary>计算口径与限制说明</summary><p class="chain-note">A=下跌日至今天数，B=Leader 最后活动日至今天数，C=当前帮派中的天数。A、B 按 Torn UTC 日期计算。金额直接输入整数，例如 1000000000 表示减少 10 亿 Torn $。单日金额=前一日净资产−当日净资产；距高点金额=此前最高净资产−当日净资产。再次回到或超过该高点的旧下跌会被排除。选择有限窗口时只确认窗口内高点。</p>
+      <p class="chain-note">从最近日期倒序追溯，利用最后更新时间跳过未变化区间；先用身份条件排除不可能命中的帮派。多个已授权账号的 Key 分担请求；同一 Torn 账号的多个 Key 与帮派摧毁监控共用配置的账号请求额度，不会叠加提速。返回时间戳为该数值最后更新时间，早于查询日属正常，按截至查询日的数值使用；重复时间戳不算新的下跌。缺失、未来更新、时间和值矛盾或 Leader 变更标为“待确认”。修改筛选条件会重置当前列表和结果，仅改 API 间隔则保留；历史缓存始终保留。此功能不发送通知。</p></details></section>
       <p id="faction-message" role="status" aria-live="polite"></p>
       <section class="chain-panel"><h3>扫描进度</h3><p id="faction-status"></p><p id="faction-progress"></p></section>
       <section class="chain-panel"><div class="chain-monitor-heading"><h3>respect 升序结果</h3><label>显示 <select id="faction-filter"><option value="all">全部</option><option value="match">命中</option><option value="excluded">已排除</option><option value="unknown">待确认</option><option value="waiting">待扫描</option></select></label></div><p id="faction-counts"></p><div id="faction-results"></div><div class="chain-actions"><button type="button" id="faction-prev" class="btn ghost" disabled>上一页</button><span id="faction-page"></span><button type="button" id="faction-next" class="btn ghost" disabled>下一页</button></div></section>
     </section>
     <section id="users-view" role="tabpanel" aria-labelledby="tab-users" hidden>
       <h2>用户监控 · 出院提醒</h2>
-      <p>监控多个用户的 Hospital 状态，默认在预计出院前 1 分钟提醒。时间变更后重新计算；已经出院不补发。提醒依据官方 API，包含缓存、账号请求间隔及扫描延迟。</p>
-      <p>渠道、QQ 目标及 @ 在<a href="/notifications/#users-notifications">通知管理 → 业务提醒 → 用户出院</a>配置。</p>
+      <details class="help-details"><summary>提醒规则与通知配置</summary><p>监控多个用户的 Hospital 状态，默认在预计出院前 1 分钟提醒。时间变更后重新计算；已经出院不补发。提醒依据官方 API，包含缓存、账号请求间隔及扫描延迟。</p>
+      <p>渠道、QQ 目标及 @ 在<a href="/notifications/#users-notifications">通知管理 → 业务提醒 → 用户出院</a>配置。</p></details>
       <p id="users-readonly" class="chain-note" hidden>当前为只读查看；配置、启停及清空记录需要相应编辑权限。</p>
       <section class="chain-panel"><form id="users-form"><div class="chain-fields">
         <label>监控用户（每行一个 ID 或 Torn profile 链接，最多 100 个）<textarea id="users-targets" rows="5" required disabled></textarea></label>
@@ -83,7 +83,7 @@
         <button type="button" id="users-start" class="btn" hidden>启动用户监控</button>
         <button type="button" id="users-stop" class="btn ghost" hidden>停止用户监控</button>
         <button type="button" id="users-clear" class="btn ghost" hidden>清空提醒记录</button>
-      </div></form><p class="chain-note">保存配置会停止本项监控，请重新启动。同账号多个 Key 与其他 Torn 监控共享额度；失效 Key 跳过，网络或限流自动等待重试。已知提醒节点会提早安排下一次核验，仍不能保证精确提前量。首次发现已进入提醒窗口且尚未出院时也会提醒。同一用户同一出院时间只记录一次；清空记录不清除去重。服务器重启恢复运行意图。</p></section>
+      </div></form><details class="help-details"><summary>保存与提醒说明</summary><p class="chain-note">保存配置会停止本项监控，请重新启动。同账号多个 Key 与其他 Torn 监控共享额度；失效 Key 跳过，网络或限流自动等待重试。已知提醒节点会提早安排下一次核验，仍不能保证精确提前量。首次发现已进入提醒窗口且尚未出院时也会提醒。同一用户同一出院时间只记录一次；清空记录不清除去重。服务器重启恢复运行意图。</p></details></section>
       <p id="users-message" role="status" aria-live="polite"></p>
       <section class="chain-panel"><h3>用户状态</h3><p id="users-status">正在加载…</p><p id="users-notification-error"></p><div class="users-table-wrap"><table class="chain-monitor-table"><thead><tr><th>用户</th><th>状态</th><th>预计出院</th><th>剩余时间</th><th>提醒时间</th><th>最近核验 / 问题</th></tr></thead><tbody id="users-rows"></tbody></table></div></section>
       <section class="chain-panel"><h3>出院提醒记录</h3><div id="users-history"></div><div class="chain-actions"><button type="button" id="users-prev" class="btn ghost">上一页</button><span id="users-page"></span><button type="button" id="users-next" class="btn ghost">下一页</button></div></section>
@@ -91,8 +91,8 @@
   </main>
   <script src="/theme.js?v=theme-icons-1"></script>
   <script src="/layout.js?v=layout-20261224"></script>
-  <script src="/torn-toolbox/chain/app.js?v=vue-chain-1"></script>
-  <script src="/torn-toolbox/chain/factions.js?v=vue-factions-1"></script>
-  <script src="/torn-toolbox/chain/users.js?v=vue-users-1"></script>
+  <script src="/torn-toolbox/chain/app.js?v=compact-2"></script>
+  <script src="/torn-toolbox/chain/factions.js?v=compact-2"></script>
+  <script src="/torn-toolbox/chain/users.js?v=compact-2"></script>
 </body>
 </html>

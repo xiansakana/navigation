@@ -858,3 +858,13 @@ su -s /bin/sh navigation-stock -c "touch /opt/navigation/stock-manage/data/fx-ca
 **修复**：所有 shared/ui 改动都要同步升 `?v=`（本次 back-to-top 到 `?v=3`，所有 HTML 与 page-shell.js 一起改）并重启服务进程；本地验证用 CDP `Network.setCacheDisabled` + `Page.reload({ignoreCache:true})`，或换新版本号。
 
 **教训**：看到「文件改了、浏览器也请求了新 URL 但执行的是旧逻辑」时，先确认服务端响应体是新内容（`curl .../ui/xxx.js | grep 新改动`）再查浏览器；本轮 curl 一直是旧内容就是内存缓存没重启。改 shared/ui 固定动作：升版本号 → 重启/部署 → 用 curl 看重启后的响应体 → 浏览器无缓存验证。
+
+## 2026-12-24 · 删掉旧顶栏节点 #welcome 后 admin.js 抛 null.textContent，整页数据不加载
+
+**现象**：WP-3 精简 `admin.html` 时顺手移除了顶栏旧 `<span id="welcome">`，之后用管理员账号打开 `/admin/`，页面只渲染空表格并弹出 Toast `Cannot set properties of null (setting 'textContent')`。
+
+**根因**：`portal/public/admin.js` 仍在 `loadMe()` 成功后执行裸写 `document.getElementById('welcome').textContent = ...`，DOM 节点被移除后脚本在初始化中途抛错，后面的表格/角色数据加载全部中断；此前本地只以访客跑过页面和单测，单测不加载 admin.js 的这段逻辑，所以没有暴露。
+
+**修复**：删除该行（用户名已由全局 `portal-user-menu.js` 展示）；同时把 `.portal-data-scope` 等 App Shell 控件样式提到 `@layer overrides` 并加 `!important`，避免模块 CSS 里裸 `label { display:block }`（如 knowledge/style.css）在层叠中压过组件层把顶栏数据范围选择器挤成竖排溢出。
+
+**教训**：① 删除或重命名任何带 `id` 的 HTML 节点前先全仓 grep `getElementById` / `querySelector('#id')`，不要只搜测试；②「美化/精简顶栏」这类改动必须用真实账号登录后在每个页面看控制台，访客页不会跑到登录后分支；③ 共享壳层组件在模块样式之后还要生效时，放进最高层的 `@layer overrides` 或 `!important`，仅靠组件层会被后加载的模块 CSS 按层序覆盖。

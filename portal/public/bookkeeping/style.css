@@ -208,4 +208,24 @@ html[data-theme="light"] .bk-transfer { color: #b45309; }
   .bk-entry { padding-left: 6px; padding-right: 6px; }
   .bk-period-buttons { border-radius: var(--radius-pill, 9999px); }
 }
+
+@media (min-width: 761px) {
+  .bk-shell { padding: 18px 24px 64px; }
+  .bk-heading { margin-bottom: 14px; align-items: flex-end; }
+  .bk-heading h1 { font-size: 26px; }
+  .bk-tabs { margin-bottom: 12px; }
+  .bk-view > .bk-panel, .bk-analysis-panel { margin-bottom: 12px; }
+  .bk-panel { padding: 18px 20px; }
+  .bk-summary { gap: 10px; margin-bottom: 12px; }
+  .bk-metric { padding: 14px 16px; }
+  .bk-metric strong { font-size: 22px; }
+  .bk-period-selector { margin-bottom: 10px; }
+  .bk-filters { gap: 8px; margin-bottom: 12px; }
+}
+
+@media (min-width: 761px) {
+  .bk-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-2); margin-bottom: 12px; }
+  .bk-tabs button { border: 0 !important; border-radius: var(--radius-sm); padding: 7px 13px; color: var(--text-secondary); }
+  .bk-tabs button.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+}
 }

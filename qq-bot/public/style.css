@@ -100,4 +100,15 @@ body.has-navbar .toast { top:calc(var(--navbar-height, 56px) + 12px); z-index:19
 #codex-settings { margin:20px 0; }
 @media (max-width:780px) { .notify-app{padding-top:24px}.hero{align-items:flex-start;flex-direction:column}.summary{text-align:left}.monitor-card{align-items:stretch;flex-direction:column}.monitor-controls{justify-content:flex-start;max-width:none}.channel-grid{grid-template-columns:1fr}.slack-card{grid-column:auto}.send-test{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}.config-actions{flex-wrap:wrap} }
 
+
+@media (min-width: 861px) {
+  .notify-app { padding: 18px 0 52px; }
+  .hero { margin-bottom: 14px; align-items: flex-end; }
+  .hero h1 { font-size: clamp(26px, 3.2vw, 34px); }
+  .hero p { font-size: 13px; }
+  .summary { padding: 9px 12px; border-radius: var(--radius-md); }
+  .notice { margin-bottom: 12px; }
+  .channel-card, .business-card, .monitor-card { padding: 16px 18px; border-radius: var(--radius-lg); }
+  .channel-head h2, .business-heading h2, .section-heading h2 { font-size: 16px; }
+}
 }

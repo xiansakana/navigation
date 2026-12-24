@@ -2,13 +2,14 @@
 const $=id=>document.getElementById(id); let dirty=false, permission={};
 let historyRows=[],historyPage=1,historyPageSize=20;
 let revision=0,activeReads=0,configuredRows,displayedResults,displayedHistory,view;
-const viewReady=import('../../generated/torn-shopping-view.js?v=1').then(({mountShoppingView})=>{view=mountShoppingView({results:$('results'),history:$('history')});});
+const viewReady=import('../../generated/torn-shopping-view.js?v=2').then(({mountShoppingView})=>{view=mountShoppingView({results:$('results'),history:$('history')});});
 function renderHistory(){
   const total=historyRows.length,pages=Math.max(1,Math.ceil(total/historyPageSize));
   historyPage=Math.min(historyPage,pages);
   if(!view)return;
   view.renderHistory(historyRows.slice((historyPage-1)*historyPageSize,historyPage*historyPageSize));
-  $('history-page-info').textContent=`共 ${total} 条 · 第 ${historyPage}/${pages} 页`;
+  $('history-page-info').textContent=`第 ${historyPage}/${pages} 页`;
+  if($('history-meta'))$('history-meta').textContent=`共 ${total} 条`;
   $('history-prev').disabled=historyPage<=1;$('history-next').disabled=historyPage>=pages;
 }
 $('history-prev').onclick=()=>{if(historyPage>1){historyPage--;renderHistory();}};
@@ -22,27 +23,33 @@ function updateMarketPrice(div, price) {
   if(hidden && Number.isInteger(price) && price>0 && Number(hidden.value)!==price) hidden.value=price;
   if(hint) hint.textContent=Number.isInteger(price)&&price>0?'市场价 $'+price:'市场价未知';
 }
+function updateItemCount(){
+  const count=$('item-count');
+  if(count)count.textContent=$('items').children.length?'· '+$('items').children.length+' 个':'· 暂无';
+}
 function row(item={}) {
-  const div=document.createElement('div');div.className='chain-fields shopping-item';div.dataset.itemId=item.id;
+  const div=document.createElement('div');div.className='shopping-item';div.dataset.itemId=item.id;
+  for(const field of ['id','name','marketPrice']){const i=document.createElement('input');i.type='hidden';i.dataset.field=field;i.value=item[field]??'';div.append(i);}
   const head=document.createElement('div');head.className='shopping-item-head';
   const title=document.createElement('strong');title.className='shopping-item-title';title.textContent=item.name+' (ID: '+item.id+')';
   const priceHint=document.createElement('span');priceHint.className='shopping-market-price';
-  const b=document.createElement('button');b.textContent='移除';b.type='button';b.disabled=!permission.configure;b.onclick=()=>{div.remove();dirty=true;renderCatalog();};
+  const b=document.createElement('button');b.type='button';b.className='shopping-remove';b.textContent='移除';b.disabled=!permission.configure;b.onclick=()=>{div.remove();dirty=true;renderCatalog();updateItemCount();};
   head.append(title,priceHint,b);div.append(head);
-  for(const field of ['id','name']){const i=document.createElement('input');i.type='hidden';i.dataset.field=field;i.value=item[field];div.append(i);}
-  const price=document.createElement('input');price.type='hidden';price.dataset.field='marketPrice';price.value=item.marketPrice??'';div.append(price);
-  updateMarketPrice(div,Number(item.marketPrice));
+  const fields=document.createElement('div');fields.className='shopping-item-fields';
   const marketOn=typeof item.marketEnabled==='boolean'?item.marketEnabled:('market' in item?item.market!==null:true);
   const bazaarOn=typeof item.bazaarEnabled==='boolean'?item.bazaarEnabled:('bazaar' in item?item.bazaar!==null:true);
   for(const [field,label,checked] of [['marketEnabled','扫描市场',marketOn],['bazaarEnabled','扫描巴扎',bazaarOn]]){
-    const l=document.createElement('label');l.className='shopping-check';const i=document.createElement('input');i.type='checkbox';i.dataset.field=field;i.checked=checked;i.disabled=!permission.configure;l.append(i,document.createTextNode(label));div.append(l);
+    const l=document.createElement('label');l.className='shopping-check';const i=document.createElement('input');i.type='checkbox';i.dataset.field=field;i.checked=checked;i.disabled=!permission.configure;l.append(i,document.createTextNode(label));fields.append(l);
   }
-  for(const [field,label,placeholder] of [['market','市场最高价','留空不设上限'],['bazaar','巴扎最高价','留空不设上限']]){
-    const l=document.createElement('label'),i=document.createElement('input');l.textContent=label;i.dataset.field=field;i.value=item[field]??'';i.type='number';i.min=1;i.step=1;i.placeholder=placeholder;i.disabled=!permission.configure;l.append(i);div.append(l);
+  for(const [field,label,placeholder] of [['market','市场最高价','不设上限'],['bazaar','巴扎最高价','不设上限']]){
+    const l=document.createElement('label');l.className='shopping-field';l.textContent=label;const i=document.createElement('input');i.dataset.field=field;i.value=item[field]??'';i.type='number';i.min=1;i.step=1;i.placeholder=placeholder;i.disabled=!permission.configure;l.append(i);fields.append(l);
   }
-  const pl=document.createElement('label'),pi=document.createElement('input');pl.textContent='按市场价 %';const legacyPercent=item.belowPercent!=null&&item.belowPercent!==''?100-Number(item.belowPercent):'';pi.dataset.field='marketPercent';pi.value=item.marketPercent??legacyPercent;pi.type='number';pi.min=1;pi.max=10000;pi.step=1;pi.placeholder='如 80 / 120';pi.disabled=!permission.configure;pl.append(pi);div.append(pl);
-  const ql=document.createElement('label'),qi=document.createElement('input');ql.textContent='最小数量';qi.dataset.field='minQuantity';qi.value=item.minQuantity??1;qi.type='number';qi.min=1;qi.step=1;qi.disabled=!permission.configure;ql.append(qi);div.append(ql);
+  const pl=document.createElement('label');pl.className='shopping-field';pl.textContent='按市场价 %';const legacyPercent=item.belowPercent!=null&&item.belowPercent!==''?100-Number(item.belowPercent):'';const pi=document.createElement('input');pi.dataset.field='marketPercent';pi.value=item.marketPercent??legacyPercent;pi.type='number';pi.min=1;pi.max=10000;pi.step=1;pi.placeholder='如 80 / 120';pi.disabled=!permission.configure;pl.append(pi);fields.append(pl);
+  const ql=document.createElement('label');ql.className='shopping-field';ql.textContent='最小数量';const qi=document.createElement('input');qi.dataset.field='minQuantity';qi.value=item.minQuantity??1;qi.type='number';qi.min=1;qi.step=1;qi.disabled=!permission.configure;ql.append(qi);fields.append(ql);
+  div.append(fields);
+  updateMarketPrice(div,Number(item.marketPrice));
   $('items').append(div);
+  updateItemCount();
 }
 function refreshCatalogPrices(){
   for(const div of $('items').children){
@@ -78,6 +85,7 @@ async function renderState({config,state,history,permissions}){
       configuredRows=snapshot;
       $('items').replaceChildren();
       config.items.forEach(row);
+      updateItemCount();
     }
   }
   for(const id of ['keys','interval','apiInterval','save'])$(id).disabled=!permission.configure;
@@ -88,7 +96,13 @@ async function renderState({config,state,history,permissions}){
   $('stop').disabled=!permission.control||!state.running;
   $('clear').disabled=!permission.clear;
   const nextScan=state.nextScanAt?new Date(state.nextScanAt*1000).toLocaleString('sv-SE'):'—';
-  $('status').textContent=`${state.running?'运行中':'已停止'} · 已保存 ${config.keyCount} 个Key · ${state.rounds}轮 · 下轮 ${nextScan} · ${state.error||state.notificationError||''}`;
+  $('status').textContent=`已保存 ${config.keyCount} 个 Key · ${state.rounds} 轮 · 下轮 ${nextScan}${state.error||state.notificationError?' · '+(state.error||state.notificationError):''}`;
+  const runBadge=$('run-badge');
+  if(runBadge){runBadge.classList.toggle('pill--ok',!!state.running);runBadge.classList.toggle('pill--warn',!state.running);}
+  if($('run-badge-text'))$('run-badge-text').textContent=state.running?'运行中':'已停止';
+  if($('round-badge'))$('round-badge').textContent=`${state.rounds} 轮`;
+  if($('keys-badge'))$('keys-badge').textContent=`${config.keyCount} 个 Key`;
+  if($('status-meta'))$('status-meta').textContent=state.busy?'处理中…':'';
   const results=state.rows||[],resultsSnapshot=JSON.stringify(results);
   if(resultsSnapshot!==displayedResults){
     displayedResults=resultsSnapshot;

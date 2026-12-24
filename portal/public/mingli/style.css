@@ -88,4 +88,17 @@
 .ml-case-card { background: var(--surface-1); border-color: var(--border-subtle); border-radius: var(--radius-lg, 16px); transition: border-color var(--duration,160ms) ease, transform var(--duration,160ms) ease, box-shadow var(--duration,160ms) ease; }
 .ml-case-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--border-strong); }
 .ml-empty-icon { font-family: var(--font-serif-sc, serif); }
+
+@media (min-width: 901px) {
+  .ml-shell { padding: 16px 24px 56px; }
+  .ml-heading { margin-bottom: 14px; align-items: flex-end; }
+  .ml-heading h1 { font-size: 26px; margin: 2px 0; }
+  .ml-heading p { font-size: 12.5px; }
+  .ml-panel { padding: 16px 18px; border-radius: var(--radius-lg); margin-bottom: 14px; }
+  .ml-workspace { grid-template-columns: 300px minmax(0, 1fr); gap: 16px; }
+  .ml-tabs { margin-bottom: 14px; }
+  .ml-tabs button { padding: 7px 13px; font-size: 12.5px; }
+  .ml-form-grid, .ml-date-grid { gap: 8px; }
+  .ml-shell label { margin-bottom: 10px; }
+}
 }

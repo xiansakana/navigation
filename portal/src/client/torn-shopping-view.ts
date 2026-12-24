@@ -17,20 +17,46 @@ export interface ShoppingHistoryRow {
   detectedAt: number;
 }
 
-const source = (value?: string) => value === 'market' ? '市场' : '巴扎';
+const sourceLabel = (value?: string) => value === 'market' ? '市场' : '巴扎';
+const sourceClass = (value?: string) => value === 'market' ? 'shopping-badge shopping-badge--market' : 'shopping-badge shopping-badge--bazaar';
+
+function formatTime(epochSeconds: number) {
+  const date = new Date(epochSeconds * 1000);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 export function mountShoppingView(hosts: { results: HTMLElement; history: HTMLElement }) {
   const results = shallowRef<ShoppingResultRow[]>([]);
   const history = shallowRef<ShoppingHistoryRow[]>([]);
 
-  const resultApp = createApp(() => results.value.length ? results.value.map((row, index) => h('p', { key: String(row.itemId ?? index) },
-    `${row.name || row.itemId} · ${source(row.source)} · ${row.error || '发现 ' + row.matches + ' 条低价'}`)) : []);
+  const resultApp = createApp(() => h('div', { class: 'shopping-result-list' }, results.value.length
+    ? results.value.map((row, index) => {
+        const failed = !!row.error;
+        const title = row.name || ('物品 #' + (row.itemId ?? index));
+        return h('article', { key: String(row.itemId ?? index), class: ['shopping-result', failed ? 'is-error' : null] }, [
+          h('div', { class: 'shopping-result-main' }, [
+            h('strong', { title }, title),
+            h('span', { class: sourceClass(row.source) }, sourceLabel(row.source))
+          ]),
+          h('span', { class: ['shopping-result-hits', failed ? 'pill pill--bad' : 'pill pill--ok'] },
+            failed ? '查询异常' : '发现 ' + (row.matches ?? 0) + ' 条低价'),
+          failed ? h('p', { class: 'shopping-result-error' }, row.error) : null
+        ]);
+      })
+    : [h('p', { class: 'shopping-empty' }, '暂无符合阈值的低价结果；启动后每轮结果会显示在这里。')]));
   resultApp.mount(hosts.results);
 
-  const historyApp = createApp(() => history.value.length ? history.value.map((row, index) => h('p', { key: row.detectedAt + ':' + index }, [
-    h('a', { href: row.link, target: '_blank', rel: 'noopener noreferrer' },
-      `${row.name} · ${source(row.source)} $${row.price} × ${row.quantity} · ${new Date(row.detectedAt * 1000).toLocaleString('sv-SE')} ↗`)
-  ])) : []);
+  const historyApp = createApp(() => h('div', { class: 'shopping-history' }, history.value.length
+    ? history.value.map((row, index) => h('article', { key: row.detectedAt + ':' + index, class: 'shopping-history-row' }, [
+        h('div', { class: 'shopping-history-main' }, [
+          h('a', { href: row.link, target: '_blank', rel: 'noopener noreferrer', class: 'shopping-history-name' }, row.name),
+          h('span', { class: sourceClass(row.source) }, sourceLabel(row.source)),
+          h('span', { class: 'shopping-history-price' }, '$' + row.price + ' × ' + row.quantity)
+        ]),
+        h('time', { class: 'shopping-history-time', datetime: new Date(row.detectedAt * 1000).toISOString() }, formatTime(row.detectedAt))
+      ]))
+    : [h('p', { class: 'shopping-empty' }, '还没有低价记录。')]));
   historyApp.mount(hosts.history);
 
   return {

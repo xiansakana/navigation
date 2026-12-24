@@ -64,4 +64,15 @@
 .resource-panel svg .chart-cursor line { stroke: var(--border-strong); stroke-dasharray: 3 3; }
 .resource-panel svg .chart-cursor circle { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2; }
 .resource-panel svg .chart-cursor circle + circle { stroke: #a78bfa; }
+
+@media (min-width: 861px) {
+  .resource-shell { max-width: 1440px; padding: 16px 24px 44px; }
+  .resource-heading { margin-bottom: 16px; align-items: flex-end; }
+  .resource-heading h1 { font-size: 26px; margin: 2px 0 4px; }
+  .resource-cards { gap: 12px; margin-bottom: 14px; }
+  .resource-stat, .resource-panel { padding: 15px 17px; border-radius: var(--radius-lg); }
+  .resource-stat strong { font-size: 25px; margin: 5px 0; }
+  .resource-panel { margin-bottom: 12px; }
+  .resource-panel h2 { font-size: 16px; }
+}
 }

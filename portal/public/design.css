@@ -177,4 +177,46 @@
     .login-card { padding: 28px 22px; }
     .login-card h1 { font-size: 23px; }
   }
+
+  /* ── Torn toolbox hub ───────────────────────────────────── */
+  .toolbox-hero { max-width: var(--content-max); margin: 0 auto; padding: 18px 24px 8px; }
+  .toolbox-hero-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; margin-bottom: 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); background: var(--surface-2); color: var(--accent-strong); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; }
+  .toolbox-hero-badge svg { display: block; }
+  .toolbox-hero h1 { margin: 0 0 4px; font-size: clamp(26px, 3vw, 32px); letter-spacing: -0.035em; }
+  .toolbox-hero p { margin: 0; color: var(--text-secondary); font-size: 13.5px; }
+  .toolbox-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: var(--content-max); margin: 0 auto; padding: 14px 24px 56px; }
+  .toolbox-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: linear-gradient(160deg, var(--surface-2), var(--surface-1) 68%); color: var(--text-primary); text-decoration: none; box-shadow: var(--shadow-sm); transition: transform var(--duration) var(--ease-out), border-color var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out); }
+  .toolbox-card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(280px 110px at 100% 0%, var(--accent-soft), transparent 72%); opacity: 0; transition: opacity var(--duration) var(--ease-out); pointer-events: none; }
+  .toolbox-card:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-md); }
+  .toolbox-card:hover::before { opacity: 1; }
+  .toolbox-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .toolbox-card-icon { display: inline-grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent-strong); }
+  .toolbox-card-arrow { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted); transition: color var(--duration) var(--ease-out), background var(--duration) var(--ease-out); }
+  .toolbox-card:hover .toolbox-card-arrow { background: var(--accent-soft); color: var(--accent-strong); }
+  .toolbox-card h2 { margin: 0 0 5px; font-size: 15.5px; }
+  .toolbox-card p { margin: 0 0 12px; color: var(--text-secondary); font-size: 12.5px; line-height: 1.6; }
+  .toolbox-card-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; }
+  .toolbox-card-tags span { padding: 2px 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text-muted); font-size: 10.5px; }
+  @media (max-width: 1080px) { .toolbox-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .toolbox-hero { padding: 16px 14px 4px; } .toolbox-grid { grid-template-columns: 1fr; gap: 10px; padding: 10px 14px 40px; } }
+  .toolbox-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: var(--content-max); margin: 0 auto; padding: 14px 24px 56px; }
+
+  /* ── PicList compact layout ─────────────────────────────── */
+  @media (min-width: 769px) {
+    .piclist-shell { width: min(1120px, calc(100% - 40px)); padding: 18px 0 48px; }
+    .piclist-hero { margin-bottom: 14px; align-items: flex-end; }
+    .piclist-hero h1 { font-size: 28px; margin: 2px 0 4px; }
+    .piclist-status-grid { gap: 10px; margin-bottom: 12px; }
+    .piclist-status-card { min-height: 98px; padding: 13px 14px; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+    .piclist-status-card span { font-size: 12px; }
+    .piclist-status-card strong { font-size: 18px; }
+    .piclist-panel { padding: 16px 18px; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+    .piclist-panel-head { padding-bottom: 12px; margin-bottom: 12px; }
+    .piclist-panel-head h2 { font-size: 17px; }
+    .piclist-form { gap: 10px 14px; padding-top: 12px; }
+    .piclist-form label { font-size: 12px; gap: 4px; }
+    .piclist-form input:not([type="checkbox"]) { min-height: 34px; padding: 6px 9px; border-radius: var(--radius-sm); }
+    .piclist-actions { padding-top: 12px; margin-top: 0; }
+    .piclist-check { min-height: 32px; }
+  }
 }

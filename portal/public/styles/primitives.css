@@ -596,3 +596,85 @@
     dialog[open], .portal-dialog, .portal-toast { animation: none !important; }
   }
 }
+
+@layer overrides {
+  /* App Shell chrome must survive module stylesheets that style bare labels/buttons. */
+  .navbar .portal-data-scope {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-direction: row !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    white-space: nowrap;
+    font-size: 12px !important;
+    color: var(--text-muted) !important;
+    font-weight: 500;
+  }
+  .navbar .portal-data-scope select {
+    width: auto !important;
+    max-width: 150px;
+    min-width: 0;
+    height: 32px;
+    min-height: 32px !important;
+    padding: 4px 8px !important;
+    margin: 0 !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-sm) !important;
+    background-color: var(--surface-2) !important;
+    color: var(--text-primary) !important;
+    font-size: 12.5px !important;
+    line-height: 1.2;
+  }
+  .navbar .portal-user-menu { display: inline-flex !important; align-items: center !important; gap: 8px; margin: 0 !important; }
+  .navbar .navbar-actions label { margin: 0; }
+  .navbar .portal-nav-more-panel .portal-data-scope {
+    display: flex !important;
+    flex: 1;
+    min-width: 0;
+    white-space: normal;
+  }
+  .navbar .portal-nav-more-panel .portal-data-scope select { flex: 1; max-width: none; width: auto !important; height: 36px; }
+  @media (max-width: 768px) {
+    .navbar .navbar-actions > .portal-data-scope { display: none !important; }
+    .navbar .navbar-nav { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+    .navbar .navbar-nav .navbar-link { padding: 5px 8px; font-size: 12.5px; }
+    .navbar .navbar-nav .navbar-link .label { display: inline; }
+  }
+}
+
+@layer components {
+  /* Compact page-level composition primitives shared across modules. */
+  .page-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; margin: 0 0 14px; }
+  .page-top h1 { margin: 0 0 4px; font-size: clamp(24px, 2.6vw, 30px); letter-spacing: -0.03em; }
+  .page-lead { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
+  .page-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
+    background: var(--surface-2); color: var(--text-secondary);
+    font-size: 11.5px; font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .pill--ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 34%, transparent); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .pill--warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 34%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+  .pill--bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 34%, transparent); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+  .pill--accent { color: var(--accent-strong); border-color: color-mix(in srgb, var(--accent) 36%, transparent); background: var(--accent-soft); }
+  .muted { color: var(--text-muted); }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+  .panel-head h2, .panel-head h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+  .panel-subhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 14px 0 8px; }
+  .panel-subhead h3 { margin: 0; font-size: 13px; color: var(--text-secondary); }
+  .help-details { margin: 10px 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+  .help-details > summary { cursor: pointer; padding: 9px 12px; color: var(--text-secondary); font-size: 12.5px; font-weight: 550; user-select: none; }
+  .help-details > summary:hover { color: var(--text-primary); }
+  .help-details > :not(summary) { margin: 0; padding: 0 12px 10px; color: var(--text-muted); font-size: 12px; line-height: 1.7; }
+  .help-details p + p { padding-top: 4px; }
+  .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-secondary); }
+  .pager label { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; color: var(--text-muted); }
+  .pager select { width: auto; min-height: 30px; padding: 3px 8px; font-size: 12px; }
+  .pager .btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+  .pager [aria-live], .pager span:not(.pill) { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .chain-message, .form-message { margin: 8px 0; padding: 8px 11px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-secondary); font-size: 12.5px; }
+  .chain-message:empty, .form-message:empty { display: none; }
+}
