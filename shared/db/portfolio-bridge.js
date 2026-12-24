@@ -238,6 +238,7 @@ export async function appendTradesApplyCash(tradeInputs = [], options = {}) {
   let cashState = {
     cashUsd: Number(data.cashUsd) || 0,
     cashCny: Number(data.cashCny) || 0,
+    ...(Number(data.usdHkdRate) > 0 ? { usdHkdRate: Number(data.usdHkdRate) } : {}),
     usdCnyRate: Number(data.usdCnyRate) > 0 ? Number(data.usdCnyRate) : DEFAULT_USD_CNY_RATE
   };
 

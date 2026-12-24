@@ -61,13 +61,18 @@ export function cashUsdEquivalent(cashUsd, cashCny, rate = DEFAULT_USD_CNY_RATE,
   return roundMoney(decimalUsd(cashUsd, 'USD', rate).plus(decimalUsd(cashCny, 'CNY', rate)).plus(decimalUsd(cashHkd, 'HKD', rate, usdHkdRate)));
 }
 
+function carryHkdRate(cashState) {
+  return Number(cashState.usdHkdRate) > 0 ? { usdHkdRate: Number(cashState.usdHkdRate) } : {};
+}
+
 export function applyCashDelta(cashState, trade) {
   const delta = cashDelta(trade);
   const cur = tradeCurrency(trade);
   const next = {
     cashUsd: Number(cashState.cashUsd) || 0,
     cashCny: Number(cashState.cashCny) || 0,
-    ...(cur === 'HKD' || cashState.cashHkd != null ? { cashHkd: Number(cashState.cashHkd) || 0, usdHkdRate: cashState.usdHkdRate } : {}),
+    ...(cur === 'HKD' || cashState.cashHkd != null ? { cashHkd: Number(cashState.cashHkd) || 0 } : {}),
+    ...carryHkdRate(cashState),
     usdCnyRate: Number(cashState.usdCnyRate) > 0 ? Number(cashState.usdCnyRate) : DEFAULT_USD_CNY_RATE
   };
   const key = currencyCashKey(cur);
@@ -83,7 +88,8 @@ export function undoCashDelta(cashState, trade) {
   const next = {
     cashUsd: Number(cashState.cashUsd) || 0,
     cashCny: Number(cashState.cashCny) || 0,
-    ...(cur === 'HKD' || cashState.cashHkd != null ? { cashHkd: Number(cashState.cashHkd) || 0, usdHkdRate: cashState.usdHkdRate } : {}),
+    ...(cur === 'HKD' || cashState.cashHkd != null ? { cashHkd: Number(cashState.cashHkd) || 0 } : {}),
+    ...carryHkdRate(cashState),
     usdCnyRate: Number(cashState.usdCnyRate) > 0 ? Number(cashState.usdCnyRate) : DEFAULT_USD_CNY_RATE
   };
   const key = currencyCashKey(cur);
@@ -767,7 +773,7 @@ export function recalcCashFromTrades(trades, base = {}) {
   let state = {
     cashUsd: Number(base.cashUsd) || (typeof base === 'number' ? base : 0),
     cashCny: Number(base.cashCny) || 0,
-    ...(base.usdHkdRate ? { usdHkdRate: base.usdHkdRate } : {}),
+    ...carryHkdRate(base),
     usdCnyRate: Number(base.usdCnyRate) > 0 ? Number(base.usdCnyRate) : DEFAULT_USD_CNY_RATE
   };
   if (typeof base === 'number') {

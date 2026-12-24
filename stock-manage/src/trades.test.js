@@ -4,6 +4,7 @@ import {
   normalizeTrade,
   applyCashDelta,
   undoCashDelta,
+  recalcCashFromTrades,
   enrichHoldings,
   deriveHoldings,
   computeSymbolSummaries,
@@ -210,4 +211,29 @@ test('enrichHoldings converts CNY market value to USD', () => {
   assert.equal(enriched.assetsUsd, 4300);
   assert.equal(enriched.assetsCny, 2200);
   assert.equal(enriched.totalAssetsCny, roundMoney(4300 * 7 + 2200));
+});
+
+test('cash deltas preserve usdHkdRate across non-HKD and HKD trades', () => {
+  const usBuy = normalizeTrade({ symbol: 'AAPL', type: 'buy', shares: 1, price: 100 });
+  const hkBuy = normalizeTrade({ symbol: '00700', type: 'buy', shares: 100, price: 400 });
+  const base = { cashUsd: 1000, cashCny: 5000, usdCnyRate: 7, usdHkdRate: 7.8 };
+  const afterUs = applyCashDelta(base, usBuy);
+  assert.equal(afterUs.usdHkdRate, 7.8);
+  const afterHk = applyCashDelta(afterUs, hkBuy);
+  assert.equal(afterHk.usdHkdRate, 7.8);
+  assert.equal(afterHk.cashHkd, -40000);
+  assert.equal(undoCashDelta(afterHk, hkBuy).usdHkdRate, 7.8);
+  assert.equal(undoCashDelta(undoCashDelta(afterHk, hkBuy), usBuy).usdHkdRate, 7.8);
+});
+
+test('recalcCashFromTrades keeps usdHkdRate when trades mix USD and HKD', () => {
+  const trades = [
+    normalizeTrade({ symbol: 'AAPL', type: 'buy', shares: 1, price: 100 }),
+    normalizeTrade({ symbol: '00700', type: 'buy', shares: 100, price: 400 })
+  ];
+  const recalc = recalcCashFromTrades(trades, { cashUsd: 0, cashCny: 0, usdCnyRate: 7, usdHkdRate: 7.8 });
+  assert.equal(recalc.usdHkdRate, 7.8);
+  assert.equal(recalc.cashHkd, -40000);
+  assert.ok(Number.isFinite(recalc.cash));
+  assert.equal(recalc.cash, roundMoney(-100 - 40000 / 7.8));
 });
