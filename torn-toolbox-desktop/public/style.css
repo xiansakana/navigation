@@ -207,6 +207,15 @@ table td, .metric, .stat-value { font-variant-numeric: tabular-nums; }
 .card, .panel { border-radius: var(--radius-lg, 16px); border-color: var(--border-subtle, rgba(148,163,184,.13)); }
 .badge, .chip, .pill, .tag { border-radius: var(--radius-pill, 9999px); }
 
+/* Company alert history: readable cards with pagination per tab. */
+.ops-history-item { padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--elevated); font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ops-history-item a { display: inline-block; margin: 2px 0 0 6px; color: var(--accent); }
+.ops-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.ops-pager-info { margin-right: auto; font-variant-numeric: tabular-nums; }
+.ops-pager .btn { padding: 5px 10px; font-size: 12px; }
+.ops-pager-size { display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--muted); font-size: 12px; }
+.ops-pager-size select { width: auto; padding: 4px 6px; font-size: 12px; }
+
 @media (min-width: 861px) {
   body { font-size: 13.5px; }
   .app { padding: 18px 24px 52px; }

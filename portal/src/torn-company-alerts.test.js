@@ -28,10 +28,31 @@ test('stock uses sum of current stock divided by capacity, strict boundaries, an
  assert.equal(companySignals('stock',{low:5,high:95},{profile,stock:[]},now).length,0);
  assert.throws(()=>companySignals('stock',{low:5,high:95},{profile:{...profile,upgrades:{}},stock:[{in_stock:2}]},now));
 });
-test('per-user durable dedup suppresses salary/training replay; stock can rearm after recovery',()=>{
+test('per-user durable dedup suppresses replay; stock alerts repeat once per Beijing day',()=>{
  const db=new Database(':memory:'),s=createCompanyAlertsStore(db),w={id:'w',label:'Director'};
- try{const row={key:'salary:1:5:123',message:'offline'};assert.equal(s.commit('a','w:salary',[row],'salary',w,now).length,1);s.commit('a','w:salary',[],'salary',w,now);assert.equal(createCompanyAlertsStore(db).commit('a','w:salary',[row],'salary',w,now).length,0);assert.equal(s.get('b').history.length,0);
- const stock={key:'stock:1:high'};assert.equal(s.commit('a','w:stock',[stock],'stock',w,now).length,1);assert.equal(s.commit('a','w:stock',[stock],'stock',w,now).length,0);s.commit('a','w:stock',[],'stock',w,now);assert.equal(s.commit('a','w:stock',[stock],'stock',w,now).length,1);
+ const at=Date.UTC(2026,10,5,1,0,0)/1000; // 2026-11-05 09:00 Beijing
+ try{
+  const row={key:'salary:1:5:123',message:'offline'};
+  assert.equal(s.commit('a','w:salary',[row],'salary',w,at).length,1);
+  s.commit('a','w:salary',[],'salary',w,at);
+  assert.equal(createCompanyAlertsStore(db).commit('a','w:salary',[row],'salary',w,at).length,0);
+  assert.equal(s.get('b').history.length,0);
+  const stockAt = t => companySignals('stock',{low:5,high:95},{profile,stock:[{in_stock:990}]},t)[0];
+  const day1 = stockAt(at);
+  assert.equal(day1.key,'stock:1:high:2026-11-05');
+  assert.equal(s.commit('a','w:stock',[day1],'stock',w,at).length,1);
+  assert.equal(s.commit('a','w:stock',[day1],'stock',w,at).length,0);
+  s.commit('a','w:stock',[],'stock',w,at);
+  assert.equal(s.commit('a','w:stock',[day1],'stock',w,at).length,0);
+  const boundary = Date.UTC(2026,10,5,15,59,59)/1000; // 23:59:59 Beijing
+  assert.equal(stockAt(boundary).key,'stock:1:high:2026-11-05');
+  assert.equal(stockAt(boundary+1).key,'stock:1:high:2026-11-06');
+  const day2 = stockAt(boundary+1);
+  assert.equal(s.commit('a','w:stock',[day2],'stock',w,boundary+1).length,1);
+  assert.equal(s.commit('a','w:stock',[day2],'stock',w,boundary+1).length,0);
+  const low = companySignals('stock',{low:5,high:95},{profile,stock:[{in_stock:10}]},at)[0];
+  assert.equal(low.key,'stock:1:low:2026-11-05');
+  assert.equal(s.commit('a','w:stock',[low],'stock',w,at).length,1);
  }finally{db.close();}
 });
 test('monitor reuses one profile, uses shared request scope, persists before notify and never replays failures',async()=>{

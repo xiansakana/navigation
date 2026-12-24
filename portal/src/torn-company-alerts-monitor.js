@@ -21,6 +21,7 @@ export function companyRules(input = {}, previous = COMPANY_RULES) {
 function knownWage(employee) {
   return Number.isSafeInteger(employee.wage) && employee.wage >= 0 ? employee.wage : null;
 }
+const beijingDay = seconds => new Date((seconds + 8 * 3600) * 1000).toISOString().slice(0, 10);
 
 function trackSalaryReturns(saved, slot, fresh, data, now) {
   const pendingKey = slot + ':pending-wages';
@@ -84,7 +85,7 @@ export function companySignals(kind, rule, data, now) {
   if (!Number.isSafeInteger(capacity) || capacity <= 0 || data.stock.some(s => !Number.isSafeInteger(s.in_stock) || s.in_stock < 0)) throw new Error('API 未返回有效仓库容量或现货库存');
   const total = data.stock.reduce((sum, s) => sum + s.in_stock, 0), percent = total / capacity * 100;
   const side = percent > rule.high ? 'high' : percent < rule.low ? 'low' : null;
-  return side ? [{ ...base, key: 'stock:' + p.id + ':' + side, percent, total, capacity, side, message: `库存 ${total} / ${capacity}（${percent.toFixed(1)}%），${side === 'high' ? '超过上限 ' + rule.high : '低于下限 ' + rule.low}%，请检查单价、广告或补货。` }] : [];
+  return side ? [{ ...base, key: 'stock:' + p.id + ':' + side + ':' + beijingDay(now), percent, total, capacity, side, message: `库存 ${total} / ${capacity}（${percent.toFixed(1)}%），${side === 'high' ? '超过上限 ' + rule.high : '低于下限 ' + rule.low}%，请检查单价、广告或补货。` }] : [];
 }
 export const defaultCompanyConfig = () => ({ rules: COMPANY_RULES, watchers: [], intervalSeconds: 60 });
 
@@ -102,8 +103,8 @@ export function updateCompanyNotify(notify, kind, value, watcherId) {
 export function commitCompanySignals(saved, slot, signals, kind, watcher, now, data) {
   const old = new Set(saved.runtime[slot] || []);
   const fresh = signals.filter(row => !old.has(row.key)).map(row => ({ ...row, kind, watcherId: watcher.id, watcherLabel: watcher.label, detectedAt: now }));
-  // Training and salary keys persist across recovery, restarts and setting changes.
-  saved.runtime[slot] = kind === 'stock' ? signals.map(row => row.key) : [...new Set([...old, ...signals.map(row => row.key)])].slice(-10000);
+  // Alert keys persist across recovery, restarts, settings changes and days, keeping per-day dedup.
+  saved.runtime[slot] = [...new Set([...old, ...signals.map(row => row.key)])].slice(-10000);
   if (kind === 'salary' && data) fresh.unshift(...trackSalaryReturns(saved, slot, fresh, data, now));
   saved.history = [...saved.history, ...fresh].slice(-200);
   return fresh;
