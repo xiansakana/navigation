@@ -27,6 +27,36 @@ export function createTornShoppingService({ store, request = portalTornRequest, 
     }, ...monitorOptions }));
     return monitors.get(uid);
   };
+  const catalogFor = async uid => {
+    const { apiKeys, apiIntervalSeconds } = (await store.get(uid)).config;
+    if (!apiKeys.length) throw new Error('请先填写并保存 API Key，再选择物品');
+    const signature = apiKeys.join(','), cached = catalog.get(uid);
+    if (cached && cached.signature === signature && Date.now()-cached.at < 86400000) return cached.items;
+    let data;
+    try {
+      for (const key of apiKeys) {
+        try { data = await request('torn/items',key,undefined,{scope:'shopping-catalog:'+uid,spacingMs:apiIntervalSeconds*1000}); break; }
+        catch (error) { if (![1,2,10,13,16,18].includes(error.apiCode)) throw error; }
+      }
+    } catch { throw new Error('物品目录读取失败，请检查 Key 权限或稍后重试'); }
+    finally { request.release?.('shopping-catalog:'+uid); }
+    if (!data?.items || typeof data.items !== 'object') throw new Error('未取得有效物品目录，请检查 API Key');
+    const rows = Array.isArray(data.items) ? data.items : Object.entries(data.items).map(([id,row])=>({...row,id:row.id || Number(id)}));
+    const items = rows.filter(row=>Number.isSafeInteger(row.id)&&row.id>0&&typeof row.name==='string').map(row=>{
+      const price = Number(row.value?.market_price ?? row.market_price);
+      return { id: row.id, name: row.name.slice(0,150), marketPrice: Number.isSafeInteger(price) && price > 0 ? price : null };
+    }).sort((a,b)=>a.name.localeCompare(b.name));
+    if (!items.length) throw new Error('物品目录为空，请稍后重试');
+    catalog.set(uid,{signature,at:Date.now(),items}); return items;
+  };
+  const needsMarketPrice = (row, previousItems) => {
+    if (!row) return false;
+    const percent = Number(row.belowPercent);
+    if (!(row.belowPercent !== '' && row.belowPercent !== null && row.belowPercent !== undefined && Number.isInteger(percent) && percent >= 1 && percent <= 99)) return false;
+    if (Number(row.marketPrice) > 0) return false;
+    const previous = (previousItems || []).find(item => Number(item.id) === Number(row.id));
+    return !(Number(previous?.marketPrice) > 0);
+  };
   return {
     monitors,
     async handle(req, res, url, session, json) {
@@ -48,23 +78,7 @@ export function createTornShoppingService({ store, request = portalTornRequest, 
         }
         if (route === '/items' && req.method === 'GET') {
           if (!canTornShopping(session, 'items:view')) return json(res,403,{ok:false,error:'无权查询物品目录'});
-          const { apiKeys, apiIntervalSeconds } = (await store.get(uid)).config;
-          if (!apiKeys.length) throw new Error('请先填写并保存 API Key，再选择物品');
-          const signature = apiKeys.join(','), cached = catalog.get(uid);
-          if (cached && cached.signature === signature && Date.now()-cached.at < 86400000) return json(res,200,{ok:true,items:cached.items});
-          let data;
-          try {
-            for (const key of apiKeys) {
-              try { data = await request('torn/items',key,undefined,{scope:'shopping-catalog:'+uid,spacingMs:apiIntervalSeconds*1000}); break; }
-              catch (error) { if (![1,2,10,13,16,18].includes(error.apiCode)) throw error; }
-            }
-          } catch { throw new Error('物品目录读取失败，请检查 Key 权限或稍后重试'); }
-          finally { request.release?.('shopping-catalog:'+uid); }
-          if (!data?.items || typeof data.items !== 'object') throw new Error('未取得有效物品目录，请检查 API Key');
-          const rows = Array.isArray(data.items) ? data.items : Object.entries(data.items).map(([id,row])=>({...row,id:row.id || Number(id)}));
-          const items = rows.filter(row=>Number.isSafeInteger(row.id)&&row.id>0&&typeof row.name==='string').map(row=>({id:row.id,name:row.name.slice(0,150)})).sort((a,b)=>a.name.localeCompare(b.name));
-          if (!items.length) throw new Error('物品目录为空，请稍后重试');
-          catalog.set(uid,{signature,at:Date.now(),items}); return json(res,200,{ok:true,items});
+          return json(res,200,{ok:true,items:await catalogFor(uid)});
         }
         if (route === '/state' && req.method === 'GET') {
           const { config: { apiKey, apiKeys, ...config }, history } = await store.get(uid);
@@ -72,7 +86,18 @@ export function createTornShoppingService({ store, request = portalTornRequest, 
           return json(res, 200, { ok: true, config: { ...config, hasKey: !!apiKey, keyCount: apiKeys.length }, state, history: [...history].reverse(), permissions: { items: canTornShopping(session, 'items:view'), configure: canTornShopping(session, 'config:edit'), control: canTornShopping(session, 'control:edit'), clear: canTornShopping(session, 'history:edit') } });
         }
         if (route === '/config' && req.method === 'POST') {
-          const input = await readJson(req, 65536); validateConfig(input, (await store.get(uid)).config);
+          const input = await readJson(req, 65536), saved = await store.get(uid);
+          if (Array.isArray(input.items) && input.items.some(row => needsMarketPrice(row, saved.config.items))) {
+            let items;
+            try { items = await catalogFor(uid); }
+            catch (error) { throw new Error('无法获取物品市场价：' + error.message); }
+            const prices = new Map(items.map(item => [item.id, item.marketPrice]));
+            input.items = input.items.map(row => {
+              const price = prices.get(Number(row?.id));
+              return price > 0 && !(Number(row.marketPrice) > 0) ? { ...row, marketPrice: price } : row;
+            });
+          }
+          validateConfig(input, saved.config);
           const current = monitor(uid); current.stop(); await current.promise; await store.save(uid, input);
           return json(res, 200, { ok: true });
         }
