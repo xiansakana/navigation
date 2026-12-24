@@ -103,3 +103,22 @@ test('notification management Chain card saves targets and tests saved configura
     assert.equal(host.querySelector('[data-action="chain-test"]').disabled, true);
   } finally { w.close(); }
 });
+
+test('shopping notifications merge same-seller bazaar goods into one message', async () => {
+  const messages = [];
+  const send = createChainNotifier({ endpoint: 'http://127.0.0.1:8787', token: 'private-token', fetchImpl: async (_, options) => {
+    messages.push(JSON.parse(options.body).message); return { ok: true, json: async () => ({ ok: true }) };
+  } });
+  const settings = { qq: { enabled: true }, slack: { enabled: false }, targets: [{ id: '0', type: 'group', groupId: '123456', atUserId: '' }] };
+  await send(settings, { kind: 'shopping', seller: 777, rows: [
+    { kind: 'shopping', itemId: 1, name: 'First', source: 'bazaar', price: 90, quantity: 2, seller: 777, link: 'https://www.torn.com/bazaar.php?userId=777&itemId=1' },
+    { kind: 'shopping', itemId: 2, name: 'Second', source: 'bazaar', price: 80, quantity: 3, seller: 777, link: 'https://www.torn.com/bazaar.php?userId=777&itemId=2' },
+  ] });
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /^\[Torn 扫货\] 巴扎卖家 \[777\] 发现 2 件低价\n/);
+  assert.ok(messages[0].includes('First [1]：$90 × 2\nhttps://www.torn.com/bazaar.php?userId=777&itemId=1'));
+  assert.ok(messages[0].includes('Second [2]：$80 × 3\nhttps://www.torn.com/bazaar.php?userId=777&itemId=2'));
+  await send(settings, { kind: 'shopping', itemId: 3, name: 'Market Item', source: 'market', price: 50, quantity: 1, seller: null, link: 'https://www.torn.com/page.php?sid=ItemMarket' });
+  assert.equal(messages.length, 2);
+  assert.equal(messages[1], '[Torn 扫货] Market Item [3]\n市场：$50 × 1\nhttps://www.torn.com/page.php?sid=ItemMarket');
+});

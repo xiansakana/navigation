@@ -32,7 +32,9 @@ export function createChainNotifier({ endpoint, token, fetchImpl = fetch, testMe
     if (row?.kind === 'destruction') message = `[Torn 帮派摧毁] ${row.name} [${row.id}] 已确认摧毁\nrespect：${row.previousRespect} → ${row.respect}\n最后存活：${new Date(row.lastAliveAt * 1000).toISOString()}\n发现摧毁：${new Date(row.detectedAt * 1000).toISOString()}\n帮派：\nhttps://www.torn.com/factions.php?step=profile&ID=${Number(row.id)}\n原 Leader [${row.leaderId}]：\nhttps://www.torn.com/profiles.php?XID=${Number(row.leaderId)}\n摧毁原因未知，未判定为 Bonus 导致。`;
     if (row?.kind === 'respect-zero') message = `[Torn 帮派 respect 清零] ${row.name} [${row.id}]\nrespect：${row.previousRespect ?? '此前值未知'} → 0\n清零发现：${new Date(row.detectedAt * 1000).toISOString()}\n${row.isDestroyed ? 'API 已确认摧毁' : 'API 尚未标记摧毁，无需等待整点状态更新'}\n帮派：\nhttps://www.torn.com/factions.php?step=profile&ID=${Number(row.id)}\n原 Leader [${row.leaderId}]：\nhttps://www.torn.com/profiles.php?XID=${Number(row.leaderId)}\n原因未知，未判定为 Bonus 导致。`;
     if (row?.kind === 'company-alert') message = row.message;
-    if (row?.kind === 'shopping') message = `[Torn 扫货] ${row.name} [${row.itemId}]\n${row.source === 'market' ? '市场' : '巴扎'}：$${row.price} × ${row.quantity}\n${row.link}`;
+    if (row?.kind === 'shopping') message = Array.isArray(row.rows) && row.rows.length
+      ? `[Torn 扫货] 巴扎卖家 [${row.seller}] 发现 ${row.rows.length} 件低价\n` + row.rows.map(item => `${item.name} [${item.itemId}]：$${item.price} × ${item.quantity}\n${item.link}`).join('\n')
+      : `[Torn 扫货] ${row.name} [${row.itemId}]\n${row.source === 'market' ? '市场' : '巴扎'}：$${row.price} × ${row.quantity}\n${row.link}`;
     if (row?.kind === 'user-hospital') message = `[Torn 出院提醒] ${row.name} [${row.id}]\n预计出院（UTC）：${new Date(row.hospitalUntil * 1000).toISOString()}\n当前剩余 ${row.remainingSeconds} 秒（设置提前 ${row.leadMinutes} 分钟）\n${row.link}\n时间基于最近官方 API 状态，可能因医疗或再次入院变化。`;
     if (!row) message = testMessage;
     if (row && !['destruction', 'respect-zero', 'shopping', 'user-hospital', 'company-alert'].includes(row.kind)) for (const bonus of selectedBonusDefenders(row, row.bonusSelection, row.leaderFilter)) {

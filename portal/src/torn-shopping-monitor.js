@@ -116,6 +116,18 @@ export class ShoppingMonitor extends ChainMonitor {
       signal.throwIfAborted();
     };
     this.state.rows = []; this.state.error = '';
+    const pendingNotifications = [], sellerGroups = new Map();
+    const notifyRow = async row => {
+      try { await this.notify(row); }
+      catch { this.state.notificationError = '记录已保存，通知失败，请检查QQ配置（不自动重发）'; }
+    };
+    const flushNotifications = async () => {
+      const groups = pendingNotifications.splice(0);
+      sellerGroups.clear();
+      for (const group of groups) {
+        await notifyRow(group.rows.length === 1 ? group.rows[0] : { kind: 'shopping', seller: group.seller, rows: group.rows });
+      }
+    };
     try {
       await this.prepareKeys(signal);
       await check();
@@ -149,12 +161,22 @@ export class ShoppingMonitor extends ChainMonitor {
             if (limit === null) { this.state.rows.push({ itemId: item.id, name: item.name, source, error: '缺少市场价，无法计算按市场价百分比的阈值' }); continue; }
             const lows = lowListings(rows, source, limit, item);
             this.state.rows.push({ itemId: item.id, name: item.name, source, matches: lows.length, checkedAt: this.now() });
-            for (const row of lows) { await check(); row.detectedAt = this.now(); if (await this.store.record(this.uid, row)) { try { await this.notify(row); } catch { this.state.notificationError = '记录已保存，通知失败，请检查QQ配置（不自动重发）'; } } }
+            for (const row of lows) {
+              await check();
+              row.detectedAt = this.now();
+              if (!await this.store.record(this.uid, row)) continue;
+              if (row.source === 'bazaar' && row.seller != null) {
+                const key = String(row.seller);
+                let group = sellerGroups.get(key);
+                if (!group) { group = { seller: row.seller, rows: [] }; sellerGroups.set(key, group); pendingNotifications.push(group); }
+                group.rows.push(row);
+              } else pendingNotifications.push({ rows: [row] });
+            }
           } catch (error) { if (error.fatal || signal.aborted) throw error; this.state.rows.push({ itemId: item.id, source, error: this.safeError(error) }); }
         }
       }
       this.state.rounds++; this.state.lastScanAt = this.now();
     } catch (error) { if (!signal.aborted) { this.state.error = this.safeError(error); if (error.fatal) this.stop(); } }
-    finally { this.busy = false; if (this.running && !signal.aborted && await authorized() && this.running && !signal.aborted) { this.state.nextScanAt = this.now() + this.config.intervalSeconds; this.timer = this.schedule(() => { this.promise = this.scan(); }, this.config.intervalSeconds * 1000); this.timer?.unref?.(); } else this.stop(); }
+    finally { await flushNotifications(); this.busy = false; if (this.running && !signal.aborted && await authorized() && this.running && !signal.aborted) { this.state.nextScanAt = this.now() + this.config.intervalSeconds; this.timer = this.schedule(() => { this.promise = this.scan(); }, this.config.intervalSeconds * 1000); this.timer?.unref?.(); } else this.stop(); }
   }
 }
