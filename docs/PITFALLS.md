@@ -848,3 +848,13 @@ su -s /bin/sh navigation-stock -c "touch /opt/navigation/stock-manage/data/fx-ca
 随后 `pm2 restart stock-manage`，缓存成功落盘。
 
 **教训**：① 给降权服务建独立可写子目录时，必须同时检查从根到目标每一级父目录是否有 `x` 权限；② 用 `setfacl -m u:<user>:--x` 授予最小穿越权限，不要放宽 `data` 自身的 `700`；③ 上线后不要只看代码路径对了，要看实际缓存文件和进程日志确认落盘，代码里的「写盘失败降级内存」会静默掩盖权限问题。
+
+## 2026-12-24 · shared/ui 资源启动时缓存 + 强缓存，改完不升版本/不重启会继续跑旧脚本
+
+**现象**：给 `shared/ui/back-to-top.js` 加了 `.wrap:has(button[hidden]) { display:none }`，本地预览服务用 `?v=3` 的新 URL 请求，页面仍执行旧代码，回到顶部圆环在未滚动时常驻显示。
+
+**根因**：两层缓存叠加——① `shared/ui-assets.js` 在模块加载时用 `readFileSync` 把 `shared/ui/*` 读进内存 Map，改文件后不重启 Node 进程永远返回旧内容；② serveUiAsset 返回 `Cache-Control: public, max-age=3600`，同一 URL 在 1 小时内直接用浏览器缓存；且 `page-shell.js` 的 `hasScript` 只看路径不看版本，HTML 自带的旧 `<script src="/toast.js">` 还会阻止注入新版脚本。
+
+**修复**：所有 shared/ui 改动都要同步升 `?v=`（本次 back-to-top 到 `?v=3`，所有 HTML 与 page-shell.js 一起改）并重启服务进程；本地验证用 CDP `Network.setCacheDisabled` + `Page.reload({ignoreCache:true})`，或换新版本号。
+
+**教训**：看到「文件改了、浏览器也请求了新 URL 但执行的是旧逻辑」时，先确认服务端响应体是新内容（`curl .../ui/xxx.js | grep 新改动`）再查浏览器；本轮 curl 一直是旧内容就是内存缓存没重启。改 shared/ui 固定动作：升版本号 → 重启/部署 → 用 curl 看重启后的响应体 → 浏览器无缓存验证。
