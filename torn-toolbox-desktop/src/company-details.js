@@ -1,5 +1,6 @@
 import { fetchJsonWithRetry } from './torn-api.js';
 import { toNumber } from './utils.js';
+import { historyDate, historyTime } from './company-details-history.js';
 
 // Maps the company page labels shown by 冰蛙宝鉴 to Torn company_type values.
 export const COMPANY_TYPE_NAMES = {
@@ -166,11 +167,19 @@ export function normalizeCompanyDetails(payload, meta = {}) {
       statClasses: predicted.statClasses
     };
   });
-  const news = Object.values(payload?.news || {})
+  const allNews = Object.values(payload?.news || {})
     .map(row => ({ timestamp: toNumber(row?.timestamp), text: toPlainText(row?.news) }))
     .filter(row => row.timestamp && row.text)
-    .sort((a, b) => b.timestamp - a.timestamp)
-    .slice(0, 8);
+    .sort((a, b) => b.timestamp - a.timestamp);
+  const news = allNews.slice(0, 8);
+  // 每个结算日（按北京时间）Torn 日报的发布时间，用于判断当天日报是否已生成。
+  const reportTimes = {};
+  for (const row of allNews) {
+    if (!/report:\s*We had a total of/i.test(row.text)) continue;
+    const at = new Date(row.timestamp * 1000);
+    const date = historyDate(at);
+    if (!reportTimes[date]) reportTimes[date] = historyTime(at);
+  }
 
   const soldWorth = stock.reduce((sum, row) => sum + row.soldWorth, 0);
   const soldAmount = stock.reduce((sum, row) => sum + row.soldAmount, 0);
@@ -209,7 +218,8 @@ export function normalizeCompanyDetails(payload, meta = {}) {
     },
     stock: stock.sort((a, b) => b.inStock - a.inStock),
     employees,
-    news
+    news,
+    reportTimes
   };
 }
 

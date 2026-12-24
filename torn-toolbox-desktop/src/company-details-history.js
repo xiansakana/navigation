@@ -51,7 +51,15 @@ export function recordCompanyHistory(history, watcherId, details, now = new Date
   const key = fingerprint(watcherId);
   const byDate = { ...(history[key] || {}) };
   const date = historyDate(now);
-  if (byDate[date]) return { history, added: false, records: sortedRecords(byDate) };
+  // Torn 公司日报在 UTC 18:03 左右（北京时间次日 02:03 之后）才生成；
+  // 当天日报未发布前抓到的 daily_income 仍是前一天的结算值，不能写入当天。
+  const reportTimes = details?.reportTimes;
+  const reportTime = reportTimes && typeof reportTimes === 'object' ? reportTimes[date] : null;
+  if (reportTimes && !reportTime) return { history, added: false, records: sortedRecords(byDate) };
+  const existing = byDate[date];
+  if (existing && (!reportTime || String(existing.RecordTime || '') >= reportTime)) {
+    return { history, added: false, records: sortedRecords(byDate) };
+  }
   const previous = Object.keys(byDate)
     .filter(item => item < date)
     .sort()

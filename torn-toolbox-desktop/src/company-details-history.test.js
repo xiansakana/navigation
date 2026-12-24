@@ -39,6 +39,29 @@ test('recordCompanyHistory records once per day per watcher', () => {
   assert.equal(other.records.length, 1);
 });
 
+test('recordCompanyHistory waits for the day report and refreshes a pre-report record', () => {
+  const now = new Date('2026-12-24T02:02:37+08:00');
+  const preReport = { ...details, dailyIncome: 48555196, reportTimes: { '2026-12-23': '02:03:55' } };
+  const skipped = recordCompanyHistory({}, 'w1', preReport, now);
+  assert.equal(skipped.added, false);
+  assert.equal(skipped.records.length, 0);
+
+  const settled = { ...details, dailyIncome: 37021512, reportTimes: { '2026-12-23': '02:03:55', '2026-12-24': '02:31:38' } };
+  const before = recordCompanyHistory({}, 'w1', settled, now);
+  assert.equal(before.added, true);
+  const key = fingerprint('w1');
+  assert.equal(before.history[key]['2026-12-24'].RecordTime, '02:02:37');
+
+  const refreshed = recordCompanyHistory(before.history, 'w1', settled, new Date('2026-12-24T02:40:00+08:00'));
+  assert.equal(refreshed.added, true);
+  assert.equal(refreshed.history[key]['2026-12-24'].Income, 37021512);
+  assert.equal(refreshed.history[key]['2026-12-24'].RecordTime, '02:40:00');
+
+  const later = recordCompanyHistory(refreshed.history, 'w1', settled, new Date('2026-12-24T21:00:00+08:00'));
+  assert.equal(later.added, false);
+  assert.equal(later.history[key]['2026-12-24'].RecordTime, '02:40:00');
+});
+
 test('history file store round-trips records', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'company-history-'));
   const file = path.join(dir, 'history.json');

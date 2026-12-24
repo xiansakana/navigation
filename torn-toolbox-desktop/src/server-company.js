@@ -73,17 +73,19 @@ async function recordAllWatcherHistory() {
     historyRunning = true;
     try {
         for (var watcher of normalizeCompanyWatchers(config)) {
-            await withHistoryLock(function() { return recordWatcherHistory(watcher); });
+            try {
+                await withHistoryLock(function() { return recordWatcherHistory(watcher); });
+            } catch (error) {
+                console.error('[company-details-history]', watcher.id, error.code || error.name || error.message);
+            }
         }
-    } catch (error) {
-        console.error('[company-details-history]', error.code || error.name || error.message);
     } finally {
         historyRunning = false;
     }
 }
 function startHistoryScheduler() {
     historyInitialTimer = setTimeout(recordAllWatcherHistory, 30000);
-    historyTimer = setInterval(recordAllWatcherHistory, 6 * 60 * 60 * 1000);
+    historyTimer = setInterval(recordAllWatcherHistory, 60 * 60 * 1000);
 }
 function stopHistoryScheduler() {
     clearTimeout(historyInitialTimer);

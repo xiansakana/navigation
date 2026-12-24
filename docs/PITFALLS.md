@@ -868,3 +868,20 @@ su -s /bin/sh navigation-stock -c "touch /opt/navigation/stock-manage/data/fx-ca
 **修复**：删除该行（用户名已由全局 `portal-user-menu.js` 展示）；同时把 `.portal-data-scope` 等 App Shell 控件样式提到 `@layer overrides` 并加 `!important`，避免模块 CSS 里裸 `label { display:block }`（如 knowledge/style.css）在层叠中压过组件层把顶栏数据范围选择器挤成竖排溢出。
 
 **教训**：① 删除或重命名任何带 `id` 的 HTML 节点前先全仓 grep `getElementById` / `querySelector('#id')`，不要只搜测试；②「美化/精简顶栏」这类改动必须用真实账号登录后在每个页面看控制台，访客页不会跑到登录后分支；③ 共享壳层组件在模块样式之后还要生效时，放进最高层的 `@layer overrides` 或 `!important`，仅靠组件层会被后加载的模块 CSS 按层序覆盖。
+
+## 2026-12-24 · 公司运营历史总滞后一天：定时记录早于 Torn 日报生成，且当天记录写入后不再更新
+
+**现象**：公司详情页「公司动态」已出现 2026-12-24 02:31:38 的 Wednesday report（如 muyui：`We had a total of 2 customers and made a gross income of $37,021,512`），但「运营历史」里 2026-12-24 行的 Income 仍是 48,555,196（其实是 12-23 的 Tuesday report 数据），当天报告怎么刷新都进不了历史。
+
+**根因**：两层叠加。① `server-company.js` 的 `recordAllWatcherHistory` 每天约北京时间 02:02 触发（worker 启动 30 秒后 + 每 6 小时），而 Torn 公司日报在北京时间 02:03–02:04 才生成（12-24 延迟到 02:31:38），02:02 抓到的 `daily_income` 还是前一天结算值；② `company-details-history.js` 的 `recordCompanyHistory` 以 `if (byDate[date]) return` 按北京时间自然日去重，02:02 写入后当天永远不会被修正，所以整个运营历史相对 Torn 日报固定错位一天。
+
+**修复**：`company-details.js` 的 `normalizeCompanyDetails` 从全部 news（v1 API 返回 25 条，字段是 `news` 不是 v2 的 `text`）提取每个日报的北京时间日期与发布时间 `reportTimes`；`recordCompanyHistory` 只在当天日报已生成时才写当天记录，若当天已有早于日报发布时间的旧记录则覆盖更新；`server-company.js` 定时改为每小时一次并给每个 watcher 单独 try/catch，避免单个账号报错中断其余账号。单测覆盖了「日报未出不写」「旧记录被覆盖」「覆盖后不再重复写」。
+
+**排查命令**：
+```bash
+ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigation_db_admin -d navigation -Atc "select id, updated_at from navigation.torn_company_monitor_state"'
+ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigation_db_admin -d navigation -Atc "select data from navigation.torn_company_monitor_state where id='\''company-details-history'\''"'
+# 用 v1 API 核对某公司最新日报时间与 daily_income（脚本读 config.company.json 的 key，不打印 key）
+```
+
+**教训**：① 依赖外部每日结算数据的定时记录不能定在自然日边界或结算窗口之前，要么等数据里的结算标记出现再写，要么把记录时间放到结算后并留足余量；② 「每天只记一次」的去重逻辑遇到上游延迟会把错误值永久冻结，需要允许当天在结算后覆盖；③ 排查数据对不上时先把上游原始接口（含 news 时间戳）与库里的 RecordTime 对齐，能直接看出错位一天。

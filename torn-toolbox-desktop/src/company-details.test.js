@@ -71,6 +71,20 @@ test('normalizeCompanyDetails tolerates missing employee permission', () => {
   assert.equal(details.summary.wages, 0);
 });
 
+test('normalizeCompanyDetails collects daily report times by Beijing date', () => {
+  const payloadWithReports = {
+    ...payload,
+    news: {
+      1: { news: 'Wednesday report: We had a total of 2 customers and made a gross income of $37,021,512.', timestamp: Math.floor(new Date('2026-12-24T02:31:38+08:00').getTime() / 1000) },
+      2: { news: 'Tuesday report: We had a total of 3 customers and made a gross income of $48,555,196.', timestamp: Math.floor(new Date('2026-12-23T02:03:55+08:00').getTime() / 1000) },
+      3: { news: '<a href="http://www.torn.com/profiles.php?XID=1">A</a> has applied to join the company', timestamp: Math.floor(new Date('2026-12-23T16:47:26+08:00').getTime() / 1000) }
+    }
+  };
+  const details = normalizeCompanyDetails(payloadWithReports, { watcherId: 'w1' });
+  assert.deepEqual(details.reportTimes, { '2026-12-24': '02:31:38', '2026-12-23': '02:03:55' });
+  assert.equal(details.news.length, 3);
+});
+
 test('fetchCompanyDetails retries without employees on Torn error 7', async () => {
   const seen = [];
   const request = async selections => {
