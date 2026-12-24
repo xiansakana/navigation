@@ -48,7 +48,8 @@ export function shoppingConfig(input, previous = {}) {
 export function createShoppingStore(db) {
   db.exec("CREATE TABLE IF NOT EXISTS torn_shopping(user_id TEXT PRIMARY KEY, config TEXT NOT NULL, notify TEXT NOT NULL DEFAULT '{}', history TEXT NOT NULL DEFAULT '[]', seen TEXT NOT NULL DEFAULT '[]')");
   const get = uid => { db.prepare('INSERT OR IGNORE INTO torn_shopping(user_id,config,notify) VALUES(?,?,?)').run(uid, JSON.stringify(shoppingConfig({})), JSON.stringify(DEFAULT_CHAIN_NOTIFY)); const row = db.prepare('SELECT * FROM torn_shopping WHERE user_id=?').get(uid); return { config: JSON.parse(row.config), history: JSON.parse(row.history), seen: JSON.parse(row.seen), notify: JSON.parse(row.notify) }; };
-  return { get, save(uid, input) { const config = shoppingConfig(input, get(uid).config); db.prepare('UPDATE torn_shopping SET config=? WHERE user_id=?').run(JSON.stringify(config), uid); }, getNotify: uid => get(uid).notify, saveNotify(uid, input) { get(uid); db.prepare('UPDATE torn_shopping SET notify=? WHERE user_id=?').run(JSON.stringify(chainNotifySettings(input)), uid); }, clear(uid) { get(uid); db.prepare("UPDATE torn_shopping SET history='[]' WHERE user_id=?").run(uid); },
+  return { get, save(uid, input) { const config = shoppingConfig(input, get(uid).config); db.prepare('UPDATE torn_shopping SET config=? WHERE user_id=?').run(JSON.stringify(config), uid); },
+    updatePrices(uid, prices) { const saved = get(uid); const items = saved.config.items.map(item => { const price = Number(prices instanceof Map ? prices.get(Number(item.id)) : prices?.[item.id]); return Number.isSafeInteger(price) && price > 0 ? { ...item, marketPrice: price } : item; }); db.prepare('UPDATE torn_shopping SET config=? WHERE user_id=?').run(JSON.stringify({ ...saved.config, items }), uid); }, getNotify: uid => get(uid).notify, saveNotify(uid, input) { get(uid); db.prepare('UPDATE torn_shopping SET notify=? WHERE user_id=?').run(JSON.stringify(chainNotifySettings(input)), uid); }, clear(uid) { get(uid); db.prepare("UPDATE torn_shopping SET history='[]' WHERE user_id=?").run(uid); },
     record: db.transaction((uid, row) => { const saved = get(uid); const signature = [row.itemId, row.source, row.seller || '', row.price].join(':'); if (saved.seen.includes(signature)) return false; saved.seen.push(signature); saved.history.push(row); db.prepare('UPDATE torn_shopping SET history=?,seen=? WHERE user_id=?').run(JSON.stringify(saved.history.slice(-200)), JSON.stringify(saved.seen.slice(-10000)), uid); return true; }) };
 }
 export function bazaarListings(id, signal, minQty = 1) {
@@ -87,7 +88,7 @@ export class ShoppingMonitor extends ChainMonitor {
   constructor(options) {
     const request = (path,key,signal,policy) => options.request(path,key,signal,{ ...policy, scope: 'shopping:' + options.uid });
     request.release = () => options.request.release?.('shopping:' + options.uid);
-    super({ ...options, request }); this.bazaar = options.bazaar || bazaarListings; this.state.rows = []; }
+    super({ ...options, request }); this.bazaar = options.bazaar || bazaarListings; this.catalogPrices = options.catalogPrices; this.state.rows = []; }
   start() {
     if (this.running || this.busy) throw new Error('监控正在运行或停止中');
     const begin = authorized => {
@@ -117,6 +118,16 @@ export class ShoppingMonitor extends ChainMonitor {
     this.state.rows = []; this.state.error = '';
     try {
       await this.prepareKeys(signal);
+      await check();
+      let catalogPrices = null;
+      if (typeof this.catalogPrices === 'function') {
+        try { catalogPrices = await this.catalogPrices(); } catch { catalogPrices = null; }
+        await check();
+      }
+      if (catalogPrices instanceof Map) for (const item of this.config.items) {
+        const price = Number(catalogPrices.get(Number(item.id)));
+        if (Number.isSafeInteger(price) && price > 0) item.marketPrice = price;
+      }
       for (const item of this.config.items) {
         let marketPrice = Number(item.marketPrice) > 0 ? Number(item.marketPrice) : null;
         for (const source of ['market', 'bazaar']) {

@@ -18,20 +18,16 @@ export function canTornShopping(session, action = 'view') {
     && hasPermission(permissions, 'torn-shopping:' + action);
 }
 
+export const SHOPPING_CATALOG_TTL_MS = 60 * 60 * 1000;
+const CATALOG_RETRY_MS = 5 * 60 * 1000;
+
 export function createTornShoppingService({ store, request = portalTornRequest, authorize = () => true, authorizeNotify = () => false, sendNotification = async () => { throw new Error('通知管理连接未配置'); }, monitorOptions = {}, Monitor = ShoppingMonitor, validateConfig = shoppingConfig }) {
-  const monitors = new Map(), catalog = new Map();
-  const monitor = uid => {
-    if (!monitors.has(uid)) monitors.set(uid, new Monitor({ uid, store, request, authorize: () => authorize(uid), notify: async row => {
-      if (!await authorizeNotify(uid)) return;
-      await sendNotification(await store.getNotify(uid), row);
-    }, ...monitorOptions }));
-    return monitors.get(uid);
-  };
+  const monitors = new Map(), catalog = new Map(), catalogBackoff = new Map(), catalogRefreshes = new Map();
   const catalogFor = async uid => {
     const { apiKeys, apiIntervalSeconds } = (await store.get(uid)).config;
     if (!apiKeys.length) throw new Error('请先填写并保存 API Key，再选择物品');
     const signature = apiKeys.join(','), cached = catalog.get(uid);
-    if (cached && cached.signature === signature && Date.now()-cached.at < 86400000) return cached.items;
+    if (cached && cached.signature === signature && Date.now()-cached.at < SHOPPING_CATALOG_TTL_MS) return cached.items;
     let data;
     try {
       for (const key of apiKeys) {
@@ -48,6 +44,48 @@ export function createTornShoppingService({ store, request = portalTornRequest, 
     }).sort((a,b)=>a.name.localeCompare(b.name));
     if (!items.length) throw new Error('物品目录为空，请稍后重试');
     catalog.set(uid,{signature,at:Date.now(),items}); return items;
+  };
+  const refreshCatalogPrices = uid => {
+    const active = catalogRefreshes.get(uid);
+    if (active) return active;
+    const job = (async () => {
+      if ((catalogBackoff.get(uid) || 0) > Date.now()) return null;
+      try {
+        const prices = new Map();
+        for (const item of await catalogFor(uid)) if (Number.isSafeInteger(item.marketPrice) && item.marketPrice > 0) prices.set(item.id, item.marketPrice);
+        const saved = await store.get(uid);
+        const changed = (saved.config?.items || []).some(item => {
+          const price = prices.get(Number(item.id));
+          return price > 0 && Number(item.marketPrice) !== price;
+        });
+        if (changed) {
+          if (typeof store.updatePrices === 'function') await store.updatePrices(uid, prices);
+          else await store.save(uid, { ...saved.config, items: saved.config.items.map(item => {
+            const price = prices.get(Number(item.id));
+            return Number.isSafeInteger(price) && price > 0 ? { ...item, marketPrice: price } : item;
+          }) });
+        }
+        catalogBackoff.delete(uid);
+        return prices;
+      } catch {
+        catalogBackoff.set(uid, Date.now() + CATALOG_RETRY_MS);
+        return null;
+      }
+    })();
+    catalogRefreshes.set(uid, job);
+    job.then(() => { if (catalogRefreshes.get(uid) === job) catalogRefreshes.delete(uid); });
+    return job;
+  };
+  const catalogIsStale = (uid, apiKeys) => {
+    const cached = catalog.get(uid);
+    return !cached || cached.signature !== apiKeys.join(',') || Date.now() - cached.at >= SHOPPING_CATALOG_TTL_MS;
+  };
+  const monitor = uid => {
+    if (!monitors.has(uid)) monitors.set(uid, new Monitor({ uid, store, request, authorize: () => authorize(uid), notify: async row => {
+      if (!await authorizeNotify(uid)) return;
+      await sendNotification(await store.getNotify(uid), row);
+    }, catalogPrices: () => refreshCatalogPrices(uid), ...monitorOptions }));
+    return monitors.get(uid);
   };
   const needsMarketPrice = (row, previousItems) => {
     if (!row) return false;
@@ -83,6 +121,8 @@ export function createTornShoppingService({ store, request = portalTornRequest, 
         }
         if (route === '/state' && req.method === 'GET') {
           const { config: { apiKey, apiKeys, ...config }, history } = await store.get(uid);
+          // Even with monitoring stopped, keep saved market prices fresh while the page polls state.
+          if (apiKeys.length && (config.items || []).length && catalogIsStale(uid, apiKeys)) void refreshCatalogPrices(uid);
           const state = monitor(uid).status();
           return json(res, 200, { ok: true, config: { ...config, hasKey: !!apiKey, keyCount: apiKeys.length }, state, history: [...history].reverse(), permissions: { items: canTornShopping(session, 'items:view'), configure: canTornShopping(session, 'config:edit'), control: canTornShopping(session, 'control:edit'), clear: canTornShopping(session, 'history:edit') } });
         }
@@ -100,6 +140,7 @@ export function createTornShoppingService({ store, request = portalTornRequest, 
           }
           validateConfig(input, saved.config);
           const current = monitor(uid); current.stop(); await current.promise; await store.save(uid, input);
+          catalogBackoff.delete(uid);
           return json(res, 200, { ok: true });
         }
         if (route === '/start' && req.method === 'POST') { await monitor(uid).start(); return json(res, 200, { ok: true }); }

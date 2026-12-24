@@ -126,3 +126,43 @@ test('shopping config save fills missing market price from catalog for percent r
     assert.equal(calls,1);assert.equal(bad.status,200);
   }finally{db.close();}
 });
+
+test('shopping catalog cache expires hourly and monitor refreshes saved market prices', async () => {
+  const db = new Database(':memory:'), store = createShoppingStore(db);
+  const realNow = Date.now; let now = realNow();
+  Date.now = () => now;
+  try {
+    store.save('a', { apiKey: '1234567890abcdef', intervalSeconds: 3600, items: [{ id: 5, name: 'Thing', marketEnabled: true, bazaarEnabled: false, market: '', marketPercent: 90, minQuantity: 1, marketPrice: 100 }] });
+    let catalogCalls = 0, marketPrice = 250, listings = [{ price: 225, amount: 2 }];
+    const service = createTornShoppingService({ store,
+      request: async path => {
+        if (path === 'torn/items') { catalogCalls++; return { items: { 5: { name: 'Thing', value: { market_price: marketPrice } } } }; }
+        if (path.startsWith('market/')) return { itemmarket: { listings } };
+        throw new Error('unexpected ' + path);
+      },
+      monitorOptions: { schedule: () => 1, cancel: () => {} } });
+    const post = async route => { const req = Readable.from([]); req.method = 'POST'; req.headers = { host: 'test' }; let status; await service.handle(req, { setHeader() {} }, new URL('http://test/api/torn-shopping/' + route), { userId: 'a', permissions: ['*'] }, (_, s) => { status = s; }); return status; };
+    assert.equal(await post('start'), 200);
+    const monitor = service.monitors.get('a');
+    await monitor.promise;
+    assert.equal(catalogCalls, 1);
+    assert.equal(store.get('a').config.items[0].marketPrice, 250);
+    assert.equal(monitor.state.rows[0].matches, 1);
+    await monitor.scan();
+    assert.equal(catalogCalls, 1);
+    now += 3600000 + 1; marketPrice = 300; listings = [{ price: 260, amount: 2 }];
+    await monitor.scan();
+    assert.equal(catalogCalls, 2);
+    assert.equal(store.get('a').config.items[0].marketPrice, 300);
+    assert.equal(monitor.state.rows[0].matches, 1);
+    const getState = async () => { const req = Readable.from([]); req.method = 'GET'; req.headers = { host: 'test' }; let body; await service.handle(req, { setHeader() {} }, new URL('http://test/api/torn-shopping/state'), { userId: 'a', permissions: ['*'] }, (_, s, d) => { body = d; }); return body; };
+    assert.equal((await getState()).config.items[0].marketPrice, 300);
+    // Stale catalog is also refreshed in the background while the page polls state, even with monitoring stopped.
+    monitor.stop();
+    now += 3600000 + 1; marketPrice = 320;
+    assert.equal((await getState()).config.items[0].marketPrice, 300);
+    for (let i = 0; i < 20 && store.get('a').config.items[0].marketPrice !== 320; i++) await new Promise(r => setImmediate(r));
+    assert.equal(catalogCalls, 3);
+    assert.equal(store.get('a').config.items[0].marketPrice, 320);
+  } finally { Date.now = realNow; db.close(); }
+});

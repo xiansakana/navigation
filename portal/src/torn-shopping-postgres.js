@@ -24,6 +24,16 @@ export function createPostgresShoppingStore(db) {
       return mutate(uid, (client, row) => client.query('UPDATE navigation.torn_shopping SET config=$1 WHERE user_id=$2',
         [JSON.stringify(shoppingConfig(input, row.config)), uid]));
     },
+    updatePrices(uid, prices) {
+      return mutate(uid, (client, row) => {
+        const items = row.config.items.map(item => {
+          const price = Number(prices instanceof Map ? prices.get(Number(item.id)) : prices?.[item.id]);
+          return Number.isSafeInteger(price) && price > 0 ? { ...item, marketPrice: price } : item;
+        });
+        return client.query('UPDATE navigation.torn_shopping SET config=$1 WHERE user_id=$2',
+          [JSON.stringify({ ...row.config, items }), uid]);
+      });
+    },
     async getNotify(uid) { return (await get(uid)).notify; },
     saveNotify(uid, input) {
       return mutate(uid, client => client.query('UPDATE navigation.torn_shopping SET notify=$1 WHERE user_id=$2',
