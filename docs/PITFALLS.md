@@ -885,3 +885,15 @@ ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigati
 ```
 
 **教训**：① 依赖外部每日结算数据的定时记录不能定在自然日边界或结算窗口之前，要么等数据里的结算标记出现再写，要么把记录时间放到结算后并留足余量；② 「每天只记一次」的去重逻辑遇到上游延迟会把错误值永久冻结，需要允许当天在结算后覆盖；③ 排查数据对不上时先把上游原始接口（含 news 时间戳）与库里的 RecordTime 对齐，能直接看出错位一天。
+
+## 2026-12-24 · 导入/记一笔后短暂提示缺少美元兑港币汇率：applyCashDelta 条件分支丢掉字段
+
+**现象**：导入含港币的交易后，持仓页立即提示「缺少美元兑港币汇率，暂不能折算含港币的合计」，约一分钟后后台刷新又自动恢复；期间数据库 `navigation.portfolio_users.data` 的 `usdHkdRate` 被清空，下一分钟后端刷新重新取到 7.8362 才写回。
+
+**根因**：`stock-manage/src/trades.js` 的 `applyCashDelta` / `undoCashDelta` 在构造新现金状态时，把 `usdHkdRate` 写在条件展开 `...(cur === 'HKD' || cashState.cashHkd != null ? { cashHkd, usdHkdRate: cashState.usdHkdRate } : {})` 里。交易序列第一笔是 USD/CNY 时 `next` 不含 `usdHkdRate`，字段在第一笔就被丢掉；后续遇到 HKD 交易时又把 `usdHkdRate: undefined` 写入 `next`；导入路由 `Object.assign(data, recalcCashFromTrades(...))` 把 `data.usdHkdRate` 覆盖成 `undefined`，`normalizePortfolio` 只保留 `>0` 的字段，落库时整字段被丢弃。
+
+**修复**：提交 `ceed2df`。`trades.js` 新增 `carryHkdRate(cashState)`，`applyCashDelta` / `undoCashDelta` 无条件保留 `usdHkdRate > 0`；`recalcCashFromTrades` 初始状态同样用 `carryHkdRate(base)`；`shared/db/portfolio-bridge.js` 的 `appendTradesApplyCash` 初始 cashState 补上 `usdHkdRate`；`trades.test.js` 增加 USD+HKD 混合交易保留汇率与重算的 2 个测试。
+
+**验证**：`node scripts/test.mjs stock-manage shared` 242 项全过；服务器上用生产库当前 `usr_admin` 组合数据调用 `recalcCashFromTrades` 追加一笔 USD + 一笔 HKD 交易，`usdHkdRate` 保持 `7.8362005503989955`、`cashHkd=-39208.26`、`cash` 为有限值；真实浏览器打开生产页显示「美元兑人民币 6.7050 · 美元兑港币 7.8362」，无缺失提示；CI run `51599653243` 成功。
+
+**教训**：① 对象条件展开里夹带"旁路字段"（汇率、标记等）时，其它分支会静默丢字段，关键字段应无条件保留或在函数出口显式断言；② `normalizePortfolio` 对无效值静默丢弃字段，让 bug 表现为「字段突然消失」而不是报错，排查时先确认写入前的对象是否已丢字段；③ 页面提示缺汇率要先区分是服务端 portfolio 缺字段还是 fx-cache 缺值——本次是 portfolio 字段被清、下一分钟后台刷新自动补回，正是它把问题掩盖成「时有时无」。
