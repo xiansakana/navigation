@@ -4,7 +4,7 @@ import { hasPermission } from './rbac.js';
 import { resolveSessionUser } from './auth.js';
 import { integrationConfig } from '../../shared/runtime-config.js';
 import { createChainNotifier } from './torn-chain-notifications.js';
-import { ShoppingMonitor, createShoppingStore, shoppingConfig } from './torn-shopping-monitor.js';
+import { ShoppingMonitor, createShoppingStore, shoppingConfig, marketPercentOf } from './torn-shopping-monitor.js';
 import { portalTornRequest } from './torn-chain-monitor.js';
 import { createPostgresShoppingStore } from './torn-shopping-postgres.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
@@ -51,8 +51,9 @@ export function createTornShoppingService({ store, request = portalTornRequest, 
   };
   const needsMarketPrice = (row, previousItems) => {
     if (!row) return false;
-    const percent = Number(row.belowPercent);
-    if (!(row.belowPercent !== '' && row.belowPercent !== null && row.belowPercent !== undefined && Number.isInteger(percent) && percent >= 1 && percent <= 99)) return false;
+    let percent;
+    try { percent = marketPercentOf(row); } catch { return false; }
+    if (percent === null) return false;
     if (Number(row.marketPrice) > 0) return false;
     const previous = (previousItems || []).find(item => Number(item.id) === Number(row.id));
     return !(Number(previous?.marketPrice) > 0);

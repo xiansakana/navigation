@@ -22,30 +22,36 @@ test('shopping thresholds are independent, validated and saved per user', () => 
     assert.match(lowListings([{ price: 80, quantity: 1, player_id: 123 }], 'bazaar', 80, { id: 1 })[0].link, /userId=123/);
   } finally { db.close(); }
 });
-test('shopping percent, minimum quantity and source toggles are validated and applied', () => {
-  const config = shoppingConfig({ items: [{ id: 1, name: 'Deal', market: '', bazaar: '', marketEnabled: true, bazaarEnabled: false, belowPercent: 10, minQuantity: 3, marketPrice: 200 }] });
-  assert.deepEqual({ marketEnabled: config.items[0].marketEnabled, bazaarEnabled: config.items[0].bazaarEnabled, belowPercent: config.items[0].belowPercent, minQuantity: config.items[0].minQuantity, marketPrice: config.items[0].marketPrice }, { marketEnabled: true, bazaarEnabled: false, belowPercent: 10, minQuantity: 3, marketPrice: 200 });
+test('shopping market percent, minimum quantity and source toggles are validated and applied', () => {
+  const config = shoppingConfig({ items: [{ id: 1, name: 'Deal', market: '', bazaar: '', marketEnabled: true, bazaarEnabled: false, marketPercent: 80, minQuantity: 3, marketPrice: 200 }] });
+  assert.deepEqual({ marketEnabled: config.items[0].marketEnabled, bazaarEnabled: config.items[0].bazaarEnabled, marketPercent: config.items[0].marketPercent, minQuantity: config.items[0].minQuantity, marketPrice: config.items[0].marketPrice }, { marketEnabled: true, bazaarEnabled: false, marketPercent: 80, minQuantity: 3, marketPrice: 200 });
+  assert.equal(shoppingConfig({ items: [{ id: 1, marketEnabled: true, bazaarEnabled: false, marketPercent: 120, marketPrice: 200 }] }).items[0].marketPercent, 120);
+  const migrated = shoppingConfig({ items: [{ id: 1, marketEnabled: true, bazaarEnabled: false, belowPercent: 10, marketPrice: 200 }] }).items[0];
+  assert.equal(migrated.marketPercent, 90);
   const legacy = shoppingConfig({ items: [{ id: 2, bazaar: 50 }] }).items[0];
-  assert.equal(legacy.marketEnabled, false); assert.equal(legacy.bazaarEnabled, true); assert.equal(legacy.minQuantity, 1); assert.equal(legacy.belowPercent, null);
+  assert.equal(legacy.marketEnabled, false); assert.equal(legacy.bazaarEnabled, true); assert.equal(legacy.minQuantity, 1); assert.equal(legacy.marketPercent, null);
   for (const input of [
     { items: [{ id: 1, marketEnabled: true, bazaarEnabled: false }] },
-    { items: [{ id: 1, marketEnabled: true, belowPercent: 10 }] },
-    { items: [{ id: 1, marketEnabled: true, market: 100, belowPercent: 0, marketPrice: 100 }] },
-    { items: [{ id: 1, marketEnabled: true, market: 100, belowPercent: 100, marketPrice: 100 }] },
+    { items: [{ id: 1, marketEnabled: true, marketPercent: 90 }] },
+    { items: [{ id: 1, marketEnabled: true, market: 100, marketPercent: 0, marketPrice: 100 }] },
+    { items: [{ id: 1, marketEnabled: true, market: 100, marketPercent: 10001, marketPrice: 100 }] },
+    { items: [{ id: 1, marketEnabled: true, market: 100, marketPercent: 1.5, marketPrice: 100 }] },
     { items: [{ id: 1, marketEnabled: true, market: 100, minQuantity: 0 }] },
     { items: [{ id: 1, marketEnabled: false, bazaarEnabled: false, market: 100 }] },
   ]) assert.throws(() => shoppingConfig(input));
+  assert.equal(sourceLimit({ marketPercent: 80 }, 'bazaar', 200), 160);
+  assert.equal(sourceLimit({ marketPercent: 120 }, 'bazaar', 200), 240);
   assert.equal(sourceLimit({ belowPercent: 10 }, 'bazaar', 200), 180);
-  assert.equal(sourceLimit({ market: 150, belowPercent: 10 }, 'market', 200), 150);
-  assert.equal(sourceLimit({ market: 250, belowPercent: 10 }, 'market', 200), 180);
+  assert.equal(sourceLimit({ market: 150, marketPercent: 90 }, 'market', 200), 150);
+  assert.equal(sourceLimit({ market: 250, marketPercent: 90 }, 'market', 200), 180);
   const rows = [{ price: 180, amount: 2 }, { price: 170, amount: 1 }, { price: 181, amount: 5 }];
   assert.deepEqual(lowListings(rows, 'market', 180, { id: 1, name: 'Deal', minQuantity: 2 }).map(row => row.price), [180]);
 });
 test('shopping monitor applies live market price, percent threshold and minimum quantity per source', async () => {
   const db = new Database(':memory:'), store = createShoppingStore(db), sent = [];
   store.save('p', { apiKey: '1234567890abcdef', items: [
-    { id: 2, name: 'Bat', marketEnabled: false, bazaarEnabled: true, belowPercent: 10, minQuantity: 2, marketPrice: 100 },
-    { id: 3, name: 'Crowbar', marketEnabled: true, bazaarEnabled: false, belowPercent: 20, minQuantity: 2, marketPrice: 100 },
+    { id: 2, name: 'Bat', marketEnabled: false, bazaarEnabled: true, marketPercent: 90, minQuantity: 2, marketPrice: 100 },
+    { id: 3, name: 'Crowbar', marketEnabled: true, bazaarEnabled: false, marketPercent: 125, minQuantity: 2, marketPrice: 100 },
   ] });
   const bazaar = Object.assign([
     { price: 89, quantity: 2, player_id: 11 },
@@ -54,16 +60,16 @@ test('shopping monitor applies live market price, percent threshold and minimum 
   ], { marketPrice: 100 });
   let requested = 0, passedMinQty = 0;
   const monitor = new ShoppingMonitor({ uid: 'p', store,
-    request: async () => { requested++; return { itemmarket: { listings: [{ price: 80, amount: 2 }, { price: 79, amount: 1 }] } }; },
+    request: async () => { requested++; return { itemmarket: { listings: [{ price: 125, amount: 2 }, { price: 126, amount: 2 }, { price: 80, amount: 1 }] } }; },
     bazaar: async (id, signal, minQty) => { passedMinQty = minQty; return bazaar; },
     notify: async row => sent.push(row), schedule: () => 1, cancel: () => {} });
   try {
     monitor.start(); await monitor.promise;
     assert.equal(passedMinQty, 2);
-    assert.deepEqual(sent.map(row => [row.itemId, row.source, row.price]), [[2, 'bazaar', 89], [3, 'market', 80]]);
+    assert.deepEqual(sent.map(row => [row.itemId, row.source, row.price]), [[2, 'bazaar', 89], [3, 'market', 125]]);
     bazaar.marketPrice = 200;
     await monitor.scan();
-    assert.deepEqual(sent.map(row => [row.itemId, row.source, row.price, row.quantity]), [[2, 'bazaar', 89, 2], [3, 'market', 80, 2], [2, 'bazaar', 95, 5]]);
+    assert.deepEqual(sent.map(row => [row.itemId, row.source, row.price, row.quantity]), [[2, 'bazaar', 89, 2], [3, 'market', 125, 2], [2, 'bazaar', 95, 5]]);
     assert.equal(requested, 2);
   } finally { monitor.stop(); db.close(); }
 });
@@ -111,10 +117,10 @@ test('shopping config save fills missing market price from catalog for percent r
   const service=createTornShoppingService({store,request:async(path,key)=>{calls++;assert.equal(path,'torn/items');return {items:{5:{name:'Thing',value:{market_price:250}}}};}});
   const call=async(body)=>{const req=Readable.from([Buffer.from(JSON.stringify(body))]);req.method='POST';req.headers={host:'test'};let result;await service.handle(req,{setHeader(){}},new URL('http://test/api/torn-shopping/config'),{userId:'a',permissions:['*']},(_,status,data)=>{result={status,data};});return result;};
   try{
-    const saved=await call({items:[{id:5,name:'Thing',marketEnabled:true,bazaarEnabled:false,market:'',belowPercent:10,minQuantity:1}]});
+    const saved=await call({items:[{id:5,name:'Thing',marketEnabled:true,bazaarEnabled:false,market:'',marketPercent:90,minQuantity:1}]});
     assert.equal(saved.status,200);assert.equal(calls,1);
-    const item=store.get('a').config.items[0];assert.equal(item.marketPrice,250);assert.equal(item.belowPercent,10);assert.equal(item.market, null);
-    const bad=await call({items:[{id:5,name:'Thing',marketEnabled:true,bazaarEnabled:false,market:'',belowPercent:10,marketPrice:''}]});
+    const item=store.get('a').config.items[0];assert.equal(item.marketPrice,250);assert.equal(item.marketPercent,90);assert.equal(item.market, null);
+    const bad=await call({items:[{id:5,name:'Thing',marketEnabled:true,bazaarEnabled:false,market:'',marketPercent:90,marketPrice:''}]});
     assert.equal(calls,1);assert.equal(bad.status,200);
   }finally{db.close();}
 });

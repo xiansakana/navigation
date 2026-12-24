@@ -2,6 +2,18 @@ import { setTimeout as delay } from 'node:timers/promises';
 let bazaarQueue = Promise.resolve(), lastBazaarAt = 0;
 import { ChainMonitor, chainConfig } from './torn-chain-monitor.js';
 import { chainNotifySettings, DEFAULT_CHAIN_NOTIFY } from './torn-chain-notifications.js';
+const parseMarketPercent = value => {
+  if (value === '' || value === null || value === undefined) return null;
+  const percent = Number(value);
+  if (!Number.isInteger(percent) || percent < 1 || percent > 10000) throw new Error('按市场价百分比须为1–10000的整数');
+  return percent;
+};
+export function marketPercentOf(row) {
+  if (!row) return null;
+  if ('marketPercent' in row) return parseMarketPercent(row.marketPercent);
+  if ('belowPercent' in row) { const legacy = parseMarketPercent(row.belowPercent); return legacy === null ? null : Math.max(1, 100 - legacy); }
+  return null;
+}
 export function shoppingConfig(input, previous = {}) {
   const keys = chainConfig({ ...input, minHits: 0, maxHits: null, intervalSeconds: 60, bonusHits: [], leaderFilter: 'all' }, { ...previous, bonusHits: [], leaderFilter: 'all' });
   const intervalSeconds = Number(input.intervalSeconds ?? previous.intervalSeconds ?? 30);
@@ -17,12 +29,7 @@ export function shoppingConfig(input, previous = {}) {
     const marketEnabled = typeof row.marketEnabled === 'boolean' ? row.marketEnabled : market !== null;
     const bazaarEnabled = typeof row.bazaarEnabled === 'boolean' ? row.bazaarEnabled : bazaar !== null;
     if (!marketEnabled && !bazaarEnabled) throw new Error('至少勾选市场或巴扎');
-    let belowPercent = null;
-    if (!(row.belowPercent === '' || row.belowPercent === null || row.belowPercent === undefined)) {
-      const percent = Number(row.belowPercent);
-      if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw new Error('低于市场价百分比须为1–99的整数');
-      belowPercent = percent;
-    }
+    const marketPercent = marketPercentOf(row);
     let minQuantity = 1;
     if (!(row.minQuantity === '' || row.minQuantity === null || row.minQuantity === undefined)) {
       minQuantity = Number(row.minQuantity);
@@ -30,11 +37,11 @@ export function shoppingConfig(input, previous = {}) {
     }
     const savedPrice = previousItems.get(id)?.marketPrice;
     const marketPrice = limit(row.marketPrice === '' || row.marketPrice === null || row.marketPrice === undefined ? savedPrice : row.marketPrice, '市场价');
-    if (belowPercent !== null && marketPrice === null) throw new Error('设置低于市场价百分比前，请先刷新物品目录以获取市场价');
-    const activeMarket = marketEnabled && (market !== null || belowPercent !== null);
-    const activeBazaar = bazaarEnabled && (bazaar !== null || belowPercent !== null);
-    if (!activeMarket && !activeBazaar) throw new Error('已勾选的来源至少设置最高价或低于市场价百分比');
-    return { id, name: String(row.name || 'Item #' + id).slice(0, 100), market, bazaar, marketEnabled, bazaarEnabled, belowPercent, minQuantity, marketPrice };
+    if (marketPercent !== null && marketPrice === null) throw new Error('设置按市场价百分比前，请先刷新物品目录以获取市场价');
+    const activeMarket = marketEnabled && (market !== null || marketPercent !== null);
+    const activeBazaar = bazaarEnabled && (bazaar !== null || marketPercent !== null);
+    if (!activeMarket && !activeBazaar) throw new Error('已勾选的来源至少设置最高价或按市场价百分比');
+    return { id, name: String(row.name || 'Item #' + id).slice(0, 100), market, bazaar, marketEnabled, bazaarEnabled, marketPercent, minQuantity, marketPrice };
   });
   return { apiKey: keys.apiKey, apiKeys: keys.apiKeys, apiIntervalSeconds: keys.apiIntervalSeconds, intervalSeconds, items: normalized };
 }
@@ -60,9 +67,9 @@ export function sourceLimit(item, source, marketPrice) {
   const limits = [];
   const absolute = Number(item?.[source]);
   if (Number.isSafeInteger(absolute) && absolute > 0) limits.push(absolute);
-  const percent = Number(item?.belowPercent);
+  const percent = marketPercentOf(item);
   const price = Number(marketPrice);
-  if (Number.isInteger(percent) && percent >= 1 && percent <= 99 && Number.isSafeInteger(price) && price > 0) limits.push(Math.floor(price * (100 - percent) / 100));
+  if (Number.isInteger(percent) && percent >= 1 && percent <= 10000 && Number.isSafeInteger(price) && price > 0) limits.push(Math.floor(price * percent / 100));
   return limits.length ? Math.min(...limits) : null;
 }
 export function lowListings(rows, source, limit, item) {
@@ -113,7 +120,8 @@ export class ShoppingMonitor extends ChainMonitor {
         for (const source of ['market', 'bazaar']) {
           const flag = item[source + 'Enabled'];
           const enabled = typeof flag === 'boolean' ? flag : item[source] !== null;
-          if (!enabled || (item[source] === null && item.belowPercent == null)) continue;
+          const percent = marketPercentOf(item);
+          if (!enabled || (item[source] === null && percent == null)) continue;
           await check();
           try {
             let rows;
@@ -125,7 +133,7 @@ export class ShoppingMonitor extends ChainMonitor {
             }
             await check();
             const limit = sourceLimit(item, source, marketPrice);
-            if (limit === null) { this.state.rows.push({ itemId: item.id, name: item.name, source, error: '缺少市场价，无法计算低于市场价的阈值' }); continue; }
+            if (limit === null) { this.state.rows.push({ itemId: item.id, name: item.name, source, error: '缺少市场价，无法计算按市场价百分比的阈值' }); continue; }
             const lows = lowListings(rows, source, limit, item);
             this.state.rows.push({ itemId: item.id, name: item.name, source, matches: lows.length, checkedAt: this.now() });
             for (const row of lows) { await check(); row.detectedAt = this.now(); if (await this.store.record(this.uid, row)) { try { await this.notify(row); } catch { this.state.notificationError = '记录已保存，通知失败，请检查QQ配置（不自动重发）'; } } }

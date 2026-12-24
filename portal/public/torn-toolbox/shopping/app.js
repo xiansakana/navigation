@@ -40,7 +40,7 @@ function row(item={}) {
   for(const [field,label,placeholder] of [['market','市场最高价','留空不设上限'],['bazaar','巴扎最高价','留空不设上限']]){
     const l=document.createElement('label'),i=document.createElement('input');l.textContent=label;i.dataset.field=field;i.value=item[field]??'';i.type='number';i.min=1;i.step=1;i.placeholder=placeholder;i.disabled=!permission.configure;l.append(i);div.append(l);
   }
-  const pl=document.createElement('label'),pi=document.createElement('input');pl.textContent='低于市场价 %';pi.dataset.field='belowPercent';pi.value=item.belowPercent??'';pi.type='number';pi.min=1;pi.max=99;pi.step=1;pi.placeholder='可选 1–99';pi.disabled=!permission.configure;pl.append(pi);div.append(pl);
+  const pl=document.createElement('label'),pi=document.createElement('input');pl.textContent='按市场价 %';const legacyPercent=item.belowPercent!=null&&item.belowPercent!==''?100-Number(item.belowPercent):'';pi.dataset.field='marketPercent';pi.value=item.marketPercent??legacyPercent;pi.type='number';pi.min=1;pi.max=10000;pi.step=1;pi.placeholder='如 80 / 120';pi.disabled=!permission.configure;pl.append(pi);div.append(pl);
   const ql=document.createElement('label'),qi=document.createElement('input');ql.textContent='最小数量';qi.dataset.field='minQuantity';qi.value=item.minQuantity??1;qi.type='number';qi.min=1;qi.step=1;qi.disabled=!permission.configure;ql.append(qi);div.append(ql);
   $('items').append(div);
 }
