@@ -1,7 +1,7 @@
 (function () {
   if (window.portalNavbarDropdown) return;
   window.portalNavbarDropdown = true;
-  var style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/navbar-dropdown.css?v=8'; document.head.append(style);
+  var style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/navbar-dropdown.css?v=9'; document.head.append(style);
   function touchMenu() { return matchMedia('(hover: none), (pointer: coarse), (max-width: 640px)').matches; }
   function icon(name, size) { return window.navigationIcons ? window.navigationIcons.svg(name, { size: size || 16 }) : ''; }
 
@@ -139,6 +139,7 @@
         if (!active || !active.flyout) return;
         active.flyout.remove();
         active.flyout = null;
+        active.row = null;
         if (active.toggle) { active.toggle.setAttribute('aria-expanded', 'false'); active.toggle = null; }
       }
       function close() {
@@ -148,6 +149,25 @@
         active.panel.remove();
         active.button.setAttribute('aria-expanded', 'false');
         active = null;
+      }
+      function placePanel(panel, wrap) {
+        var rect = wrap.getBoundingClientRect();
+        panel.style.left = Math.max(8, Math.min(rect.left, innerWidth - panel.offsetWidth - 8)) + 'px';
+        panel.style.top = Math.max(8, Math.min(rect.bottom - 2, innerHeight - 80)) + 'px';
+        panel.style.maxHeight = Math.max(60, innerHeight - rect.bottom - 16) + 'px';
+      }
+      function placeFlyout(flyout, panel, row) {
+        var panelRect = panel.getBoundingClientRect(), rowRect = row.getBoundingClientRect();
+        var left = panelRect.right - 2;
+        if (left + flyout.offsetWidth > innerWidth - 8) left = Math.max(8, panelRect.left - flyout.offsetWidth + 2);
+        flyout.style.left = Math.max(8, left) + 'px';
+        flyout.style.top = Math.max(8, Math.min(rowRect.top - 6, innerHeight - flyout.offsetHeight - 8)) + 'px';
+        flyout.style.maxHeight = Math.max(60, innerHeight - 16) + 'px';
+      }
+      function reposition() {
+        if (!active) return;
+        placePanel(active.panel, active.wrap);
+        if (active.flyout && active.row) placeFlyout(active.flyout, active.panel, active.row);
       }
       function holdOpen() { clearTimeout(timer); }
       function deferClose(event) {
@@ -172,6 +192,7 @@
         if (!flyout.children.length) return;
         document.body.append(flyout);
         active.flyout = flyout;
+        active.row = row;
         active.toggle = toggle;
         toggle.setAttribute('aria-expanded', 'true');
         flyout.addEventListener('pointerenter', holdOpen);
@@ -184,12 +205,7 @@
           else if (event.key === 'ArrowUp') { event.preventDefault(); nodes[(index - 1 + nodes.length) % nodes.length].focus(); }
           else if (event.key === 'ArrowLeft' || event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSubmenu(); toggle.focus(); }
         });
-        var panelRect = panel.getBoundingClientRect(), rowRect = row.getBoundingClientRect();
-        var left = panelRect.right - 2;
-        if (left + flyout.offsetWidth > innerWidth - 8) left = Math.max(8, panelRect.left - flyout.offsetWidth + 2);
-        flyout.style.left = Math.max(8, left) + 'px';
-        flyout.style.top = Math.max(8, Math.min(rowRect.top - 6, innerHeight - flyout.offsetHeight - 8)) + 'px';
-        flyout.style.maxHeight = Math.max(60, innerHeight - 16) + 'px';
+        placeFlyout(flyout, panel, row);
       }
       function panelKeyHandler(event) {
         var menu = event.currentTarget;
@@ -245,8 +261,7 @@
           if (!panel.children.length) return;
           document.body.append(panel); active = { panel: panel, button: button, wrap: wrap };
           panel.addEventListener('keydown', panelKeyHandler);
-          var rect = wrap.getBoundingClientRect(); panel.style.left = Math.max(8, Math.min(rect.left, innerWidth - panel.offsetWidth - 8)) + 'px'; panel.style.top = Math.max(8, Math.min(rect.bottom - 2, innerHeight - 80)) + 'px';
-          panel.style.maxHeight = Math.max(60, innerHeight - rect.bottom - 16) + 'px';
+          placePanel(panel, wrap);
           button.setAttribute('aria-expanded', 'true');
           panel.addEventListener('pointerenter', holdOpen); panel.addEventListener('pointermove', holdOpen); panel.addEventListener('pointerleave', deferClose);
         }
@@ -295,7 +310,7 @@
         if (active.wrap.contains(event.target) || active.panel.contains(event.target) || active.flyout?.contains(event.target)) return;
         close();
       });
-      window.addEventListener('resize', close); window.addEventListener('scroll', close);
+      window.addEventListener('resize', reposition); window.addEventListener('scroll', close);
     } catch { /* Existing navigation links remain usable if the menu cannot load. */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

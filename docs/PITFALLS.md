@@ -907,3 +907,13 @@ ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigati
 **修复**：子菜单浮层 Escape / ArrowLeft 处理加 `event.stopPropagation()`；document 的 `pointerdown` / `focusin` 外部判定补上 `active.flyout?.contains(event.target)`；`close()` 内先 `closeSubmenu()` 再移除主面板。新增 `portal/src/navbar-dropdown.test.js` 用 jsdom 覆盖悬浮展开、权限过滤与 Escape 只关二级。
 
 **教训**：① 挂在 `body` 上的浮层不属于触发面板 DOM，所有「点击外部关闭」「焦点离开关闭」「Escape 关闭」的全局监听都要把浮层纳入白名单；② 多级弹层的键盘事件要显式阻止冒泡，否则子层与全局监听会叠加执行关闭；③ 嵌套菜单必须同时做真实浏览器悬浮截图验证，jsdom 测试只覆盖事件逻辑与权限过滤。
+
+## 2026-12-25 · 悬浮一级菜单后下拉瞬间消失：骨架屏 finish 派发合成 resize 命中 close
+
+**现象**：首页打开「服务导航」下拉，鼠标移向一级菜单项（尤其带二级浮层的股票管理 / Torn 工具箱）时，整个下拉偶尔瞬间消失；快速点击或慢速移动都可能复现，带随机性。
+
+**根因**：`shared/ui/skeleton.js` 的 `finish()` 为让隐藏初始化的图表重算尺寸，在最后一行 `window.dispatchEvent(new Event('resize'))`。首页骨架屏是在 `/api/services`、Vue 卡片挂载后才异步结束，时间恰好撞上用户悬浮；而 `portal/public/navbar-dropdown.js` 把 `window.addEventListener('resize', close)` 直接绑到关闭整张菜单，导致合成 resize 把正在悬浮的菜单关掉。另有一层放大因素：触发区与面板之间曾有 4px 间隙 + 180ms 延时关闭，慢速移动也会误关。
+
+**修复**：提交 `6fbc18a` / 本次修复。`navbar-dropdown.js` 把 `resize` 改为 `reposition()`（按触发区与当前行重新定位主面板和二级浮层，不关闭）；触发区与面板、面板与浮层改为 2px 重叠，延时关闭放宽到 450ms，并在 `pointermove` 时持续取消关闭计时；`portal/src/navbar-dropdown.test.js` 增加慢速移动与合成 resize 两个回归用例。
+
+**教训**：① 任何全局 `resize` 监听都要警惕合成事件（`skeleton.finish`、图表库、布局观察器都可能派发），悬浮型菜单应重排而非直接关闭；② 偶发「悬浮就消失」不能只靠直接 hover 断言，要用真实浏览器慢速鼠标路径 + 拦截 `Element.prototype.remove` 打调用栈，才能抓到异步事件源。

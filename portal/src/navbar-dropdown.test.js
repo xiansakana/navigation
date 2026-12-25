@@ -95,3 +95,17 @@ test('slow pointer travel across the trigger-to-panel gap does not close the dro
   assert.equal(doc.querySelector('.portal-nav-menu'), null);
   dom.window.close();
 });
+
+test('synthetic resize from skeleton finish repositions instead of closing the menu', async () => {
+  const { dom, window } = setup();
+  await settle();
+  const doc = window.document;
+  doc.querySelector('.portal-nav-toggle').dispatchEvent(pointer(window, 'pointerenter'));
+  const stockRow = doc.querySelector('.portal-nav-submenu-item');
+  stockRow.dispatchEvent(pointer(window, 'pointerenter'));
+  assert.ok(doc.querySelector('.portal-nav-submenu'));
+  window.dispatchEvent(new window.Event('resize'));
+  assert.ok(doc.querySelector('.portal-nav-menu'), 'primary dropdown survives resize');
+  assert.ok(doc.querySelector('.portal-nav-submenu'), 'flyout survives resize');
+  dom.window.close();
+});
