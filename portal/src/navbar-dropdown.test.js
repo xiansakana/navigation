@@ -71,3 +71,27 @@ test('submenu only exposes entries permitted for the current user', async () => 
   assert.deepEqual([...flyout.querySelectorAll('a')].map(a => a.textContent), ['持仓', '抄底监控']);
   dom.window.close();
 });
+
+test('slow pointer travel across the trigger-to-panel gap does not close the dropdown', async () => {
+  const { dom, window } = setup();
+  await settle();
+  const doc = window.document;
+  const toggle = doc.querySelector('.portal-nav-toggle');
+  toggle.dispatchEvent(pointer(window, 'pointerenter'));
+  assert.ok(doc.querySelector('.portal-nav-menu'));
+  toggle.dispatchEvent(pointer(window, 'pointerleave'));
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.ok(doc.querySelector('.portal-nav-menu'), 'panel should survive a slow 250ms crossing');
+  const panel = doc.querySelector('.portal-nav-menu');
+  panel.dispatchEvent(pointer(window, 'pointerenter'));
+  const stockRow = doc.querySelector('.portal-nav-submenu-item');
+  stockRow.dispatchEvent(pointer(window, 'pointerenter'));
+  assert.ok(doc.querySelector('.portal-nav-submenu'));
+  panel.dispatchEvent(pointer(window, 'pointerleave'));
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.ok(doc.querySelector('.portal-nav-submenu'), 'flyout should survive a slow 250ms crossing');
+  doc.querySelector('.portal-nav-submenu').dispatchEvent(pointer(window, 'pointerleave'));
+  await new Promise(resolve => setTimeout(resolve, 550));
+  assert.equal(doc.querySelector('.portal-nav-menu'), null);
+  dom.window.close();
+});
