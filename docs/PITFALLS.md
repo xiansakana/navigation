@@ -897,3 +897,13 @@ ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigati
 **验证**：`node scripts/test.mjs stock-manage shared` 242 项全过；服务器上用生产库当前 `usr_admin` 组合数据调用 `recalcCashFromTrades` 追加一笔 USD + 一笔 HKD 交易，`usdHkdRate` 保持 `7.8362005503989955`、`cashHkd=-39208.26`、`cash` 为有限值；真实浏览器打开生产页显示「美元兑人民币 6.7050 · 美元兑港币 7.8362」，无缺失提示；CI run `51599653243` 成功。
 
 **教训**：① 对象条件展开里夹带"旁路字段"（汇率、标记等）时，其它分支会静默丢字段，关键字段应无条件保留或在函数出口显式断言；② `normalizePortfolio` 对无效值静默丢弃字段，让 bug 表现为「字段突然消失」而不是报错，排查时先确认写入前的对象是否已丢字段；③ 页面提示缺汇率要先区分是服务端 portfolio 缺字段还是 fx-cache 缺值——本次是 portfolio 字段被清、下一分钟后台刷新自动补回，正是它把问题掩盖成「时有时无」。
+
+## 2026-12-25 · 二级浮层按 Escape 把一级下拉一起关掉：keydown 冒泡与 outside 判定漏了浮层
+
+**现象**：首页「服务导航」下拉悬浮一级服务展开子菜单浮层后，在浮层里按 Escape，原本期望只收起二级浮层，结果整张一级菜单也一起消失。
+
+**根因**：`portal/public/navbar-dropdown.js` 的二级浮层 keydown 处理只调用了 `closeSubmenu()`，没有 `stopPropagation()`，事件继续冒泡到 document 的全局 Escape 监听，把 `active` 一级菜单一并 `close()`；同时 document 的 `pointerdown` / `focusin` 外部点击判定只检查 `active.wrap` 与 `active.panel`，浮层是挂在 `body` 上的独立节点，点击或聚焦浮层链接会误判为「点到外部」而提前关掉整张菜单。
+
+**修复**：子菜单浮层 Escape / ArrowLeft 处理加 `event.stopPropagation()`；document 的 `pointerdown` / `focusin` 外部判定补上 `active.flyout?.contains(event.target)`；`close()` 内先 `closeSubmenu()` 再移除主面板。新增 `portal/src/navbar-dropdown.test.js` 用 jsdom 覆盖悬浮展开、权限过滤与 Escape 只关二级。
+
+**教训**：① 挂在 `body` 上的浮层不属于触发面板 DOM，所有「点击外部关闭」「焦点离开关闭」「Escape 关闭」的全局监听都要把浮层纳入白名单；② 多级弹层的键盘事件要显式阻止冒泡，否则子层与全局监听会叠加执行关闭；③ 嵌套菜单必须同时做真实浏览器悬浮截图验证，jsdom 测试只覆盖事件逻辑与权限过滤。
