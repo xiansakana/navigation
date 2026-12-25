@@ -76,7 +76,9 @@
       if(data.through!==undefined){focus.through=data.through;focus.day='';}
       if(data.flow!==undefined)focus.flow=data.flow;
       const names={expense:'净支出构成（含退款、报销和手续费）',income:'收入',net:'收入与净支出构成'};
-      $('drill-label').textContent=[$('category').value,focus.day||$('month').value, focus.through?'截至 '+focus.through:'',$('currency').value,names[focus.flow],focus.analysisScope&&getState()?.analysisScope?.excludedAccountIds?.length?'已排除社保公积金等账户':''].filter(Boolean).join(' · ');
+      const scope=getState()?.analysisScope;
+      const excludedNote=scope?.excludedAccountIds?.length?'已排除'+(scope.excludedGroups?.length?scope.excludedGroups.join('、'):'社保公积金等')+'账户':'';
+      $('drill-label').textContent=[$('category').value,focus.day||$('month').value, focus.through?'截至 '+focus.through:'',$('currency').value,names[focus.flow],focus.analysisScope&&excludedNote].filter(Boolean).join(' · ');
       $('drill-context').classList.remove('hidden');tab('entries');load();$('drill-context').scrollIntoView({block:'nearest'});
     }
     document.querySelector('.bk-shell').addEventListener('click',e=>{
@@ -256,8 +258,9 @@
     }
     function renderBilling() {
       const billing=getState()?.analysis?.billing;
-      const excluded=getState()?.analysisScope?.excludedAccountIds?.length||0;
-      $('billing-charts').innerHTML=(!billing?'':billing.missingCurrencies.length?'<p class="bk-empty">缺少 '+esc(billing.missingCurrencies.join('、'))+' 汇率，暂不能汇总 CNY 走势。</p>':chart(billing.points,billingLines,'CNY 等效总收支走势',billing.granularity,true))+(excluded?'<p class="bk-muted">统计已排除社保公积金等分组中的 '+excluded+' 个账户。</p>':'');
+      const scope=getState()?.analysisScope,excluded=scope?.excludedAccountIds?.length||0;
+      const excludedText=excluded?'<p class="bk-muted">统计已排除'+(scope.excludedGroups?.length?esc(scope.excludedGroups.join('、'))+'分组':'相关分组')+'中的 '+excluded+' 个账户。</p>':'';
+      $('billing-charts').innerHTML=(!billing?'':billing.missingCurrencies.length?'<p class="bk-empty">缺少 '+esc(billing.missingCurrencies.join('、'))+' 汇率，暂不能汇总 CNY 走势。</p>':chart(billing.points,billingLines,'CNY 等效总收支走势',billing.granularity,true))+excludedText;
       if(billing&&!billing.missingCurrencies.length&&billing.points.length)mountBilling(billing.points,billing.granularity);
     }
     return {render,renderAsset,attr,query:()=>{const threshold=weekdayThresholdValue();return {...focus,billingDaily:'1',...(threshold?{weekdayThreshold:threshold}:{})};},clearFocus,drill,syncWeekdayFilter:syncWeekdayControls};

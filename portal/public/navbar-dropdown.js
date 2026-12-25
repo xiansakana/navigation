@@ -1,7 +1,7 @@
 (function () {
   if (window.portalNavbarDropdown) return;
   window.portalNavbarDropdown = true;
-  var style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/navbar-dropdown.css?v=6'; document.head.append(style);
+  var style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/navbar-dropdown.css?v=7'; document.head.append(style);
   function touchMenu() { return matchMedia('(hover: none), (pointer: coarse), (max-width: 640px)').matches; }
   function icon(name, size) { return window.navigationIcons ? window.navigationIcons.svg(name, { size: size || 16 }) : ''; }
 
@@ -112,20 +112,79 @@
       var services = catalog.services || [];
       var permissions = me.permissions || [];
       var can = function (p) { return permissions.includes('*') || permissions.includes(p) || permissions.includes(p.replace(/:view$/, ':edit')) || permissions.some(function (g) { return g.endsWith(':*') && p.startsWith(g.slice(0, -1)); }); };
-      var path = location.pathname, active = null;
-      var home = services.map(function (s) { return { title: s.title, href: s.path || s.url, newTab: s.newTab }; });
-      var torn = [
-        ['购物助手', '/torn-toolbox/shopping/', 'torn-shopping:view'],
-        ['监控', '/torn-toolbox/chain/', 'torn-chain:view'],
-        ['压价助手', '/torn-toolbox/undercut/', 'service:torn-undercut:view'],
-        ['公司申请监听', '/torn-toolbox/company/', 'service:torn-company:view']
-      ].filter(function (s) { return can(s[2]); }).map(function (s) { return { title: s[0], href: s[1] }; });
-      var stock = [
-        ['持仓', '/stock-manage/', 'service:stock-manage:view'],
-        ['抄底监控', '/stock-manage/dip/', 'service:qqq-dip:view'],
-        ['量化分析', '/stock-manage/quant/', 'service:stock-manage:tab-quant:view']
-      ].filter(function (s) { return can(s[2]); }).map(function (s) { return { title: s[0], href: s[1] }; });
-      function close() { if (!active) return; active.panel.remove(); active.button.setAttribute('aria-expanded', 'false'); active = null; }
+      var path = location.pathname, active = null, timer;
+      var SUBMENU_CATALOG = {
+        'torn-toolbox': [
+          ['购物助手', '/torn-toolbox/shopping/', 'torn-shopping:view'],
+          ['监控', '/torn-toolbox/chain/', 'torn-chain:view'],
+          ['压价助手', '/torn-toolbox/undercut/', 'service:torn-undercut:view'],
+          ['公司申请监听', '/torn-toolbox/company/', 'service:torn-company:view']
+        ],
+        'stock-manage': [
+          ['持仓', '/stock-manage/', 'service:stock-manage:view'],
+          ['抄底监控', '/stock-manage/dip/', 'service:qqq-dip:view'],
+          ['量化分析', '/stock-manage/quant/', 'service:stock-manage:tab-quant:view']
+        ]
+      };
+      function submenuFor(service) {
+        var raw = SUBMENU_CATALOG[service.serviceId || service.id] || [];
+        return raw.filter(function (s) { return can(s[2]); }).map(function (s) { return { title: s[0], href: s[1] }; });
+      }
+      var home = services.map(function (s) {
+        return { title: s.title, href: s.path || s.url, newTab: s.newTab, serviceId: s.serviceId || s.id, submenu: submenuFor(s) };
+      });
+      var torn = submenuFor({ serviceId: 'torn-toolbox' });
+      var stock = submenuFor({ serviceId: 'stock-manage' });
+      function closeSubmenu() {
+        if (!active || !active.flyout) return;
+        active.flyout.remove();
+        active.flyout = null;
+        if (active.toggle) { active.toggle.setAttribute('aria-expanded', 'false'); active.toggle = null; }
+      }
+      function close() {
+        if (!active) return;
+        clearTimeout(timer);
+        closeSubmenu();
+        active.panel.remove();
+        active.button.setAttribute('aria-expanded', 'false');
+        active = null;
+      }
+      function deferClose(event) { if (event.pointerType !== 'mouse' || touchMenu()) return; timer = setTimeout(close, 180); }
+      function openSubmenu(item, row, toggle, panel) {
+        if (!active || active.panel !== panel || active.toggle === toggle) return;
+        clearTimeout(timer);
+        closeSubmenu();
+        var flyout = document.createElement('nav');
+        flyout.className = 'portal-nav-menu portal-nav-submenu';
+        flyout.setAttribute('aria-label', item.title + '子模块');
+        item.submenu.forEach(function (sub) {
+          var link = document.createElement('a'); link.textContent = sub.title;
+          try { var url = new URL(sub.href, location.origin); if (!['https:', 'http:'].includes(url.protocol)) return; link.href = url.href; } catch { return; }
+          if (sub.newTab) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+          if (new URL(link.href).pathname === path) { link.setAttribute('aria-current', 'page'); link.classList.add('portal-nav-current'); }
+          flyout.append(link);
+        });
+        if (!flyout.children.length) return;
+        document.body.append(flyout);
+        active.flyout = flyout;
+        active.toggle = toggle;
+        toggle.setAttribute('aria-expanded', 'true');
+        flyout.addEventListener('pointerenter', function () { clearTimeout(timer); });
+        flyout.addEventListener('pointerleave', deferClose);
+        flyout.addEventListener('keydown', function (event) {
+          var nodes = Array.prototype.slice.call(flyout.querySelectorAll('a,button'));
+          var index = nodes.indexOf(event.target);
+          if (event.key === 'ArrowDown') { event.preventDefault(); nodes[(index + 1) % nodes.length].focus(); }
+          else if (event.key === 'ArrowUp') { event.preventDefault(); nodes[(index - 1 + nodes.length) % nodes.length].focus(); }
+          else if (event.key === 'ArrowLeft' || event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSubmenu(); toggle.focus(); }
+        });
+        var panelRect = panel.getBoundingClientRect(), rowRect = row.getBoundingClientRect();
+        var left = panelRect.right + 4;
+        if (left + flyout.offsetWidth > innerWidth - 8) left = Math.max(8, panelRect.left - flyout.offsetWidth - 4);
+        flyout.style.left = Math.max(8, left) + 'px';
+        flyout.style.top = Math.max(8, Math.min(rowRect.top - 6, innerHeight - flyout.offsetHeight - 8)) + 'px';
+        flyout.style.maxHeight = Math.max(60, innerHeight - 16) + 'px';
+      }
       function panelKeyHandler(event) {
         var menu = event.currentTarget;
         var nodes = Array.prototype.slice.call(menu.querySelectorAll('a,button'));
@@ -145,7 +204,6 @@
         button.innerHTML = icon('chevronDown', 14) || '▾';
         button.setAttribute('aria-label', '展开' + name + '子模块'); button.setAttribute('aria-expanded', 'false');
         wrap.append(button);
-        var timer;
         function open() {
           clearTimeout(timer);
           if (active && active.button === button) return;
@@ -155,6 +213,7 @@
           if (touchMenu() && destination && !items.some(function (item) { return item.href === destination; })) items.unshift({ title: '进入' + name, href: destination });
           var panel = document.createElement('nav'); panel.className = 'portal-nav-menu'; panel.setAttribute('aria-label', name + '子模块');
           items.forEach(function (item) {
+            var hasSubmenu = !!(item.submenu && item.submenu.length);
             var link = document.createElement(item.action ? 'button' : 'a'); link.textContent = item.title;
             if (item.action) { link.type = 'button'; link.onclick = function () { close(); item.action(); }; }
             else {
@@ -162,7 +221,21 @@
               if (item.newTab) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
               if (new URL(link.href).pathname === path) { link.setAttribute('aria-current', 'page'); link.classList.add('portal-nav-current'); }
             }
-            panel.append(link);
+            if (!hasSubmenu) { panel.append(link); return; }
+            var row = document.createElement('div'); row.className = 'portal-nav-submenu-item';
+            var toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'portal-nav-submenu-toggle';
+            toggle.setAttribute('aria-label', '展开' + item.title + '子模块'); toggle.setAttribute('aria-expanded', 'false');
+            toggle.innerHTML = icon('chevronRight', 14) || '›';
+            row.append(link, toggle);
+            row.addEventListener('pointerenter', function (event) { if (event.pointerType === 'mouse' && !touchMenu()) openSubmenu(item, row, toggle, panel); });
+            row.addEventListener('pointerleave', deferClose);
+            toggle.addEventListener('click', function (event) {
+              event.stopPropagation();
+              if (active && active.toggle === toggle) closeSubmenu(); else openSubmenu(item, row, toggle, panel);
+            });
+            link.addEventListener('keydown', function (event) { if (event.key === 'ArrowRight') { event.preventDefault(); openSubmenu(item, row, toggle, panel); active?.flyout?.querySelector('a,button')?.focus(); } });
+            toggle.addEventListener('keydown', function (event) { if (event.key === 'ArrowRight' || event.key === 'ArrowDown') { event.preventDefault(); openSubmenu(item, row, toggle, panel); active?.flyout?.querySelector('a,button')?.focus(); } });
+            panel.append(row);
           });
           if (!panel.children.length) return;
           document.body.append(panel); active = { panel: panel, button: button, wrap: wrap };
@@ -172,7 +245,6 @@
           button.setAttribute('aria-expanded', 'true');
           panel.addEventListener('pointerenter', function () { clearTimeout(timer); }); panel.addEventListener('pointerleave', deferClose);
         }
-        function deferClose(event) { if (event.pointerType !== 'mouse' || touchMenu()) return; timer = setTimeout(close, 180); }
         wrap.addEventListener('pointerenter', function (event) { if (event.pointerType === 'mouse' && !touchMenu()) open(); });
         wrap.addEventListener('pointerleave', deferClose);
         function toggle() { if (active && active.button === button && active.clicked) close(); else { open(); if (active && active.button === button) active.clicked = true; } }
@@ -201,9 +273,22 @@
           return items;
         });
       });
-      document.addEventListener('pointerdown', function (event) { if (active && !active.wrap.contains(event.target) && !active.panel.contains(event.target)) close(); });
-      document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && active) { var button = active.button; close(); button.focus(); } });
-      document.addEventListener('focusin', function (event) { if (active && !active.wrap.contains(event.target) && !active.panel.contains(event.target)) close(); });
+      document.addEventListener('pointerdown', function (event) {
+        if (!active) return;
+        if (active.wrap.contains(event.target) || active.panel.contains(event.target) || active.flyout?.contains(event.target)) return;
+        close();
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || !active) return;
+        event.preventDefault();
+        if (active.flyout) { var toggle = active.toggle; closeSubmenu(); if (toggle) toggle.focus(); return; }
+        var button = active.button; close(); button.focus();
+      });
+      document.addEventListener('focusin', function (event) {
+        if (!active) return;
+        if (active.wrap.contains(event.target) || active.panel.contains(event.target) || active.flyout?.contains(event.target)) return;
+        close();
+      });
       window.addEventListener('resize', close); window.addEventListener('scroll', close);
     } catch { /* Existing navigation links remain usable if the menu cannot load. */ }
   }

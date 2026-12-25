@@ -1,7 +1,7 @@
 const pageAsset = '/portal-page.js?v=3';
 const paletteAsset = '/command-palette.js?v=3';
 const scopeAsset = '/data-scope.js?v=2';
-const navbarAsset = '/navbar-dropdown.js?v=10';
+const navbarAsset = '/navbar-dropdown.js?v=11';
 const userMenuAsset = '/portal-user-menu.js?v=user-menu-20261224';
 const designAsset = '/design.css?v=design-8';
 const styleAssets = ['/styles/tokens.css?v=1', '/styles/primitives.css?v=3'];

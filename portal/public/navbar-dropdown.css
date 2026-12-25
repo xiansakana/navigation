@@ -38,6 +38,19 @@
     content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor;
   }
 
+  /* Nested flyout: hover a first-level service in the dropdown to jump straight to a submodule. */
+  .portal-nav-submenu-item { position: relative; display: flex; align-items: center; }
+  .portal-nav-submenu-item > a, .portal-nav-submenu-item > button:first-child { flex: 1; min-width: 0; }
+  .portal-nav-submenu-toggle {
+    display: inline-grid !important; place-items: center; flex: none;
+    width: 26px; height: 26px; padding: 0 !important; margin-right: 6px;
+    border-radius: 6px; color: var(--text-muted);
+  }
+  .portal-nav-submenu-toggle svg { width: 14px; height: 14px; display: block; }
+  .portal-nav-submenu-toggle[aria-expanded="true"] { color: var(--accent-strong, #80b4ff); }
+  .portal-nav-submenu { animation: portal-submenu-in 120ms cubic-bezier(.2,.8,.2,1); }
+  @keyframes portal-submenu-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: translateX(0); } }
+
   /* Mobile "More" overflow menu (<=768px): layout, theme, scope, admin and logout in one popover. */
   .portal-nav-more { display: none; align-items: center; gap: 5px; }
   .portal-nav-more-label { font-size: 12px; }
@@ -72,6 +85,7 @@
     .portal-nav-toggle { min-width: 44px; min-height: 44px; touch-action: manipulation; }
     .portal-nav-menu { box-sizing: border-box; min-width: min(210px, calc(100vw - 16px)); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
     .portal-nav-menu a, .portal-nav-menu button { min-height: 44px; box-sizing: border-box; touch-action: manipulation; }
+    .portal-nav-submenu-toggle { width: 44px; min-width: 44px; }
   }
 
   @media (max-width: 768px) {
@@ -79,6 +93,6 @@
     .portal-nav-more-label { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .portal-nav-menu, .portal-nav-more-panel { animation: none; }
+    .portal-nav-menu, .portal-nav-more-panel, .portal-nav-submenu { animation: none; }
   }
 }

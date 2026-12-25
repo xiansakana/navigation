@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { analyticsScope, scopedBills, SOCIAL_ACCOUNT_GROUP, SALARY_CATEGORIES, isSalaryOnly } from './bookkeeping-scope.js';
+import { analyticsScope, scopedBills, SOCIAL_ACCOUNT_GROUP, RECHARGE_ACCOUNT_GROUP, SALARY_CATEGORIES, isSalaryOnly } from './bookkeeping-scope.js';
 import { createBookkeepingStore } from './bookkeeping-store.js';
 import { createAssetHistory } from './bookkeeping-asset-history.js';
 import { getDatabase, closeDatabase } from '../../shared/db/index.js';
@@ -123,6 +123,61 @@ test('salaryOnly filters entries to the six salary categories and stacks with ac
     assert.equal(stacked.analysis.equivalentSummary.totals.CNY.income,580);
     const ignored=(await request('salaryOnly=0'));
     assert.equal(ignored.count,5);
+  } finally {closeDatabase();if(prior==null)delete process.env.NAVIGATION_DB_PATH;else process.env.NAVIGATION_DB_PATH=prior;fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('recharge account exclusion validates group ownership and stacks with social exclusion across flows and assets',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bookkeeping-recharge-')),prior=process.env.NAVIGATION_DB_PATH;
+  process.env.NAVIGATION_DB_PATH=path.join(dir,'test.db');
+  try {
+    const db=new Database(':memory:');
+    try {
+      const s=createBookkeepingStore(db),uid='recharge-owner';
+      const cash=s.saveAccount(uid,{name:'现金',balance:100});
+      const social=s.saveAccount(uid,{name:'公积金',group:SOCIAL_ACCOUNT_GROUP,balance:500});
+      const r1=s.saveAccount(uid,{name:'京东内购',group:RECHARGE_ACCOUNT_GROUP,balance:300});
+      const r2=s.saveAccount(uid,{name:'健康直付卡',group:RECHARGE_ACCOUNT_GROUP,balance:200});
+      const other=s.saveAccount('other',{name:'他人的充值卡',group:RECHARGE_ACCOUNT_GROUP,balance:999});
+      assert.deepEqual(analyticsScope(s.accounts(uid)).excludedAccountIds,[]);
+      assert.deepEqual(analyticsScope(s.accounts(uid)).sections.map(x=>x.key),['social','recharge']);
+      assert.throws(()=>s.saveAnalysisScope(uid,{enabled:false,accountIds:null,rechargeEnabled:true,rechargeAccountIds:[other]}),/充值账户/);
+      assert.throws(()=>s.saveAnalysisScope(uid,{enabled:false,accountIds:null,rechargeEnabled:true,rechargeAccountIds:[cash]}),/充值账户/);
+      assert.throws(()=>s.saveAnalysisScope(uid,{enabled:false,accountIds:null,rechargeEnabled:'false'}),/布尔/);
+      s.saveAnalysisScope(uid,{enabled:false,accountIds:null,rechargeEnabled:true,rechargeAccountIds:[r1]});
+      assert.deepEqual(analyticsScope(s.accounts(uid),s.settings(uid).analysisScope).excludedAccountIds,[r1]);
+      assert.deepEqual(analyticsScope(s.accounts(uid),s.settings(uid).analysisScope).excludedGroups,[RECHARGE_ACCOUNT_GROUP]);
+      // Legacy payloads without recharge fields preserve the stored recharge selection.
+      s.saveAnalysisScope(uid,{enabled:true,accountIds:[social]});
+      assert.deepEqual(analyticsScope(s.accounts(uid),s.settings(uid).analysisScope).excludedAccountIds,[social,r1]);
+    } finally {db.close();}
+    const s=createBookkeepingStore(getDatabase()),owner='api-recharge-owner';
+    const cash=s.saveAccount(owner,{name:'现金',balance:100});
+    const social=s.saveAccount(owner,{name:'公积金',group:SOCIAL_ACCOUNT_GROUP,balance:500});
+    const r1=s.saveAccount(owner,{name:'京东内购',group:RECHARGE_ACCOUNT_GROUP,balance:300});
+    const r2=s.saveAccount(owner,{name:'健康直付卡',group:RECHARGE_ACCOUNT_GROUP,balance:200});
+    s.saveEntry(owner,{date:'2026-10-02T12:00:00',type:'收入',amount:100,currency:'CNY',accountId:social,category:'工资'});
+    s.saveEntry(owner,{date:'2026-10-03T12:00:00',type:'收入',amount:200,currency:'CNY',accountId:r1,category:'福利'});
+    s.saveEntry(owner,{date:'2026-10-04T12:00:00',type:'收入',amount:50,currency:'CNY',accountId:r2,category:'福利'});
+    s.saveEntry(owner,{date:'2026-10-05T12:00:00',type:'支出',amount:10,currency:'CNY',accountId:cash,category:'餐饮'});
+    const session={userId:owner,permissions:['bookkeeping:view','bookkeeping:accounts:view','bookkeeping:analysis:view']};
+    const request=async(method,route,payload)=>{
+      const req=Readable.from(payload?[Buffer.from(JSON.stringify(payload))]:[]);req.method=method;req.headers={host:'localhost',origin:'http://localhost'};
+      let result;await handleBookkeepingApi(req,{setHeader(){}},new URL('http://localhost/api/bookkeeping/'+route),session,(_,status,data)=>{result={status,data};});return result;
+    };
+    const original=(await request('GET','state')).data;
+    assert.equal(original.analysis.asset.current,1440);
+    assert.equal((await request('PUT','analysis-scope',{enabled:false,accountIds:null,rechargeEnabled:true,rechargeAccountIds:null})).status,200);
+    const filtered=(await request('GET','state')).data;
+    assert.deepEqual(filtered.analysisScope.excludedGroups,[RECHARGE_ACCOUNT_GROUP]);
+    assert.equal(filtered.analysisScope.excludedAccountIds.length,2);
+    assert.equal(filtered.analysis.equivalentSummary.totals.CNY.income,100);
+    assert.equal(filtered.analysis.asset.current,690);
+    assert.equal(filtered.count,4);
+    const drill=(await request('GET','state?analysisScope=1')).data;assert.equal(drill.count,2);
+    assert.equal((await request('PUT','analysis-scope',{enabled:true,accountIds:[social],rechargeEnabled:true,rechargeAccountIds:[r1]})).status,200);
+    const stacked=(await request('GET','state')).data;
+    assert.deepEqual(new Set(stacked.analysisScope.excludedAccountIds),new Set([social,r1]));
+    assert.equal(stacked.analysis.asset.current,340);
   } finally {closeDatabase();if(prior==null)delete process.env.NAVIGATION_DB_PATH;else process.env.NAVIGATION_DB_PATH=prior;fs.rmSync(dir,{recursive:true,force:true});}
 });
 

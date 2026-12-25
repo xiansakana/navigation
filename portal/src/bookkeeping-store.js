@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { SOCIAL_ACCOUNT_GROUP, SALARY_CATEGORIES, isSalaryOnly } from './bookkeeping-scope.js';
+import { SOCIAL_ACCOUNT_GROUP, RECHARGE_ACCOUNT_GROUP, SALARY_CATEGORIES, isSalaryOnly } from './bookkeeping-scope.js';
 import { decorateInvestmentBalances, assertUnboundLedgerAccount, investmentRows } from '../../shared/investment-accounts.js';
 import { createBookkeepingCatalog, categoryKind } from './bookkeeping-catalog.js';
 import { connectionStore } from './connection-store.js';
@@ -312,10 +312,22 @@ function initializeBookkeepingStore(db) {
   }
   function saveAnalysisScope(userId, input) {
     if(typeof input.enabled!=='boolean')fail('排除开关必须为布尔值');
-    if(input.accountIds!=null && (!Array.isArray(input.accountIds)||input.accountIds.length>200))fail('排除账户列表无效');
-    const allowed=new Set(accounts(userId).filter(a=>a.group===SOCIAL_ACCOUNT_GROUP).map(a=>a.id));
-    if(input.accountIds?.some(id=>!allowed.has(id)))fail('只能选择当前用户社保公积金等分组的账户');
-    const value={enabled:input.enabled,accountIds:input.accountIds==null?null:[...new Set(input.accountIds)]};
+    const owned=accounts(userId),current=settings(userId).analysisScope||{};
+    const validate=(group,ids,message)=>{
+      if(ids==null)return;
+      if(!Array.isArray(ids)||ids.length>200)fail('排除账户列表无效');
+      const allowed=new Set(owned.filter(a=>a.group===group).map(a=>a.id));
+      if(ids.some(id=>!allowed.has(id)))fail(message);
+    };
+    validate(SOCIAL_ACCOUNT_GROUP,input.accountIds,'只能选择当前用户社保公积金等分组的账户');
+    if(input.rechargeEnabled!==undefined&&typeof input.rechargeEnabled!=='boolean')fail('充值账户排除开关必须为布尔值');
+    validate(RECHARGE_ACCOUNT_GROUP,input.rechargeAccountIds,'只能选择当前用户充值账户分组的账户');
+    const value={
+      enabled:input.enabled,
+      accountIds:input.accountIds==null?null:[...new Set(input.accountIds)],
+      rechargeEnabled:input.rechargeEnabled===undefined?current.rechargeEnabled===true:input.rechargeEnabled,
+      rechargeAccountIds:input.rechargeAccountIds===undefined?(current.rechargeAccountIds??null):(input.rechargeAccountIds==null?null:[...new Set(input.rechargeAccountIds)])
+    };
     const next=settings(userId);next.analysisScope=value;
     db.prepare('INSERT INTO bookkeeping_settings VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data').run(userId,JSON.stringify(next));
     return value;
