@@ -1,5 +1,5 @@
 import { knowledgeProviderCredentials } from './knowledge-provider-credentials.js';
-import { ProxyAgent } from 'undici';
+import { Agent, ProxyAgent } from 'undici';
 import { uploadGeminiFile } from './knowledge-gemini-upload.js';
 import { clearGeminiCooldown, geminiQuotaHint, initializeSqliteGeminiCooldowns, pauseGeminiJob, resetGeminiCooldownStrikes } from './knowledge-gemini-cooldown.js';
 import fsp from 'node:fs/promises';
@@ -30,6 +30,10 @@ const GEMINI_LEASE_MS = 90_000;
 const CHECKPOINT_VERSION = 1;
 const GENERATE_TIMEOUT_MS = 300_000;
 const TRANSCRIPT_TIMEOUT_MS = 180_000;
+// undici defaults headersTimeout/bodyTimeout to 300s. A slow 8 MiB upload
+// chunk can wait far longer than that for Google's response headers, so the
+// dispatcher must allow more than uploadGeminiFile's own per-chunk timeout.
+export const GEMINI_DISPATCHER_TIMEOUT_MS = 45 * 60 * 1000;
 
 async function documentCheckpoint({ directory, uid, row, run, file, duration, model, apiKey, ensureLease }) {
   const source = row.source_sha256 || (await hashFile(file)).sha256;
@@ -152,7 +156,9 @@ export function geminiAccounts({ users = {}, proxyUrl = '' } = geminiServerConfi
 
 export async function generateGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript = false, signal, progress, proxyUrl, checkpoint, fetcher = fetch, wait = delay, minIntervalMs = 0 }) {
   if (!modelName.test(model)) throw new Error('Gemini 模型名称无效');
-  const dispatcher = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
+  const dispatcher = proxyUrl
+    ? new ProxyAgent({ uri: proxyUrl, headersTimeout: GEMINI_DISPATCHER_TIMEOUT_MS, bodyTimeout: GEMINI_DISPATCHER_TIMEOUT_MS })
+    : new Agent({ headersTimeout: GEMINI_DISPATCHER_TIMEOUT_MS, bodyTimeout: GEMINI_DISPATCHER_TIMEOUT_MS });
   try {
     return await submitGeminiVideo({ apiKey, model, file, size, mimeType, title, sourceUrl, duration, includeTranscript, signal, progress, checkpoint, wait, minIntervalMs,
       fetcher: (url, options) => fetcher(url, { ...options, ...(dispatcher ? { dispatcher } : {}) }) });
@@ -426,7 +432,12 @@ export async function runGeminiJob(db, directoryFor, authorize, { accounts, gene
   const row = await claim(db, models);
   if (!row) return false;
   const { id, user_id: uid, lease } = row;
-  const controller = new AbortController(), signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120 * 60000)]);
+  // A 150 MiB video takes ~2.7 hours at the ~16 KB/s uplink seen during cloud
+  // bandwidth throttling. Allow up to 8 hours for large slow uploads instead
+  // of killing the attempt mid-upload at the old 2-hour fixed limit.
+  const attemptTimeoutMs = Math.min(8 * 3600 * 1000,
+    Math.max(120 * 60000, Math.ceil(Number(row.byte_size || 0) / 4096) * 1000 + 30 * 60000));
+  const controller = new AbortController(), signal = AbortSignal.any([controller.signal, AbortSignal.timeout(attemptTimeoutMs)]);
   let stage = '准备 Gemini 视频', percent = 1, beating = false;
   const progress = async (next = stage, value = percent) => {
     stage = next; percent = value;

@@ -5,6 +5,12 @@ const chunkTarget = 8 * 1024 ** 2;
 const transient = error => error?.code === 'GEMINI_TRANSPORT' || [408, 500, 502, 503, 504].includes(error?.status);
 const unsigned = value => /^\d+$/.test(value || '') ? Number(value) : NaN;
 
+// Slow ECS uplinks can dip to ~16 KB/s, so one 8 MiB granularity chunk may
+// take ~9 minutes; Google confirms only whole chunks. Allow down to ~4 KB/s
+// before a single chunk is abandoned, and keep the undici dispatcher timeouts
+// (see GEMINI_DISPATCHER_TIMEOUT_MS in knowledge-gemini.js) above this bound.
+export const geminiUploadChunkTimeoutMs = bytes => Math.max(120000, Math.ceil(bytes / 4096) * 1000 + 30000);
+
 export async function uploadGeminiFile({ apiKey, file, size, mimeType, signal, send, progress, wait, chunkBytes = chunkTarget }) {
   const request = (url, stage, options, timeoutMs = 120000) => send(url, stage, {
     ...options, signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
@@ -73,9 +79,9 @@ export async function uploadGeminiFile({ apiKey, file, size, mimeType, signal, s
         upper = offset + bytes;
         await progress(stage(offset), percent(offset));
         // Google confirms only whole granularity chunks (up to 8 MiB here).
-        // On a slow uplink a single chunk can take minutes, so scale the
-        // request timeout with the chunk size instead of cutting it off at 120s.
-        const timeoutMs = Math.max(120000, Math.ceil(bytes / 24576) * 1000 + 30000);
+        // On a slow uplink a single chunk can take many minutes, so scale the
+        // request timeout with the chunk size instead of cutting it off early.
+        const timeoutMs = geminiUploadChunkTimeoutMs(bytes);
         const response = await request(uploadUrl, '上传视频', {
           method: 'POST', body: buffer, headers: {
             // Fetch sets Content-Length from the byte buffer. Sending it twice

@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { createKnowledgeStore } from './knowledge-store.js';
-import { uploadGeminiFile } from './knowledge-gemini-upload.js';
+import { geminiUploadChunkTimeoutMs, uploadGeminiFile } from './knowledge-gemini-upload.js';
 import { cooldownFor, geminiQuotaHint } from './knowledge-gemini-cooldown.js';
-import { generateGeminiVideo, runGeminiJob } from './knowledge-gemini.js';
+import { GEMINI_DISPATCHER_TIMEOUT_MS, generateGeminiVideo, runGeminiJob } from './knowledge-gemini.js';
 
 const origin = 'https://generativelanguage.googleapis.com';
 const notes = '# 视频笔记\n\n[00:03] 结合原视频的讲解和画面，记录这一段的核心观点、案例和需要回看核对的细节。';
@@ -442,4 +442,12 @@ test('Gemini resumes from Google-confirmed bytes after a lost chunk response', a
       ['upload', '4', 'efghijkl'], ['upload, finalize', '12', 'mn']
     ]);
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
+});
+
+test('Gemini upload timeouts tolerate slow uplinks and outlast a full granularity chunk', () => {
+  const chunk8MiB = 8 * 1024 ** 2;
+  // ~16 KB/s ECS uplink needs ~9 minutes for one 8 MiB chunk; keep margin for worse periods.
+  assert.ok(geminiUploadChunkTimeoutMs(chunk8MiB) >= 30 * 60 * 1000);
+  assert.ok(GEMINI_DISPATCHER_TIMEOUT_MS > geminiUploadChunkTimeoutMs(chunk8MiB));
+  assert.equal(geminiUploadChunkTimeoutMs(1024), 120000);
 });

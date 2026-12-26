@@ -917,3 +917,22 @@ ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigati
 **修复**：提交 `6fbc18a` / 本次修复。`navbar-dropdown.js` 把 `resize` 改为 `reposition()`（按触发区与当前行重新定位主面板和二级浮层，不关闭）；触发区与面板、面板与浮层改为 2px 重叠，延时关闭放宽到 450ms，并在 `pointermove` 时持续取消关闭计时；`portal/src/navbar-dropdown.test.js` 增加慢速移动与合成 resize 两个回归用例。
 
 **教训**：① 任何全局 `resize` 监听都要警惕合成事件（`skeleton.finish`、图表库、布局观察器都可能派发），悬浮型菜单应重排而非直接关闭；② 偶发「悬浮就消失」不能只靠直接 hover 断言，要用真实浏览器慢速鼠标路径 + 拦截 `Element.prototype.remove` 打调用栈，才能抓到异步事件源。
+
+## 2026-12-26 · Gemini 上传再次卡 0.0 MiB：undici 默认 300s headersTimeout 先杀掉慢分块
+
+**现象**：知识库任务「八字论出生富贵贫贱，视频宝贵！！！」（`9c9bd460d1a5c34c320f3d791a79f353`，`161016791 B` = 153.6 MiB）失败，错误为 `Gemini 视频上传中断，已尝试断点续传（上传至 Gemini · 0.0/153.6 MiB）。请稍后重试。`，`attempt=1`，进度 15%，从 05:42:40Z 到 06:03:52Z 耗时约 21 分钟，正好是 4 次 8 MiB 分块失败重试后放弃。
+
+**根因**：两层超时叠加。
+1. **ECS 出口被限到约 128 Kbps**：`curl -X POST --data-binary @/tmp/up1m https://speed.cloudflare.com/__up` 直连 `16.3 KB/s`、经 mihomo（`127.0.0.1:17890`）`11.9 KB/s`，256 KB 测试同为 ~15 KB/s；而下载 `440–696 KB/s` 正常。速率稳定停在 16 KB/s ≈ 128 Kbps，是云侧上行限速/流量包阈值特征，不是本机业务打满（空闲时 eth0 发送仅 ~12 KB/s）。8 MiB 分块在 12–16 KB/s 下需要 520–700 秒。
+2. **实际上先触发的是 undici 默认 `headersTimeout` 300s**：`knowledge-gemini.js` 的 `new ProxyAgent(proxyUrl)` 没有传 `headersTimeout/bodyTimeout`，undici 默认 300s，早于 12-22 给分块设置的 372s；同时 372s 本身也只按 24 KB/s 兜底，对 16 KB/s 依然不够。服务器上写探针 `/opt/navigation/portal/.probe-upload.mjs`（从 `/proc/<portal-pid>/environ` 取库连接、从加密凭据读 Gemini Key，不打印 Key）真实上传 8 MiB：`2026-12-26T06:16:41Z` 开始，`06:22:50Z` 报 `ERR 上传视频 TypeError fetch failed UND_ERR_HEADERS_TIMEOUT ms 368768`，耗时与 4 次重试 ≈ 21 分钟吻合。另外 `runGeminiJob` 的总超时固定 120 分钟，153.6 MiB 在 16 KB/s 下完整上传需约 164 分钟，即使分块不死也会在总超时被砍。
+
+**修复**：
+- `portal/src/knowledge-gemini-upload.js`：抽出 `geminiUploadChunkTimeoutMs(bytes)`，按 4 KB/s 下限计算单块超时（8 MiB → 2078s ≈ 34.6 分钟），替代原来的 24 KB/s 口径。
+- `portal/src/knowledge-gemini.js`：导出 `GEMINI_DISPATCHER_TIMEOUT_MS = 45 分钟`，`ProxyAgent`（以及无代理时的 `Agent`）传入 `headersTimeout/bodyTimeout`，必须大于单块超时；`runGeminiJob` 总超时改为 `min(8h, max(120min, ceil(byte_size/4096)*1000 + 30min))`，153.6 MiB 可给到 8 小时。
+- `portal/src/knowledge-gemini.test.js` 增加断言：单块超时 ≥30 分钟且小于 dispatcher 超时。旧 `24 KB/s`/300s 默认值下该断言必失败。
+
+**教训**：
+1. 给 `fetch` 传 `AbortSignal.timeout` 不代表它就是实际超时上限——undici `Agent/ProxyAgent` 默认 `headersTimeout`/`bodyTimeout` 300s 会先触发（错误是 `UND_ERR_HEADERS_TIMEOUT` 而不是 `TimeoutError`）。长耗时上传必须同时调大 dispatcher 超时，并保持 dispatcher 超时 > 单请求超时。
+2. 「请稍后重试」类上传失败先做真实 8 MiB 探针记录每步毫秒数，能直接区分是自定义超时还是底层库超时、是 API 问题还是链路带宽问题。
+3. 稳定 16 KB/s ≈ 128 Kbps 而下载正常，通常不是代码能根治的：需去阿里云控制台核对公网带宽/流量包是否触发限速；代码只能保证慢速下不提前放弃，153.6 MiB 在 128 Kbps 下仍要约 2.7 小时，期间单并发 Gemini 队列会被占用。
+4. 排查完清理服务器探针文件与 `/tmp/probe-upload.log`，不要把 `.probe-*.mjs` 留在部署目录。
