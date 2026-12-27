@@ -1,10 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
+import { Agent } from 'undici';
 import { storageConfig } from './knowledge-storage.js';
 import { sanitizeUploadError } from './cloud-upload-store.js';
 
 const agent = 'NavigationCloudUpload/1.0';
+// undici defaults headersTimeout/bodyTimeout to 300s. OpenList's /api/fs/put
+// only returns response headers after the upstream provider (115/Baidu) has
+// finished writing the file; on a throttled ECS uplink that regularly exceeds
+// 5 minutes, aborting the client and leaving OpenList with "context canceled"
+// or "unexpected EOF". Keep the dispatcher timeout above the 1h PUT budget.
+export const OPENLIST_DISPATCHER_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+const gatewayDispatcher = new Agent({
+  headersTimeout: OPENLIST_DISPATCHER_TIMEOUT_MS,
+  bodyTimeout: OPENLIST_DISPATCHER_TIMEOUT_MS,
+  connectTimeout: 30000
+});
 export const DEFAULT_OPENLIST_UPLOAD_ROOTS = Object.freeze({
   '115': '/115/Navigation-Uploads',
   baidu: '/baidu/Navigation-Uploads'
@@ -87,10 +99,14 @@ export function createOpenListGatewayClient({ config, fetchImpl = fetch } = {}) 
         headers: { Authorization: config.token, 'User-Agent': agent, ...(options.headers || { 'Content-Type': 'application/json' }) },
         body: options.body || JSON.stringify(data),
         duplex: options.body ? 'half' : undefined,
+        dispatcher: gatewayDispatcher,
         signal: AbortSignal.timeout(options.timeoutMs || (options.body ? 3600000 : 60000))
       });
     } catch (error) {
-      if (error?.name === 'AbortError' || error?.name === 'TimeoutError') throw failure('OpenList 网关响应超时');
+      const code = error?.code || error?.cause?.code || '';
+      if (error?.name === 'AbortError' || error?.name === 'TimeoutError' || /UND_ERR_(HEADERS|BODY)_TIMEOUT/.test(code)) {
+        throw failure('OpenList 网关响应超时，请稍后重试');
+      }
       throw failure('OpenList 网关连接失败，请稍后重试');
     }
     let result;

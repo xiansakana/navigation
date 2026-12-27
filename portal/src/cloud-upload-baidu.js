@@ -8,6 +8,24 @@ const PCS = 'https://d.pcs.baidu.com';
 const OAUTH = 'https://openapi.baidu.com/oauth/2.0';
 const agent = 'pan.baidu.com';
 export const BAIDU_BLOCK_BYTES = 4 * 1024 * 1024;
+// A slow uplink can make PCS answer 408 {"error_code":31233,
+// "error_msg":"read request body timeout"} for one 4 MiB part. Retrying only
+// that part (same uploadid/partseq) preserves the already accepted parts.
+export const BAIDU_PART_MAX_ATTEMPTS = 3;
+const BAIDU_PART_RETRYABLE = new Set([
+  'HTTP_408', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
+  '31233', '31064', '31364', 'UPLOAD_NETWORK'
+]);
+
+function waitBeforeRetry(attempt, signal) {
+  const ms = 1000 * attempt * attempt;
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('已取消'), { name: 'AbortError' }));
+    const onAbort = () => { clearTimeout(timer); reject(Object.assign(new Error('已取消'), { name: 'AbortError' })); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 const ERRORS = {
   '-6': '百度网盘授权验证失败，请重新绑定账号',
@@ -224,22 +242,30 @@ export function createBaiduClient({ tokens, appKey, secretKey, saveTokens = asyn
         if (signal?.aborted) throw Object.assign(new Error('已取消'), { name: 'AbortError' });
         if (required && !required.has(index)) { onProgress?.(Math.min(1, (index + 1) * partBytes / bytes), (index + 1) * partBytes); continue; }
         const start = index * partBytes, length = Math.min(partBytes, bytes - start);
-        const part = uploadPartStream(file, start, length, path.posix.basename(targetPath) + '.' + index);
-        const token = await ensureToken();
-        const query = new URLSearchParams({ method: 'upload', access_token: token, type: 'tmpfile',
-          path: targetPath, uploadid: uploadId, partseq: String(index) });
-        let response;
-        try {
-          response = await fetcher(PCS + '/rest/2.0/pcs/superfile2?' + query, {
-            method: 'POST', body: part.body, headers: part.headers, duplex: 'half',
-            redirect: 'error', signal: signal || AbortSignal.timeout(600000)
-          });
-        } catch (error) {
-          if (error?.name === 'AbortError') throw Object.assign(new Error('已取消'), { name: 'AbortError' });
-          throw failure('UPLOAD_NETWORK', '百度网盘分片上传失败，请重试');
+        const filename = path.posix.basename(targetPath) + '.' + index;
+        for (let attempt = 1; ; attempt++) {
+          const part = uploadPartStream(file, start, length, filename);
+          const token = await ensureToken();
+          const query = new URLSearchParams({ method: 'upload', access_token: token, type: 'tmpfile',
+            path: targetPath, uploadid: uploadId, partseq: String(index) });
+          try {
+            const response = await fetcher(PCS + '/rest/2.0/pcs/superfile2?' + query, {
+              method: 'POST', body: part.body, headers: part.headers, duplex: 'half',
+              redirect: 'error', signal: signal || AbortSignal.timeout(600000)
+            });
+            const payload = await readResponse(response);
+            if (payload?.errno !== undefined && Number(payload.errno) !== 0) throw failure(payload.errno, payload.errmsg);
+          } catch (error) {
+            await part.body.cancel?.().catch(() => {});
+            if (error?.name === 'AbortError') throw Object.assign(new Error('已取消'), { name: 'AbortError' });
+            const retryable = BAIDU_PART_RETRYABLE.has(String(error?.code)) || error?.name === 'TimeoutError';
+            const wrapped = error?.code ? error : failure('UPLOAD_NETWORK', '百度网盘分片上传失败，请重试');
+            if (!retryable || attempt >= BAIDU_PART_MAX_ATTEMPTS || signal?.aborted) throw wrapped;
+            await waitBeforeRetry(attempt, signal);
+            continue;
+          }
+          break;
         }
-        const payload = await readResponse(response);
-        if (payload?.errno !== undefined && Number(payload.errno) !== 0) throw failure(payload.errno, payload.errmsg);
         onProgress?.(Math.min(1, (start + length) / bytes), start + length);
       }
       const created = await api('file', { method: 'POST', form: {

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { create115Client, create115Login, ossSignature } from './cloud-upload-115.js';
 import { baiduAuthorizeUrl, createBaiduClient } from './cloud-upload-baidu.js';
-import { createOpenList115Client, createOpenListGatewayClient, openList115Config, openListGatewayConfig, probeOpenListMount } from './cloud-upload-openlist.js';
+import { createOpenList115Client, createOpenListGatewayClient, OPENLIST_DISPATCHER_TIMEOUT_MS, openList115Config, openListGatewayConfig, probeOpenListMount } from './cloud-upload-openlist.js';
 import { assembleParts, hashUploadFile, runCloudUploadJob } from './cloud-upload-engine.js';
 import {
   createJobStore, normalizeFileName, normalizeFolderPath, sanitizeUploadError, sealAccount, unsealAccount
@@ -481,4 +481,50 @@ test('115 复用知识库网关时使用独立上传根目录并拒绝落在知�
     else process.env.KNOWLEDGE_STORAGE_CONFIG = previous;
     await fs.rm(directory, { recursive: true, force: true });
   }
+});
+
+test('OpenList 网关长传输使用超长 dispatcher 超时，并区分响应超时与连接失败', async () => {
+  assert.ok(OPENLIST_DISPATCHER_TIMEOUT_MS > 300000);
+  let seen = null;
+  const client = createOpenListGatewayClient({
+    config: { provider: '115', baseUrl: 'http://127.0.0.1:15244', token: 't', mountPath: '/115', rootPath: '/115/Navigation-Uploads' },
+    fetchImpl: async (url, init) => {
+      seen = init;
+      throw Object.assign(new Error('fetch failed'), { code: 'UND_ERR_HEADERS_TIMEOUT', cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+    }
+  });
+  await assert.rejects(() => client.probe(), /OpenList 网关响应超时/);
+  const optionsKey = Object.getOwnPropertySymbols(seen.dispatcher).find(item => String(item).includes('options'));
+  const dispatcherOptions = seen.dispatcher[optionsKey];
+  assert.equal(dispatcherOptions.headersTimeout, OPENLIST_DISPATCHER_TIMEOUT_MS);
+  assert.equal(dispatcherOptions.bodyTimeout, OPENLIST_DISPATCHER_TIMEOUT_MS);
+});
+
+test('百度分片遇 408 read request body timeout 时自动重试该分片', async () => {
+  const directory = await temporary('cu-baidu-retry-');
+  const file = path.join(directory, 'source');
+  const content = Buffer.alloc(4 * 1024 * 1024 + 10, 7);
+  await fs.writeFile(file, content);
+  const parts = [];
+  const fetcher = async (requestUrl, init) => {
+    const target = String(requestUrl);
+    if (target.includes('superfile2')) {
+      const chunks = [];
+      for await (const chunk of init.body) chunks.push(chunk);
+      const partseq = Number(new URL(target).searchParams.get('partseq'));
+      parts.push(partseq);
+      if (partseq === 1 && parts.filter(item => item === 1).length === 1) {
+        return new Response(JSON.stringify({ error_code: 31233, error_msg: 'read request body timeout' }),
+          { status: 408, headers: { 'Content-Type': 'application/json' } });
+      }
+      return jsonResponse({ md5: 'm', request_id: 1 });
+    }
+    if (target.includes('method=precreate')) return jsonResponse({ errno: 0, uploadid: 'up-1', return_type: 1, block_list: [0, 1] });
+    if (target.includes('method=create')) return jsonResponse({ errno: 0, fs_id: 9 });
+    throw new Error('unexpected ' + target);
+  };
+  const client = createBaiduClient({ tokens: { accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3600000 }, fetcher });
+  await client.upload(file, '/target/source', { bytes: content.length, blockMd5s: ['a', 'b'] });
+  assert.deepEqual(parts, [0, 1, 1]);
+  await fs.rm(directory, { recursive: true, force: true });
 });
