@@ -936,3 +936,22 @@ ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigati
 2. 「请稍后重试」类上传失败先做真实 8 MiB 探针记录每步毫秒数，能直接区分是自定义超时还是底层库超时、是 API 问题还是链路带宽问题。
 3. 稳定 16 KB/s ≈ 128 Kbps 而下载正常，通常不是代码能根治的：需去阿里云控制台核对公网带宽/流量包是否触发限速；代码只能保证慢速下不提前放弃，153.6 MiB 在 128 Kbps 下仍要约 2.7 小时，期间单并发 Gemini 队列会被占用。
 4. 排查完清理服务器探针文件与 `/tmp/probe-upload.log`，不要把 `.probe-*.mjs` 留在部署目录。
+
+## 2026-12-27 · 云盘上传踩同一个 undici 300s 坑：OpenList 网关连接失败 + 百度 408 分片无重试
+
+**现象**：用户一次上传中出现三条错误：`OpenList 网关连接失败，请稍后重试`（115 网盘，32,626,918 B 任务 `bea0149ec0bd7d99d9f6445d94e94b49`，进度 99%、stage「已传输到网关，等待写入115 网盘」）、`115 网盘上传失败`；以及 `百度网盘暂时不可用（HTTP 408）：{"error_code":31233, "error_msg":"read request body timeout"}`、`百度网盘上传失败`（474,456,783 B 任务 `9d12702462646cbf331554f2fccc3290`，115 已 100% 成功，百度在 419,430,400 B / 88.4% 即第 100 个 4 MiB 分片后失败）。
+
+**根因**：
+1. OpenList 网关（`/usr/local/lib/navigation-115-open/runtime/openlist`，监听 `127.0.0.1:15244`）日志显示 12:54:11 `failed put /115/MAD相关/MAD/b站源/2026/: context canceled`（5m50s）、12:54:56 `failed put /115/Navigation-Backups/.../: context canceled`（5m0s）、13:00:16 `failed put /115/MAD相关/MAD/b站源/2026/: failed to read all data: (expect =11655398, actual =9957656) unexpected EOF`（6m20s）。`/api/fs/put` 要等上游 115/Baidu 写完才返回响应头，与 12-26 Gemini 上传同源：`cloud-upload-openlist.js` 的 `api()` 只传了 `AbortSignal.timeout(3600000)`，未配置 dispatcher，undici 默认 `headersTimeout/bodyTimeout = 300s` 先触发，客户端断流导致 OpenList 记 `context canceled`/`unexpected EOF`；而 `catch` 把所有 fetch 异常一律包装成「OpenList 网关连接失败」，掩盖了超时真相。当天 12:45–13:00 每日 115 备份 `/115/Navigation-Backups/...` 与云盘上传、知识库上传并发抢 ECS 上行，把 PUT 拖到 4–6 分钟，直接撞上 300s。
+2. 百度 PCS 对单个 4 MiB 分片因上行慢返回 408 `error_code 31233 read request body timeout`，`cloud-upload-baidu.js` 的分片循环没有重试，一次 408 就终止整个 474 MB 任务（尽管 precreate 的 `block_list` 机制支持续传剩余分片）。
+
+**修复**：提交 `184852a` 部署 `--only portal`：
+- `portal/src/cloud-upload-openlist.js`：新增模块级 `Agent({ headersTimeout: OPENLIST_DISPATCHER_TIMEOUT_MS, bodyTimeout: OPENLIST_DISPATCHER_TIMEOUT_MS, connectTimeout: 30000 })`（2 小时 > 1h PUT 预算），传给 `fetchImpl` 的 `dispatcher`；catch 中按 `UND_ERR_(HEADERS|BODY)_TIMEOUT` / `AbortError` / `TimeoutError` 区分「响应超时」与「连接失败」。
+- `portal/src/cloud-upload-baidu.js`：分片 POST 增加 `BAIDU_PART_MAX_ATTEMPTS = 3` 次有限重试（退避 1s/4s，尊重 `signal`），对 `HTTP_408/5xx/31233/31064/31364/UPLOAD_NETWORK` 与 `TimeoutError` 重试同一 `uploadid/partseq`，每次重建 `uploadPartStream` 并 cancel 旧流；最终失败仍抛脱敏后的错误。
+- `portal/src/cloud-upload.test.js` 新增 2 个回归用例，20/20 通过；服务器单测 20/20、CI `Navigation checks` 成功、生产 `/readyz` 200。
+
+**教训**：
+1. `AbortSignal.timeout` 不是唯一超时上限：凡是用 Node 内置 `fetch` 做长耗时流式上传，都要检查 undici `Agent/ProxyAgent` 的 `headersTimeout/bodyTimeout`（默认 300s），并确保 dispatcher 超时 > 单请求超时；12-26 Gemini 已踩过一次，本次在云盘上传复发，说明应在同类模块中全面排查。
+2. 分片上传客户端必须做分片级幂等重试：网盘服务端 408/5xx 通常是瞬时上行抖动，没有重试会让数百 MB 的已传分片全部作废；同一 `uploadid/partseq` 重传是幂等的。
+3. 诊断「网关连接失败」要先看网关自身日志：OpenList `log.log` 的 `context canceled` / `unexpected EOF` + PUT 耗时（4–6m20s）能把「客户端 300s 超时」和「网关真挂了」区分开，避免误重启网关。
+4. 1.8GiB ECS 上每日 115 备份与大文件云盘上传并发会显著拉长上游写入时间；后续可考虑把备份时段与手动上传错峰，或给云盘上传加并发限制。
