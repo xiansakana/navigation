@@ -31,9 +31,38 @@ test('云盘路径和文件名只接受绝对、无穿越且长度受限的值',
   assert.throws(() => normalizeFolderPath('/a/' + 'x'.repeat(201)));
   assert.throws(() => normalizeFolderPath('/a\nb'));
   assert.equal(normalizeFileName('视频 01.mp4'), '视频 01.mp4');
+  assert.equal(normalizeFileName('2026-12-27 27年运势详解 | 针对每个普通人的27年年运详解！.mp4'),
+    '2026-12-27 27年运势详解 - 针对每个普通人的27年年运详解！.mp4');
+  assert.equal(normalizeFolderPath('/bilibili/终悟师兄|盲派'), '/bilibili/终悟师兄-盲派');
   assert.throws(() => normalizeFileName('a/b.mp4'));
   assert.throws(() => normalizeFileName('a\u0000b'));
   assert.throws(() => normalizeFileName('..'));
+});
+
+test('历史任务中的百度非法字符在重试前自动清洗并持久化', async () => {
+  const root = await temporary('cu-sanitize-');
+  const store = createJobStore({ root });
+  const directory = path.join(root, '9'.repeat(32));
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(path.join(directory, 'source'), 'payload');
+  const job = await store.create({ id: '9'.repeat(32), userId: 'usr_a',
+    targets: [{ provider: 'baidu', targetPath: '/bilibili/终悟师兄|盲派' }],
+    name: '2026-12-27 27年运势详解 | 27年年运详解！.mp4', bytes: 7, source: 'local', state: 'queued' });
+  let uploaded = null;
+  const accounts = { client: async () => ({
+    mkdir: async () => {},
+    upload: async (file, target) => { uploaded = target; }
+  }) };
+  await runCloudUploadJob({ store, accounts, job, authorize: async () => true });
+  const expected = '/bilibili/终悟师兄-盲派/2026-12-27 27年运势详解 - 27年年运详解！.mp4';
+  assert.equal(uploaded, expected);
+  assert.equal(job.name, '2026-12-27 27年运势详解 - 27年年运详解！.mp4');
+  assert.equal(job.targets[0].remotePath, expected);
+  assert.equal(job.state, 'done');
+  const reloaded = await store.get('usr_a', job.id);
+  assert.equal(reloaded.name, job.name);
+  assert.equal(reloaded.targets[0].targetPath, '/bilibili/终悟师兄-盲派');
+  await fs.rm(root, { recursive: true, force: true });
 });
 
 test('网盘令牌使用按账号和网盘隔离的 AES-GCM 密文保存', () => {

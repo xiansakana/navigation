@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { once } from 'node:events';
-import { CHUNK_BYTES, sanitizeUploadError } from './cloud-upload-store.js';
+import { CHUNK_BYTES, normalizeTargets, sanitizeCloudName, sanitizeUploadError } from './cloud-upload-store.js';
 
 const HEAD_BYTES = 128 * 1024;
 const BLOCK_BYTES = 4 * 1024 * 1024;
@@ -102,6 +102,14 @@ export function uploadTitle(value) {
   return text || 'B站视频';
 }
 
+// Jobs persisted before the reserved-character normalization can still hold a
+// name or target path that Baidu rejects with errno -7. Clean them before upload
+// so retrying an existing failed task succeeds without manual renaming.
+function cleanStoredName(value) {
+  const text = sanitizeCloudName(String(value || '')).replace(/[\\/\u0000-\u001f\u007f]/g, '-').trim().slice(0, 180);
+  return text || 'B站视频.mp4';
+}
+
 function averageProgress(job) {
   if (!job.targets?.length) return 0;
   return Math.round(job.targets.reduce((sum, target) => sum + (Number(target.progress) || 0), 0) / job.targets.length);
@@ -143,6 +151,13 @@ async function bilibiliSource(job, directory, { cookie = '', signal } = {}) {
  */
 export async function runCloudUploadJob({ store, accounts, job, authorize, signal, cookieFor, now = Date.now }) {
   if (!await authorize(job.userId)) throw new Error('账号或云盘上传权限已撤销');
+  normalizeTargets(job);
+  const cleanName = cleanStoredName(job.name);
+  if (cleanName !== job.name) {
+    job.name = cleanName;
+    if (job.source === 'bilibili') job.customName = cleanName;
+    await store.save(job);
+  }
   const directory = path.join(store.root, job.id);
   const sourceFile = path.join(directory, 'source');
   try {

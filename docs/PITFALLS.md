@@ -955,3 +955,26 @@ ssh navigation 'sudo docker exec navigation-postgres-postgres-1 psql -U navigati
 2. 分片上传客户端必须做分片级幂等重试：网盘服务端 408/5xx 通常是瞬时上行抖动，没有重试会让数百 MB 的已传分片全部作废；同一 `uploadid/partseq` 重传是幂等的。
 3. 诊断「网关连接失败」要先看网关自身日志：OpenList `log.log` 的 `context canceled` / `unexpected EOF` + PUT 耗时（4–6m20s）能把「客户端 300s 超时」和「网关真挂了」区分开，避免误重启网关。
 4. 1.8GiB ECS 上每日 115 备份与大文件云盘上传并发会显著拉长上游写入时间；后续可考虑把备份时段与手动上传错峰，或给云盘上传加并发限制。
+
+## 2026-12-28 · 文件名里的 `|` 让百度 precreate 返回 errno -7，115 却已上传成功
+
+**现象**：B站视频任务 `ac5b4f89335a9a3a6b8d9a3c22760342`（79,620,901 B）显示 `115 网盘上传失败` 之外的另一半：`百度网盘上传失败`，百度 target 的 error 为「文件或目录名不合法」、progress 0，而 115 已 100% 完成。文件名为 `2026-12-27 27年运势详解 | 针对每个普通人的27年年运详解！.mp4`，目标目录 `/bilibili/终悟师兄讲盲派`。
+
+**根因**：`cloud-upload-store.js` 的 `normalizeFileName()` / `normalizeFolderPath()` 只拒绝 `[\\/\u0000-\u001f\u007f]`，放过 `< > : " | ? *`；而百度 PCS 的 `xpan/file?method=precreate` 对这些字符返回 `errno -7`（映射到 `ERRORS['-7'] = '文件或目录名不合法'`）。`uploadTitle()` 原本就把这些字符替换成 `-`，但自定义名称走的是 `normalizeFileName()`，两套口径不一致。115 允许 `|`，所以同一任务一半成功一半失败。
+
+**服务器实证**（拿 `usr_admin` 的百度密文解出 token，直接调 precreate，`block_list` 需为 19 个 32 位 md5 与 size 对应，否则假报 errno 2）：
+```bash
+ssh navigation 'pm2 env 5 2>/dev/null | awk -F": " "/^[A-Z_]+: /{print \$1\"=\"\$2}" > /tmp/pm2env; cd /opt/navigation/portal && set -a && source /tmp/pm2env 2>/dev/null; set +a; /opt/navigation-runtime/node-v22.23.5/bin/node /tmp/probe-baidu-name.mjs'
+# orig（含 |）errno= -7；fixed（| → -）errno= 0, return_type= 1
+```
+注意读生产 RBAC 快照需同时设置 `NAVIGATION_POSTGRES_URL` 与 `NAVIGATION_POSTGRES_DATABASE=navigation`，否则 `postgresProductionTarget()` 报 `POSTGRES_CONFIG_INVALID`；直接 `source pm2 env` 最省事（个别非 KV 行忽略即可）。
+
+**修复**：
+- `portal/src/cloud-upload-store.js`：新增 `sanitizeCloudName()` 把 `[<>:"|?*]` 替换为 `-`；`normalizeFileName()` 与 `normalizeFolderPath()`（逐段）统一调用；控制字符与路径分隔符仍严格拒绝，保持原有安全测试不变。
+- `portal/src/cloud-upload-engine.js`：`runCloudUploadJob()` 开头 `normalizeTargets(job)` 并用 `cleanStoredName()` 清洗历史任务遗留的 `job.name` / `job.customName` 后落盘，使失败任务点「重试」即可自动修复而无需手工改名；`remotePath` 与实际上传名称保持一致。
+- `portal/src/cloud-upload.test.js`：新增字符清洗断言与「历史任务重试前自动清洗并持久化」用例，21/21 通过。
+
+**教训**：
+1. 同一份任务元数据会同时发往多个网盘，入口校验必须按**最严格Provider**的字符集做规范化，不能因为某一个网盘接受就放行（`uploadTitle` 与 `normalizeFileName` 两套口径是最典型的漏点）。
+2. 修「新任务校验」时别忘了**已落盘的历史失败任务**：重试路径若直接读 `job.json`，不会重新经过 API 入口校验，必须在 worker 执行前再清洗一次并持久化。
+3. 用真实 API 探针验证 errno 时，参数要按真实客户端完整构造（如百度 precreate 的 `block_list` 数量必须匹配 `size/4MiB`），否则 errno 2 会掩盖真正的字符校验结论。

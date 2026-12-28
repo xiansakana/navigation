@@ -25,6 +25,16 @@ export function providerName(value) {
   return value;
 }
 
+// Baidu PCS rejects < > : " | ? * in file/folder names with errno -7
+// ("文件或目录名不合法"). Names are shared across providers, so normalize these
+// reserved characters at the boundary instead of letting one provider fail late.
+// Control characters and path separators are still rejected as invalid input.
+const CLOUD_RESERVED_NAME_CHARS = /[<>:"|?*]/g;
+
+export function sanitizeCloudName(value) {
+  return String(value || '').replace(CLOUD_RESERVED_NAME_CHARS, '-');
+}
+
 // Cloud folders are always absolute POSIX style; the provider layer maps them to
 // its own ids. Never accept traversal, control characters or empty segments.
 export function normalizeFolderPath(value, { allowRoot = true } = {}) {
@@ -32,7 +42,7 @@ export function normalizeFolderPath(value, { allowRoot = true } = {}) {
   const text = value.trim().replace(/\\/g, '/');
   if (!text || text.length > 500 || /[\u0000-\u001f\u007f]/.test(text)) throw new Error('目标文件夹路径无效');
   if (!text.startsWith('/')) throw new Error('目标文件夹需以 / 开头');
-  const segments = text.split('/').filter(Boolean);
+  const segments = text.split('/').filter(Boolean).map(sanitizeCloudName);
   if (segments.length > 20 || segments.some(segment => segment === '.' || segment === '..' || segment.length > 200)) throw new Error('目标文件夹路径无效');
   if (!segments.length) {
     if (!allowRoot) throw new Error('请选择具体的目标文件夹');
@@ -42,7 +52,7 @@ export function normalizeFolderPath(value, { allowRoot = true } = {}) {
 }
 
 export function normalizeFileName(value) {
-  const text = typeof value === 'string' ? value.trim() : '';
+  const text = typeof value === 'string' ? sanitizeCloudName(value.trim()) : '';
   if (!text || text.length > 180 || /[\\/\u0000-\u001f\u007f]/.test(text) || text === '.' || text === '..') throw new Error('文件名无效');
   return text;
 }
