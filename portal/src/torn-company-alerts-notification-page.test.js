@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 const settings=()=>({qq:{enabled:true},slack:{enabled:false},targets:[{type:'group',groupId:'123456',userId:'',atUserId:''}]});
-for (const kind of ['salary','training','stock']) test('notification management company ' + kind + ' card saves targets and tests saved configuration through Portal', async () => {
+for (const kind of ['salary','training','stock','leaving']) test('notification management company ' + kind + ' card saves targets and tests saved configuration through Portal', async () => {
   const dom = new JSDOM('<div id="shopping-notifications" hidden></div><button id="business-refresh"></button>', { runScripts: 'outside-only', url: 'https://test/notifications/' });
-  dom.window.document.body.innerHTML = ['salary','training','stock'].map(k => '<div id="company-'+k+'-notifications" hidden></div>').join('') + '<button id="business-refresh"></button>';
+  dom.window.document.body.innerHTML = ['salary','training','stock','leaving'].map(k => '<div id="company-'+k+'-notifications" hidden></div>').join('') + '<button id="business-refresh"></button>';
   const w = dom.window, host = w.document.getElementById('company-'+kind+'-notifications'), calls = [];
   const until = async check => { for (let i = 0; i < 50 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 5)); assert.ok(check()); };
   let writable = true;
@@ -30,8 +30,8 @@ for (const kind of ['salary','training','stock']) test('notification management 
   } finally { w.close(); }
 });
 
-for(const kind of ['salary','training','stock']) test('company '+kind+' lists every account, saves independent drafts and tests the chosen account',async()=>{
- const dom=new JSDOM(['salary','training','stock'].map(k=>'<div id="company-'+k+'-notifications"></div>').join('')+'<button id="business-refresh"></button>',{runScripts:'outside-only',url:'https://test/notifications/'}),w=dom.window,calls=[];
+for(const kind of ['salary','training','stock','leaving']) test('company '+kind+' lists every account, saves independent drafts and tests the chosen account',async()=>{
+ const dom=new JSDOM(['salary','training','stock','leaving'].map(k=>'<div id="company-'+k+'-notifications"></div>').join('')+'<button id="business-refresh"></button>',{runScripts:'outside-only',url:'https://test/notifications/'}),w=dom.window,calls=[];
  const config=()=>({ok:true,settings:settings(),watchers:[{id:'a',label:'Director A',settings:settings()},{id:'b',label:'Director B',settings:{...settings(),targets:[{type:'private',userId:'654321',groupId:'',atUserId:''}]}}],permissions:{save:true,test:true}});
  w.toast=()=>{};w.fetch=async(url,options)=>{calls.push({url,...options});return{ok:true,json:async()=>config()};};
  const until=async f=>{const end=Date.now()+1000;while(!f()&&Date.now()<end)await new Promise(r=>setTimeout(r,5));assert.ok(f());};

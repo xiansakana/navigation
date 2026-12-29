@@ -159,8 +159,8 @@ export function buildNotificationPermissions() {
 }
 
 export const SYSTEM_PERMISSIONS = [
-    ...['view', 'config:edit', 'control:edit', ...['salary', 'training', 'stock'].flatMap(k => [k + ':view', k + ':edit', k + ':notify:view', k + ':notify:edit', k + ':notify:test:edit'])].map(id => {
-        const names = { salary: '扣工资', training: '员工训练', stock: '库存' }, kind = id.split(':')[0], notification = id.includes(':notify:');
+    ...['view', 'config:edit', 'control:edit', ...['salary', 'training', 'stock', 'leaving'].flatMap(k => [k + ':view', k + ':edit', k + ':notify:view', k + ':notify:edit', k + ':notify:test:edit'])].map(id => {
+        const names = { salary: '扣工资', training: '员工训练', stock: '库存', leaving: '员工离职' }, kind = id.split(':')[0], notification = id.includes(':notify:');
         return { id: 'torn-company-alerts:' + id, name: (names[kind] || '公司经营提醒') + ' · ' + id, group: notification ? '通知管理' : 'Torn 工具箱', serviceId: notification ? 'notifications' : 'torn-company', action: id.endsWith('edit') ? 'edit' : 'view', permissionPath: notification ? ['首页','通知管理','业务提醒','公司监听',names[kind],id] : ['首页','Torn 工具箱','公司监听',names[kind] || '监控配置',id] };
     }),
     ...[

@@ -135,7 +135,7 @@ onMounted(() => {
           </section>
           <section class="notification-subcategory" aria-labelledby="notify-company-heading">
             <h4 id="notify-company-heading">公司监听</h4>
-            <div class="business-panels"><div id="biz-slot-company" class="business-grid"></div><div id="company-salary-notifications" class="business-grid" hidden></div><div id="company-training-notifications" class="business-grid" hidden></div><div id="company-stock-notifications" class="business-grid" hidden></div></div>
+            <div class="business-panels"><div id="biz-slot-company" class="business-grid"></div><div id="company-salary-notifications" class="business-grid" hidden></div><div id="company-training-notifications" class="business-grid" hidden></div><div id="company-stock-notifications" class="business-grid" hidden></div><div id="company-leaving-notifications" class="business-grid" hidden></div></div>
           </section>
         </section>
       </div>

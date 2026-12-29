@@ -110,13 +110,14 @@ test('shared worker client allows only required legacy API endpoints and keeps k
   const request = createChainApiClient({ spacingMs: 0, fetchImpl: async url => { paths.push(new URL(url).pathname); return { ok: true, json: async () => ({}) }; } });
   for (const path of [
     'user/basic', 'user/bazaar', 'user/itemmarket',
+    'company/news',
     'https://api.torn.com/company/?selections=applications',
     'https://api.torn.com/company/?selections=profile,employees,stock,detailed,news',
     'https://api.torn.com/company/?selections=profile,stock,detailed,news',
     'https://api.torn.com/torn/?selections=companies'
   ]) await request(path, 'test');
-  assert.equal(paths.length, 7);
+  assert.equal(paths.length, 8);
   await assert.rejects(request('https://evil.test/v2/user/basic', 'secret'), /无效/);
   await assert.rejects(request('https://api.torn.com/company/?selections=employees', 'secret'), /无效/);
-  assert.equal(paths.length, 7);
+  assert.equal(paths.length, 8);
 });

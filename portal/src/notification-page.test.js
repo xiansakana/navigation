@@ -13,7 +13,7 @@ test('business categories follow module hierarchy and legacy rendering preserves
     w.eval(read('integrations.js'));
     const other=d.createElement('input');d.getElementById('shopping-notifications').append(other);
     w.bizRender();w.bizRender();
-    for(const [id,label] of [['business-stock','抄底监控'],['business-undercut','压价助手'],['business-company','公司监听'],['chain-notifications','监控'],['users-notifications','监控'],['company-salary-notifications','公司监听']]) assert.equal(d.getElementById(id).closest('.notification-subcategory').querySelector('h4').textContent,label);
+    for(const [id,label] of [['business-stock','抄底监控'],['business-undercut','压价助手'],['business-company','公司监听'],['chain-notifications','监控'],['users-notifications','监控'],['company-salary-notifications','公司监听'],['company-leaving-notifications','公司监听']]) assert.equal(d.getElementById(id).closest('.notification-subcategory').querySelector('h4').textContent,label);
     const ids=[...d.querySelectorAll('[id]')].map(e=>e.id);assert.equal(new Set(ids).size,ids.length);
     assert.equal(other.disabled,false);assert.equal(d.querySelectorAll('.business-card[data-source="company"]').length,1);
   } finally {w.close();}

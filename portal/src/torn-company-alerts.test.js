@@ -8,7 +8,9 @@ const profile = { id: 1, name: 'Company', rating: 9, trains: 12, upgrades: { sto
 const now = Date.parse('2026-11-05T17:00:00Z') / 1000;
 test('rules independently validate thresholds and preserve other tabs',()=>{
  const r=companyRules({salary:{enabled:true,days:5}});assert.equal(r.salary.days,5);assert.equal(r.training.hours,2);
- for(const x of [{salary:{days:-1}},{training:{hours:25}},{stock:{low:95,high:5}},{stock:{low:''}}])assert.throws(()=>companyRules(x));
+ for(const x of [{salary:{days:-1}},{training:{hours:25}},{stock:{low:95,high:5}},{stock:{low:''}},{leaving:{enabled:'yes'}}])assert.throws(()=>companyRules(x));
+ assert.equal(companyRules({leaving:{enabled:true}}).leaving.enabled,true);
+ assert.deepEqual(companyRules({leaving:{enabled:true}}).stock,{enabled:false,low:5,high:95});
 });
 test('salary uses exact last action timestamp, ignores missing/future time, and links the employee',()=>{
  const data={profile,employees:[{id:5,name:'Offline',last_action:{timestamp:now-4*86400}},{id:6,last_action:{timestamp:now-3*86400}},{id:7,last_action:{timestamp:now+1}},{id:8}]};
@@ -110,4 +112,61 @@ test('salary recovery uses the persisted offline wage and only reminds once when
   } finally {
     db.close();
   }
+});
+
+test('leaving detects voluntary departures and firings, extracts profile links and ignores other news', () => {
+  const ts = Date.parse('2026-12-29T00:10:36+08:00') / 1000;
+  const news = [
+    { id: 'n1', timestamp: ts, text: 'Mill Operator <a href = http://www.torn.com/profiles.php?XID=2426609>Ryengiel_</a> has left the company' },
+    { id: 'n2', timestamp: ts - 60, text: 'Safety Inspector <a href = http://www.torn.com/profiles.php?XID=2954918>Jigs123</a> has been fired from the company: afk' },
+    { id: 'n3', timestamp: ts - 120, text: '<a href = http://www.torn.com/profiles.php?XID=1>Someone</a> has applied to join the company' },
+    { id: 'n4', timestamp: ts + 10, text: 'Future <a href = http://www.torn.com/profiles.php?XID=2>Guy</a> has left the company' },
+    { id: 'n5', text: 'Missing timestamp has left the company' }
+  ];
+  const rows = companySignals('leaving', { enabled: true }, { profile, news }, ts);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].key, 'leaving:1:n1');
+  assert.equal(rows[0].employeeName, 'Ryengiel_');
+  assert.equal(rows[0].position, 'Mill Operator');
+  assert.equal(rows[0].fired, false);
+  assert.match(rows[0].message, /XID=2426609/);
+  assert.match(rows[0].message, /2026-12-29 00:10:36/);
+  assert.equal(rows[1].employeeName, 'Jigs123');
+  assert.equal(rows[1].fired, true);
+  assert.equal(rows[1].reason, 'afk');
+  assert.match(rows[1].message, /被解雇.*afk/);
+  assert.throws(() => companySignals('leaving', { enabled: true }, { profile }, ts), /公司动态/);
+});
+
+test('leaving records a first-run baseline and only notifies new departures', () => {
+  const db = new Database(':memory:'), store = createCompanyAlertsStore(db), w = { id: 'w', label: 'Director' };
+  const ts = Date.parse('2026-12-29T00:10:36+08:00') / 1000;
+  const row = text => ({ key: 'leaving:1:' + text, message: text });
+  try {
+    assert.deepEqual(store.commit('a', 'w:leaving', [row('old')], 'leaving', w, ts), []);
+    assert.equal(store.get('a').history.length, 0);
+    assert.equal(store.commit('a', 'w:leaving', [row('old')], 'leaving', w, ts + 60).length, 0);
+    assert.equal(store.commit('a', 'w:leaving', [row('old'), row('new')], 'leaving', w, ts + 120).length, 1);
+    assert.equal(createCompanyAlertsStore(db).commit('a', 'w:leaving', [row('old'), row('new')], 'leaving', w, ts + 180).length, 0);
+    assert.equal(store.get('a').history.length, 1);
+  } finally { db.close(); }
+});
+
+test('monitor fetches company news for leaving alerts and persists before notify', async () => {
+  const db = new Database(':memory:'), store = createCompanyAlertsStore(db), sent = [], calls = [];
+  const ts = now - 60;
+  store.save('a', { rules: companyRules({ leaving: { enabled: true } }), watchers: [{ id: 'w', label: 'Director', apiKey: key }], intervalSeconds: 60 });
+  const news = { n1: { id: 'n1', timestamp: ts, text: 'Mill Operator <a href = http://www.torn.com/profiles.php?XID=2426609>Ryengiel_</a> has left the company' } };
+  const request = async (p, k, signal, policy) => { calls.push(p); assert.equal(policy.scope, 'company-alerts:a'); return p.endsWith('profile') ? { profile } : p.endsWith('news') ? { news } : {}; };
+  const m = new CompanyAlertsMonitor({ uid: 'a', store, now: () => now, request, notify: async r => { assert.ok(store.get('a').history.find(h => h.key === r.key)); sent.push(r); }, schedule: () => 1, cancel() {} });
+  try {
+    m.start(); await m.promise;
+    assert.equal(calls.filter(p => p.endsWith('news')).length, 1);
+    assert.equal(sent.length, 0, 'first scan records baseline only');
+    assert.equal(m.state.rows[0].matches, 1);
+    news.n2 = { id: 'n2', timestamp: now, text: 'Mill Operator <a href = http://www.torn.com/profiles.php?XID=1>New Guy</a> has left the company' };
+    await m.scan();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].employeeName, 'New Guy');
+  } finally { m.stop(); db.close(); }
 });

@@ -1,13 +1,13 @@
 import { ChainMonitor } from './torn-chain-monitor.js';
 import { chainNotifySettings, DEFAULT_CHAIN_NOTIFY } from './torn-chain-notifications.js';
-export const COMPANY_ALERT_KINDS = ['salary', 'training', 'stock'];
-export const COMPANY_RULES = { salary: { enabled: false, days: 3 }, training: { enabled: false, hours: 2 }, stock: { enabled: false, low: 5, high: 95 } };
+export const COMPANY_ALERT_KINDS = ['salary', 'training', 'stock', 'leaving'];
+export const COMPANY_RULES = { salary: { enabled: false, days: 3 }, training: { enabled: false, hours: 2 }, stock: { enabled: false, low: 5, high: 95 }, leaving: { enabled: false } };
 export function companyRules(input = {}, previous = COMPANY_RULES) {
   const result = structuredClone(previous);
   for (const kind of COMPANY_ALERT_KINDS) if (input[kind]) {
     const rule = { ...result[kind], ...input[kind] };
     if (typeof rule.enabled !== 'boolean') throw new Error('请选择是否监控');
-    const fields = kind === 'salary' ? ['days'] : kind === 'training' ? ['hours'] : ['low', 'high'];
+    const fields = kind === 'salary' ? ['days'] : kind === 'training' ? ['hours'] : kind === 'stock' ? ['low', 'high'] : [];
     for (const field of fields) {
       const n = Number(rule[field]), max = kind === 'salary' ? 3650 : kind === 'training' ? 24 : 100;
       if (rule[field] === '' || rule[field] === null || !Number.isFinite(n) || n < 0 || n > max) throw new Error('提醒阈值无效');
@@ -22,6 +22,27 @@ function knownWage(employee) {
   return Number.isSafeInteger(employee.wage) && employee.wage >= 0 ? employee.wage : null;
 }
 const beijingDay = seconds => new Date((seconds + 8 * 3600) * 1000).toISOString().slice(0, 10);
+const beijingTime = seconds => new Date((seconds + 8 * 3600) * 1000).toISOString().replace('T', ' ').slice(0, 19);
+const decodeCodePoint = value => Number.isInteger(value) && value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : '';
+function plainNewsText(value) {
+  return String(value ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => decodeCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => decodeCodePoint(Number(dec)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function leavingLink(raw) {
+  const match = String(raw ?? '').match(/profiles\.php\?XID=(\d+)/i);
+  return match ? 'https://www.torn.com/profiles.php?XID=' + match[1] : null;
+}
 
 function trackSalaryReturns(saved, slot, fresh, data, now) {
   const pendingKey = slot + ':pending-wages';
@@ -79,6 +100,34 @@ export function companySignals(kind, rule, data, now) {
     const settlement = date.getTime() / 1000, overflow = p.trains + p.rating - 20;
     return overflow > 0 && settlement - now <= rule.hours * 3600 ? [{ ...base, key: 'training:' + p.id + ':' + settlement, trains: p.trains, rating: p.rating, overflow, settlement, message: `${p.rating}★ · Trains: ${p.trains} / 20，预计结算新增 ${p.rating} 次，溢出 ${overflow} 次，请及时训练员工。\n预计结算：${date.toISOString()}（18:00 TCT）` }] : [];
   }
+  if (kind === 'leaving') {
+    if (!Array.isArray(data.news)) throw new Error('API 未返回公司动态');
+    return data.news.flatMap(item => {
+      const raw = String(item?.text ?? item?.news ?? '');
+      const text = plainNewsText(raw);
+      const fired = /\bhas been fired from the company\b/i.test(text);
+      const left = /\bhas left the company\b/i.test(text);
+      if (!left && !fired) return [];
+      const ts = item?.timestamp;
+      if (!Number.isSafeInteger(ts) || ts <= 0 || ts > now) return [];
+      const anchor = raw.match(/<a\b[^>]*profiles\.php\?XID=\d+[^>]*>([^<]*)<\/a>/i);
+      const name = plainNewsText(anchor?.[1]) || text.replace(/^.*?\b(?:has left the company|has been fired from the company)\b/i, '').trim();
+      const position = anchor ? plainNewsText(raw.slice(0, anchor.index)).replace(/\s+/g, ' ').trim() : '';
+      const reason = fired ? text.replace(/^.*?\bhas been fired from the company\b:?\s*/i, '').trim() : '';
+      const link = leavingLink(raw);
+      const label = fired ? '被解雇' : '已离开公司';
+      return [{
+        ...base,
+        key: 'leaving:' + p.id + ':' + (item?.id || ts + ':' + text),
+        timestamp: ts,
+        employeeName: name,
+        position,
+        fired,
+        reason,
+        message: `员工 ${name}${position ? '（' + position + '）' : ''} ${label}${reason ? '（原因：' + reason + '）' : ''} · ${beijingTime(ts)}\n${text}` + (link ? `\n${link}` : '')
+      }];
+    });
+  }
   if (!Array.isArray(data.stock)) throw new Error('API 未返回库存资料');
   if (!data.stock.length) return [];
   const capacity = p.upgrades?.storage_capacity;
@@ -102,6 +151,13 @@ export function updateCompanyNotify(notify, kind, value, watcherId) {
 
 export function commitCompanySignals(saved, slot, signals, kind, watcher, now, data) {
   const old = new Set(saved.runtime[slot] || []);
+  // News contains up to 100 historical entries. On first activation record them
+  // as a baseline so enabling the alert never floods QQ with past departures.
+  if (kind === 'leaving' && !saved.runtime[slot + ':initialized']) {
+    saved.runtime[slot] = [...new Set([...old, ...signals.map(row => row.key)])].slice(-10000);
+    saved.runtime[slot + ':initialized'] = true;
+    return [];
+  }
   const fresh = signals.filter(row => !old.has(row.key)).map(row => ({ ...row, kind, watcherId: watcher.id, watcherLabel: watcher.label, detectedAt: now }));
   // Alert keys persist across recovery, restarts, settings changes and days, keeping per-day dedup.
   saved.runtime[slot] = [...new Set([...old, ...signals.map(row => row.key)])].slice(-10000);
@@ -182,6 +238,7 @@ export class CompanyAlertsMonitor extends ChainMonitor {
             const data = { profile };
             if (kind === 'salary') data.employees = (await request('company/employees')).employees;
             if (kind === 'stock') data.stock = (await request('company/stock')).stock;
+            if (kind === 'leaving') data.news = Object.values((await request('company/news')).news || {});
             await check();
             if (!await this.authorizeKind(kind)) continue;
             const signals = companySignals(kind, rule, data, this.now());

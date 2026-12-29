@@ -13,7 +13,7 @@ import { portalPostgresDatabase } from './postgres.js';
 import { portalIdentity } from './postgres-rbac.js';
 import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js';
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
-const names = { salary: '扣工资', training: '员工训练', stock: '库存' };
+const names = { salary: '扣工资', training: '员工训练', stock: '库存', leaving: '员工离职' };
 export function canCompanyAlerts(s, action = 'view') { return !!s?.userId && (!s.isGuest || action.endsWith('view')) && hasPermission(s.dataAccess?.permissions || s.permissions || [], 'torn-company-alerts:' + action); }
 export function createCompanyAlertsService({ store, request = portalTornRequest, roster, authorize, notify }) {
   const monitors = new Map();

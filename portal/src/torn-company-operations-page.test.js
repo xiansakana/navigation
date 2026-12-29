@@ -10,6 +10,7 @@ const html = `<!doctype html><div id="company-app">
     <button type="button" data-company-tab="salary">扣工资</button>
     <button type="button" data-company-tab="training">员工训练</button>
     <button type="button" data-company-tab="stock">库存</button>
+    <button type="button" data-company-tab="leaving">员工离职</button>
   </nav>
   <section id="company-application"></section>
   <section id="company-details" hidden></section>
@@ -35,11 +36,11 @@ const alertRows = (kind, count) => Array.from({ length: count }, (_, index) => (
 test('company operation tabs paginate their alert history independently', async () => {
   const fixture = {
     ok: true,
-    config: { rules: { salary: { enabled: true, days: 3 }, training: { enabled: true, hours: 2 }, stock: { enabled: true, low: 5, high: 95 } }, intervalSeconds: 60, watcherIds: ['w'] },
+    config: { rules: { salary: { enabled: true, days: 3 }, training: { enabled: true, hours: 2 }, stock: { enabled: true, low: 5, high: 95 }, leaving: { enabled: true } }, intervalSeconds: 60, watcherIds: ['w'] },
     roster: [{ id: 'w', label: 'Director' }],
     state: { running: false, busy: false, rounds: 0, rows: [], error: '' },
-    history: [...alertRows('salary', 23), ...alertRows('training', 12), ...alertRows('stock', 4)],
-    permissions: { accounts: true, control: true, configure: true, kinds: { salary: { view: true, edit: true }, training: { view: true, edit: true }, stock: { view: true, edit: true } } }
+    history: [...alertRows('salary', 23), ...alertRows('training', 12), ...alertRows('stock', 4), ...alertRows('leaving', 2)],
+    permissions: { accounts: true, control: true, configure: true, kinds: { salary: { view: true, edit: true }, training: { view: true, edit: true }, stock: { view: true, edit: true }, leaving: { view: true, edit: true } } }
   };
   const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://test/company/#salary' });
   const w = dom.window, d = w.document;
@@ -82,6 +83,13 @@ test('company operation tabs paginate their alert history independently', async 
     d.querySelector('[data-company-tab="training"]').click();
     await until(() => d.getElementById('ops-title').textContent === '员工训练' && articles().length === 12);
     assert.equal(info(), '共 12 条 · 第 1/1 页');
+    assert.equal(history().querySelector('.ops-pager-size select').value, '20');
+
+    d.querySelector('[data-company-tab="leaving"]').click();
+    await until(() => d.getElementById('ops-title').textContent === '员工离职' && articles().length === 2);
+    assert.equal(d.getElementById('ops-thresholds').querySelectorAll('input').length, 0);
+    assert.match(d.getElementById('ops-explanation').textContent, /has left the company/);
+    assert.equal(d.getElementById('ops-notification-link').getAttribute('href'), '/notifications/#company-leaving-notifications');
     assert.equal(history().querySelector('.ops-pager-size select').value, '20');
   } finally { w.close(); }
 });

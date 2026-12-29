@@ -1,5 +1,5 @@
 // Same account-list interaction for each company business; keep independent settings.
-[['salary','扣工资'],['training','员工训练'],['stock','库存']].forEach(([kind,name]) => {
+[['salary','扣工资'],['training','员工训练'],['stock','库存'],['leaving','员工离职']].forEach(([kind,name]) => {
   const host=document.getElementById('company-'+kind+'-notifications');
   if(!host)return;
   let state,busy=false;

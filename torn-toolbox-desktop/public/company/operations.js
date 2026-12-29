@@ -1,9 +1,9 @@
 (() => {
-  const $ = id => document.getElementById(id), names = { salary: '扣工资', training: '员工训练', stock: '库存' };
-  const fields = { salary: [['days','离线超过（天）',0,3650]], training: [['hours','提前提醒（小时）',0,24]], stock: [['low','库存下限（%）',0,100],['high','库存上限（%）',0,100]] };
-  const explanations = { salary: '员工 last action 距今超过所设天数时提醒；同一次离线只提醒一次。', training: '按 18:00 TCT 结算、每日新增次数等于星级计算，超过 20 次上限时提前提醒。例如 9★、12/20，预计溢出 1 次。每个结算日提醒一次，额外 Trainer 加成未计入。', stock: '总现货库存 ÷ 仓库容量；低于下限或高于上限时提醒。持续越界时每天（北京时间自然日）提醒一次，同一自然日同一方向只提醒一次，恢复正常后仍需等次日才会再次提醒；无库存的服务型公司不触发。' };
+  const $ = id => document.getElementById(id), names = { salary: '扣工资', training: '员工训练', stock: '库存', leaving: '员工离职' };
+  const fields = { salary: [['days','离线超过（天）',0,3650]], training: [['hours','提前提醒（小时）',0,24]], stock: [['low','库存下限（%）',0,100],['high','库存上限（%）',0,100]], leaving: [] };
+  const explanations = { salary: '员工 last action 距今超过所设天数时提醒；同一次离线只提醒一次。', training: '按 18:00 TCT 结算、每日新增次数等于星级计算，超过 20 次上限时提前提醒。例如 9★、12/20，预计溢出 1 次。每个结算日提醒一次，额外 Trainer 加成未计入。', stock: '总现货库存 ÷ 仓库容量；低于下限或高于上限时提醒。持续越界时每天（北京时间自然日）提醒一次，同一自然日同一方向只提醒一次，恢复正常后仍需等次日才会再次提醒；无库存的服务型公司不触发。', leaving: '监控公司最近动态中的“has left the company”与“has been fired from the company”。首次启用仅把现有动态记为基线，不重放历史；之后出现新的员工离开消息即按账号通知目标提醒。' };
   const HISTORY_PAGE_SIZES = [10, 20, 50];
-  const historyPages = { salary: 1, training: 1, stock: 1 };
+  const historyPages = { salary: 1, training: 1, stock: 1, leaving: 1 };
   let historyPageSize = 10;
   let state, tab = 'application', dirty = false, loading = false;
   async function api(path, method='GET', body) { const r = await fetch('/api/torn-company-alerts/' + path, { method, credentials:'same-origin', ...(body ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {}) }); const d = await r.json(); if(!r.ok || !d.ok) throw Error(d.error || '读取失败'); return d; }
