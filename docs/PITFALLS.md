@@ -1079,3 +1079,13 @@ VALUES
 1. 以旧换新要按「新机原价入账（实付 + 旧机折价）+ 旧机残值回收记收入/回收 + 旧机折旧扣残值」三件套处理，并做三方守恒校验：**账本净支出 = 折旧总额 = 实际现金支出**；只改其中一两项会少计或多计折价金额。
 2. 抵扣折旧基数与确认残值收入不要同时用于同一笔残值而不核对守恒关系：折旧基数按净残值扣减是为了不让旧机重复折旧，新机必须按含折价的原价折旧，残值收入用于把新机多记的支出在账面上对冲回实付。
 3. 中间方案也是用户口头确认口径时容易出现的「只调一边」错误；若用户说「帐要平」「残值记收入」，必须把收入端、支出端、折旧端三处账都算一遍再落库。
+
+## 2026-12-29 · 粘性日期合计条套半透明 hover-bg + backdrop-filter，日夜间都看不清
+
+**现象**：记账明细列表按日期分组的合计条（如 `2026-01-01 星期四 · CNY 收入 ¥2,000.00 净支出 ¥0.00 结余 ¥2,000.00`）在日间和夜间都发灰、文字与滚动经过的账单混在一起，顶部吸顶时尤其糊；用户反馈「月度合计看不清」。
+
+**根因**：`portal/public/bookkeeping/style.css` 中 `.bk-day` 复用了 hover 背景 `var(--hover-bg)`（暗色 `rgba(148,163,184,.08)`、亮色 `rgba(15,23,42,.05)`），又加了 `backdrop-filter: blur(10px)`；文字用 `var(--muted)`（暗色 `#64748b`、亮色 `#6b7280`），12px 小字对比度不足。半透明背景让底下账单文字透出，blur 又把透出的内容糊化。顶部浮动 `.bk-period-dock` 的 `var(--surface-glass)` + `blur(16px)` 有同样问题。
+
+**修复**：`.bk-day` 改为不透明 `background:var(--surface-2)` + `border:1px solid var(--border)` + `color:var(--text-secondary)`，日期 `.bk-day-date` 用 `var(--text-primary)` 加粗；sticky 规则去掉 `backdrop-filter` 改 `box-shadow:var(--shadow-sm)`。`.bk-period-dock` 同样改为不透明 `var(--surface-2)` + `color:var(--text-primary)` 并去掉 blur。bump `index.html` 中 `style.css?v=day-totals-legible-20261229`，并在 `portal/src/bookkeeping-details.test.js` 加样式回归测试。提交 `9645aff`，真实浏览器日间/夜间及吸顶截图确认清晰。
+
+**教训**：粘性吸顶条（sticky）绝不要复用 `var(--hover-bg)` 这类极淡半透明色或叠 `backdrop-filter`——它必然与下方滚动内容叠加；吸顶容器用不透明的 `var(--surface-2)` / `var(--card)` + 明确边框或阴影，文字至少用 `var(--text-secondary)`，关键标签用 `var(--text-primary)`，并同时在日间/夜间与吸顶状态截图核验。
