@@ -1012,3 +1012,19 @@ ssh navigation 'pm2 env 5 2>/dev/null | awk -F": " "/^[A-Z_]+: /{print \$1\"=\"\
 2. Postgres 的 `bigint` 列映射为 JS 字符串，布尔标记一律用 `Number(v) === 1`，禁止 `!!v`；涉及双后端的字段要同时核对 SQLite 与 Postgres 两套 store 映射。
 3. 改记账页静态结构前先检查 `portal/src/client/bookkeeping-app-view.ts` 与 `epoch` 缓存链；页面验证必须看 Vue 挂载后的实际 DOM（如 `document.getElementById('depreciation-chart')`），不能只凭 curl 返回的 HTML 或页面初次加载瞬间判断。
 4. 用独立浏览器 + 临时会话验证生产时，可用 `createSessionCookie('usr_admin', config.auth.sessionSecret)` 生成 cookie，通过 `agent-browser cookies set portal_session <value> --url https://saoyu.fun` 注入，避免依赖用户本机 Chrome 的缓存态。
+
+## 2026-12-29 · 记账折旧残值：显示器归属修正、`docker exec` 缺 `-i` 与逐笔残值口径
+
+**现象 / 根因**：
+1. 折旧标记上线后把「闲鱼 27寸显示器 ¥351.01」误配到 2025-09-09 淘宝显示器（¥531.44）并把 2025-10-14 京东显示器（¥596.77）移出清单；用户澄清：**回收卖出的是淘宝显示器，仍在用的是京东显示器**。两笔都应计入折旧，淘宝那笔按净残值 `531.44 − 351.01 = 180.43` 摊销、截止日 2026-03-02。
+2. 通过 SSH + heredoc 给 `docker exec` 喂 SQL 时漏了 `-i`，`docker exec navigation-postgres-postgres-1 psql ... <<SQL` 直接返回空输出、退出码 0，UPDATE 实际没执行；`psql` 没报错是因为根本没连上 stdin。
+3. 以旧换新与二手回收两种残值处理无法用同一个全局开关表达：天选按用户确认的实付口径（不扣残值），显示器需要按回收残值抵扣；最终确定为 `bookkeeping_entries` 增加第 4 列 `depreciation_residual bigint`（分，可空），折旧基数 = `amount − refund − residual`。
+
+**修复**：
+- `shared/db/postgres/006-bookkeeping-depreciation.sql` 追加 `ADD COLUMN IF NOT EXISTS depreciation_residual bigint`；`portal/src/bookkeeping-depreciation.js` 的 `normalizeDepreciation` 校验残值非负且不超过实付，`depreciationSummary` 扣减残值并输出 `residualTotal` 与逐笔 `residual`；SQLite/PG 两套 store 同步透传，前端表单、详情、统计卡片加残值输入与展示。
+- 生产数据：淘宝显示器 `0e4c55d4124896460fa17fe04dcbaa2c` → `depreciation_end_date=2026-03-02, depreciation_residual=35101`；京东显示器 `d68b69ca2be22f7bd928ef8171bf56a8` → `depreciable=1, depreciation_end_date=NULL, depreciation_residual=NULL`，共 15 笔（13 在用 / 2 已处置）。
+
+**教训**：
+1. 通过 SSH 管道给容器内命令喂输入必须加 `docker exec -i`，否则命令静默跳过；写入后用同一条命令 `SELECT` 回显核对受影响行数，不要只看退出码。
+2. 混合处置口径（以旧换新实付 vs 回收净残值）必须落到逐条字段，别用全局规则；新增涉及金额的折旧字段要同步 001 基线、006 迁移、SQLite/PG store、API 映射、前端表单/详情/统计与单测。
+3. 同品类回收配对（显示器）应先向用户确认具体是哪一笔购买，不要凭「时间最接近」自行替换清单。
