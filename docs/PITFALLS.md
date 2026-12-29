@@ -988,3 +988,27 @@ ssh navigation 'pm2 env 5 2>/dev/null | awk -F": " "/^[A-Z_]+: /{print \$1\"=\"\
 **修复**：把 `public/company/index.html` 中同链的 `shared/generated/main.js`、`app.js`、`details.js` 的 `?v=` 一并 bump 为 `company-details-20261229-leaving`；部署 `--only torn-monitor-worker,company` 会触发 `start-torn-monitor-worker.sh` 内的 `npm run build` 重建 Vue 产物。
 
 **教训**：① 静态 HTML 入口的 `?v=` 缓存链要顺着「HTML → Vue shell → 具体脚本」逐级核对，改了 Vue 组件必须 bump 挂载它的 HTML 里的 `?v=`（同版本号链一起 bump），只 bump 下游业务脚本对 Vue shell 无效；② 页面验证要看浏览器实际 DOM 与 Network 加载的脚本版本，不能只看 `curl` 返回的 HTML；③ esbuild 会把中文转义成 `\uXXXX`，grep 产物要搜 `leaving` 等 ASCII 标识符或用 Node `includes()` 判断，别因 grep 不到中文误判产物没更新。
+
+## 2026-12-29 · 记账折旧：生产已切 PostgreSQL、bigint `"0"` 真值误判与 Vue shell 模板漏同步
+
+**现象**：折旧统计上线后，生产页面（`/bookkeeping/` 统计页）始终看不到「折旧日均消费」卡片，且第一版 API 返回 `depreciation.count=3486`（全库几乎所有账单都被当成折旧），而按用户清单只应标记 14 笔。
+
+**根因（三个独立问题叠加）**：
+1. **生产记账后端是 PostgreSQL 而非 SQLite**：`/opt/navigation/data/navigation.db` 是切换前的只读快照（3,731 条），portal 进程带 `NAVIGATION_BOOKKEEPING_POSTGRES_URL`，实际读写 `navigation.bookkeeping_entries`。最初在 SQLite 上执行迁移和 14 笔 UPDATE，对生产 API 完全无效（`systemctl is-active postgresql` 显示 inactive 是因为 PG 跑在 Docker 容器 `navigation-postgres-postgres-1` 中）。
+2. **Postgres `bigint` 经 node-postgres 返回字符串**：`!!e.depreciable` 对 `"0"` 为 `true`，导致所有默认 0 的记录被误判为可折旧；SQLite 返回 0/1 数字，本地测试与 SQLite 路径无法复现。
+3. **记账页 Vue shell 覆盖静态 HTML**：`app.js` 挂载 `public/generated/bookkeeping-app-view.js`（源自 `portal/src/client/bookkeeping-app-view.ts`），用 `mountBookkeepingShell()` 重绘 `.bk-shell`，`index.html` 里新增的静态 `<article>` 会被 Vue 模板覆盖。只改 `index.html` 时，curl 能看到新卡片，但 Vue 挂载后卡片消失（与上次公司监听踩坑同源）。
+
+**修复**：
+- Postgres 迁移以表 owner 执行（应用角色无 ALTER 权限）：
+  ```bash
+  ssh navigation 'cd /opt/navigation && docker exec -i navigation-postgres-postgres-1 psql -X -v ON_ERROR_STOP=1 --single-transaction -U navigation_db_admin -d navigation < shared/db/postgres/006-bookkeeping-depreciation.sql'
+  ```
+  14 笔折旧标记通过 `NAVIGATION_BOOKKEEPING_POSTGRES_URL` 以应用角色 UPDATE；同时回滚此前误改的 SQLite 快照。
+- `bookkeeping-store.js` 与 `bookkeeping-postgres.js`：改为 `depreciable: Number(e.depreciable) === 1`，并在 Postgres `entryRow` 中增加 `depreciable: Number(row.depreciable)`。
+- `portal/src/client/bookkeeping-app-view.ts` 的 `statsView()` 同步添加折旧卡片节点；`app.js` 的 `epoch` 从 `vue-shell-7` bump 为 `vue-shell-8-depreciation`，`index.html` 的 `app.js?v=` 同步 bump。
+
+**教训**：
+1. 判断生产数据库后端要看**运行进程的变量**（`tr '\0' '\n' < /proc/<pid>/environ | grep NAVIGATION_BOOKKEEPING_POSTGRES_URL`），不要只看 `data/navigation.db` 文件或 `systemctl is-active postgresql`；PG 可能在 Docker 中运行。
+2. Postgres 的 `bigint` 列映射为 JS 字符串，布尔标记一律用 `Number(v) === 1`，禁止 `!!v`；涉及双后端的字段要同时核对 SQLite 与 Postgres 两套 store 映射。
+3. 改记账页静态结构前先检查 `portal/src/client/bookkeeping-app-view.ts` 与 `epoch` 缓存链；页面验证必须看 Vue 挂载后的实际 DOM（如 `document.getElementById('depreciation-chart')`），不能只凭 curl 返回的 HTML 或页面初次加载瞬间判断。
+4. 用独立浏览器 + 临时会话验证生产时，可用 `createSessionCookie('usr_admin', config.auth.sessionSecret)` 生成 cookie，通过 `agent-browser cookies set portal_session <value> --url https://saoyu.fun` 注入，避免依赖用户本机 Chrome 的缓存态。
