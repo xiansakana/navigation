@@ -978,3 +978,13 @@ ssh navigation 'pm2 env 5 2>/dev/null | awk -F": " "/^[A-Z_]+: /{print \$1\"=\"\
 1. 同一份任务元数据会同时发往多个网盘，入口校验必须按**最严格Provider**的字符集做规范化，不能因为某一个网盘接受就放行（`uploadTitle` 与 `normalizeFileName` 两套口径是最典型的漏点）。
 2. 修「新任务校验」时别忘了**已落盘的历史失败任务**：重试路径若直接读 `job.json`，不会重新经过 API 入口校验，必须在 worker 执行前再清洗一次并持久化。
 3. 用真实 API 探针验证 errno 时，参数要按真实客户端完整构造（如百度 precreate 的 `block_list` 数量必须匹配 `size/4MiB`），否则 errno 2 会掩盖真正的字符校验结论。
+
+## 2026-12-29 · 公司监听 Vue shell 的 `?v=` 缓存链漏 bump，页面仍显示旧 Tab
+
+**现象**：员工离职提醒上线后，服务器 `/torn-toolbox/company/` 已是新版 HTML（含「员工离职」按钮，`operations.js?v=alerts-leaving-20261229` 也是新版），但真实浏览器打开页面仍显示旧 subtitle 和 5 个 Tab，看不到「员工离职」，强制刷新也无效。
+
+**根因**：`torn-toolbox-desktop/public/company/index.html` 挂载了 Vue shell `shared/generated/main.js?v=company-details-20261210-3-2`（由 `public/vue/CompanyApp.vue` 构建到 `public/generated/main.js`，经 `server-common.js` 的 `/shared/generated/main.js` 映射提供）。`CompanyApp.vue` 已改并重建产物，但该 `<script>` 的 `?v=` 未 bump，浏览器继续用缓存的旧 Vue shell 覆盖 DOM；`operations.js` 版本号更新对此无效。
+
+**修复**：把 `public/company/index.html` 中同链的 `shared/generated/main.js`、`app.js`、`details.js` 的 `?v=` 一并 bump 为 `company-details-20261229-leaving`；部署 `--only torn-monitor-worker,company` 会触发 `start-torn-monitor-worker.sh` 内的 `npm run build` 重建 Vue 产物。
+
+**教训**：① 静态 HTML 入口的 `?v=` 缓存链要顺着「HTML → Vue shell → 具体脚本」逐级核对，改了 Vue 组件必须 bump 挂载它的 HTML 里的 `?v=`（同版本号链一起 bump），只 bump 下游业务脚本对 Vue shell 无效；② 页面验证要看浏览器实际 DOM 与 Network 加载的脚本版本，不能只看 `curl` 返回的 HTML；③ esbuild 会把中文转义成 `\uXXXX`，grep 产物要搜 `leaving` 等 ASCII 标识符或用 Node `includes()` 判断，别因 grep 不到中文误判产物没更新。
