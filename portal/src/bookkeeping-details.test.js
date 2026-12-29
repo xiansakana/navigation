@@ -300,3 +300,19 @@ test('仅薪资 checkbox sits after reset, drives salaryOnly requests and URL, a
     assert.equal(box.checked,false);
   } finally {f.dom.window.close();}
 });
+
+test('sticky day totals use opaque surfaces for legibility in both themes',()=>{
+  const css=fs.readFileSync(new URL('../public/bookkeeping/style.css',import.meta.url),'utf8');
+  const lines=css.split('\n');
+  const dayRule=lines.find(line=>line.includes('.bk-day { color:'));
+  assert.ok(dayRule);
+  assert.match(dayRule,/background:var\(--surface-2\)/);
+  assert.match(dayRule,/color:var\(--text-secondary\)/);
+  assert.doesNotMatch(dayRule,/--hover-bg/);
+  const stickyRule=lines.find(line=>line.startsWith('.bk-day { border-radius:'));
+  assert.ok(stickyRule);
+  assert.doesNotMatch(stickyRule,/backdrop-filter/);
+  const dockRule=lines.find(line=>line.startsWith('.bk-period-dock {'));
+  assert.ok(dockRule);
+  assert.doesNotMatch(dockRule,/backdrop-filter/);
+});
