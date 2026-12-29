@@ -301,6 +301,11 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
       ]),
       h('div', { id: 'weekday-chart' })
     ]),
+    h('article', { class: 'bk-panel bk-analysis-panel' }, [
+      h('h2', null, '折旧日均消费'),
+      h('p', { class: 'bk-muted' }, '独立统计项，仅汇总勾选「计入折旧」的账单；勾选即表示仍在用，未填年限按购买日到截止日/今天摊完，以旧换新或卖出可填截止日停止摊销。不改变收支、星期、分类和资产统计。'),
+      h('div', { id: 'depreciation-chart' })
+    ]),
     h('div', { class: 'bk-two-col' }, [
       h('article', { class: 'bk-panel', id: 'trend-panel' }, [
         h('h2', { id: 'trend-title' }, '每日收支'),
