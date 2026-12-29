@@ -284,7 +284,7 @@ function initializeBookkeepingStore(db) {
       accountId: e.account_id, toAccountId: e.to_account_id, toAmount: e.to_amount == null ? null : e.to_amount / 100,
       accountName: e.account_name, toAccountName: e.to_account_name, note: e.note, book: e.book, tags: e.tags, location: e.location,
       refund: e.refund / 100, discount: e.discount / 100, fee: e.fee / 100, historical: !e.affects_balance,
-      depreciable: !!e.depreciable, depreciationDays: e.depreciation_days == null ? null : Number(e.depreciation_days),
+      depreciable: Number(e.depreciable) === 1, depreciationDays: e.depreciation_days == null ? null : Number(e.depreciation_days),
       depreciationEndDate: e.depreciation_end_date || null,
       ...(e.refund_posted_at ? {refundPostedAt: e.refund_posted_at} : {}),
       ...(e.source_key && e.raw && JSON.parse(e.raw).reviewedBalance === 'history' ? { reviewedHistory: true } : {}),
