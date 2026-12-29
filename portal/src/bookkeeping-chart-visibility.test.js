@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-function fixture() {
+function fixture({ canEdit = true } = {}) {
   const dom=new JSDOM(fs.readFileSync(new URL('../public/bookkeeping/index.html',import.meta.url),'utf8'),{runScripts:'outside-only'}),w=dom.window;
   const $=id=>w.document.getElementById(id),drills=[];
   const state={analysis:{billing:{missingCurrencies:[],granularity:'day',points:[
@@ -14,7 +14,10 @@ function fixture() {
     {weekday:3,label:'周三',expense:5,count:1,share:0.05},{weekday:4,label:'周四',expense:4,count:1,share:0.04},
     {weekday:5,label:'周五',expense:11,count:2,share:0.11},{weekday:6,label:'周六',expense:20,count:2,share:0.2},
     {weekday:7,label:'周日',expense:18,count:2,share:0.18}
-  ],total:99,peak:{weekday:1,label:'周一',share:0.23},workdayDays:9,weekendDays:4,workdayAvg:12.2,weekendAvg:19,threshold:0,ignored:0},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
+  ],total:99,peak:{weekday:1,label:'周一',share:0.23},workdayDays:9,weekendDays:4,workdayAvg:12.2,weekendAvg:19,threshold:0,ignored:0},depreciation:{count:2,activeCount:1,disposedCount:1,assetTotal:300,residualTotal:0,rangeStart:'2026-09-01',rangeEnd:'2026-10-02',calendarDays:32,activeDays:32,total:300,dailyAverage:9.38,activeDailyAverage:9.38,missingCurrencies:[],items:[
+    {id:'e1',date:'2026-10-01',note:'键盘',currency:'CNY',amount:200,residual:0,daily:10,days:20,endDate:null,rangeAmount:200,active:true},
+    {id:'e2',date:'2026-10-02',note:'耳机',currency:'CNY',amount:100,residual:0,daily:5,days:20,endDate:'2026-10-21',rangeAmount:100,active:false}
+  ],note:'独立折旧统计'},insights:[],comparisonNote:'',asset:{points:[{date:'2026-09-30',currency:'CNY',balance:500},{date:'2026-10-02',currency:'CNY',balance:600}],historyMode:'hybrid',missingCurrencies:[],note:''}}};
   w.HTMLElement.prototype.scrollIntoView=function(){};
   w.eval(fs.readFileSync(new URL('../public/bookkeeping/candles.js',import.meta.url),'utf8'));
   w.__chartCalls=[];
@@ -31,15 +34,15 @@ function fixture() {
   w.eval(fs.readFileSync(new URL('../public/bookkeeping/analysis.js',import.meta.url),'utf8'));
   const money=(amount,currency)=>currency+' '+amount.toFixed(2);
   const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  const loads=[], savedWeekdays=[];
-  const controller=w.createBookkeepingAnalysis({$,esc,money,m:(a,c)=>'<span data-money>'+money(a,c)+'</span>',can:()=>true,load(){loads.push('load');},tab:name=>drills.push(name),getState:()=>state,periods:{focusDate:data=>drills.push(data),restore(){}},saveWeekday:value=>savedWeekdays.push({...value})});
+  const loads=[], savedWeekdays=[], edited=[];
+  const controller=w.createBookkeepingAnalysis({$,esc,money,m:(a,c)=>'<span data-money>'+money(a,c)+'</span>',can:p=>p==='entries:edit'?canEdit:true,load(){loads.push('load');},tab:name=>drills.push(name),getState:()=>state,periods:{focusDate:data=>drills.push(data),restore(){}},saveWeekday:value=>savedWeekdays.push({...value}),openDepreciationEditor:id=>edited.push(id)});
   controller.render();
   // The page now defaults to candlesticks; these cases cover the line view, so
   // switch once here and keep every later render in that mode.
   w.document.querySelector('[data-chart-mode="line"]').click();
   const button=key=>$('billing-charts').querySelector('[data-billing-series="'+key+'"]');
   const toggle=key=>button(key).click();
-  return {dom,w,$,state,controller,button,toggle,drills,loads,savedWeekdays};
+  return {dom,w,$,state,controller,button,toggle,drills,loads,savedWeekdays,edited};
 }
 
 test('legend toggles drive the shared chart payload', () => {
@@ -143,6 +146,28 @@ test('weekday large-expense toggle and threshold persist and hydrate from prefer
     assert.equal(ignore.checked, false);
     assert.equal(threshold.value, '1000');
     assert.deepEqual(f.savedWeekdays.at(-1), { ignore: false, threshold: null });
+  } finally { f.dom.window.close(); }
+});
+
+test('depreciation detail rows expose direct edit and keep the details panel open', () => {
+  const f = fixture();
+  try {
+    const host = f.$('depreciation-chart');
+    assert.equal(host.querySelectorAll('[data-depreciation-edit]').length, 2);
+    assert.match(host.textContent, /点击明细行的「编辑」可直接修改该笔折旧设置/);
+    host.querySelector('.bk-depreciation-details').open = true;
+    host.querySelector('[data-depreciation-edit="e2"]').click();
+    assert.deepEqual(f.edited, ['e2']);
+    f.controller.render();
+    assert.equal(f.$('depreciation-chart').querySelector('.bk-depreciation-details').open, true);
+  } finally { f.dom.window.close(); }
+});
+
+test('read-only users do not see the depreciation edit buttons', () => {
+  const f = fixture({ canEdit: false });
+  try {
+    assert.equal(f.$('depreciation-chart').querySelectorAll('[data-depreciation-edit]').length, 0);
+    assert.doesNotMatch(f.$('depreciation-chart').textContent, /点击明细行的「编辑」/);
   } finally { f.dom.window.close(); }
 });
 

@@ -278,7 +278,13 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
   const periodDock = window.createBookkeepingPeriodDock({ $, can });
   const accountScope = window.createBookkeepingScope({$,esc,can,write,load,capturePosition:()=>periodDock.capturePosition()});
   const analysis = window.createBookkeepingAnalysis({ $, esc, m, money, can, load, tab, getState:()=>state, periods,
-    saveWeekday: value => { weekdaySave = weekdaySave.then(() => saveWeekdayPreference(value)).catch(e => { showError('星期消费筛选保存失败：' + e.message + (e.requestId ? '（请求编号 ' + e.requestId + '）' : '')); }); } });
+    saveWeekday: value => { weekdaySave = weekdaySave.then(() => saveWeekdayPreference(value)).catch(e => { showError('星期消费筛选保存失败：' + e.message + (e.requestId ? '（请求编号 ' + e.requestId + '）' : '')); }); },
+    openDepreciationEditor: async id => {
+      try {
+        const entry = state?.entries?.find(e => e.id === id) || (await api('/entries/' + encodeURIComponent(id))).entry;
+        if (entry) openEditor('entry', entry, 'depreciation');
+      } catch (e) { showError('打开折旧设置失败：' + e.message); }
+    } });
   const management = window.createBookkeepingManagement({ $, esc, can, api, write, load, field, select, options, getState:()=>state, openEditor });
   const details = window.createBookkeepingDetails({ $, esc, m, can, api, getState:()=>state, getAccountId:()=>$('account').value, tab, openEditor, copyEntry, remove:removeEntry });
   const entryList = createBookkeepingEntryList({ $, esc, m, money, can, mountEntries: viewModule.mountBookkeepingEntries, getState:()=>state, openEditor, copyEntry, removeEntry, openDetails:details.open });

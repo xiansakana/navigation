@@ -238,4 +238,6 @@ html[data-theme="light"] .bk-transfer { color: #b45309; }
 .bk-depreciation-details th, .bk-depreciation-details td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .bk-depreciation-details th { color: var(--muted); font-weight: 600; }
 .bk-depreciation-details td:nth-child(2) { white-space: normal; }
+.bk-depreciation-details .bk-depreciation-edit { font-size: 13px; }
+.bk-depreciation-details .bk-depreciation-edit:hover { text-decoration: underline; }
 }
