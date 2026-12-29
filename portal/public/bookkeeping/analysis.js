@@ -198,9 +198,21 @@
         }).join('')+'</div>'
         +'<div class="bk-weekday-averages"><span>工作日日均: '+m(weekday.workdayAvg,'CNY')+'（'+weekday.workdayDays+' 天）</span><span>周末日均: '+m(weekday.weekendAvg,'CNY')+'（'+weekday.weekendDays+' 天）</span></div></div>';
     }
+    function renderDepreciation() {
+      const host=$('depreciation-chart');if(!host)return;
+      const d=getState()?.analysis?.depreciation;
+      if(!d||!d.count){host.innerHTML='<p class="bk-empty">暂无勾选折旧的账单。编辑账单并勾选「计入折旧统计（仍在用）」后显示。</p>';return;}
+      if(d.missingCurrencies.length){host.innerHTML='<p class="bk-empty">缺少 '+esc(d.missingCurrencies.join('、'))+' 历史汇率，暂不能汇总 CNY 折旧。</p>';return;}
+      const rows=d.items.map(item=>'<tr><td>'+esc(item.date)+'</td><td>'+esc(item.note)+'</td><td>'+money(item.amount,item.currency)+'</td><td>'+money(item.daily,'CNY')+'/天</td><td>'+item.days+' 天</td><td>'+esc(item.endDate||'仍在用')+'</td><td>'+money(item.rangeAmount,'CNY')+'</td></tr>').join('');
+      host.innerHTML='<div class="bk-depreciation-summary">'
+        +'<p>纳入 <strong>'+d.count+'</strong> 笔（仍在用 '+d.activeCount+' · 已处置 '+d.disposedCount+'），折旧资产原值 '+money(d.assetTotal,'CNY')+'。</p>'
+        +'<p>区间 '+esc(d.rangeStart)+' ~ '+esc(d.rangeEnd)+'（自然 '+d.calendarDays+' 天，实际计入 '+d.activeDays+' 天）：折旧总额 '+money(d.total,'CNY')+'，<strong>日均 '+money(d.dailyAverage,'CNY')+'</strong>；当前在用日均 '+money(d.activeDailyAverage,'CNY')+'。</p>'
+        +'</div><details class="bk-depreciation-details"><summary>查看 '+d.count+' 笔折旧明细</summary><div class="bk-table-wrap"><table><thead><tr><th>购买日</th><th>备注</th><th>实付</th><th>日折旧</th><th>摊销天数</th><th>截止日</th><th>本区间折旧</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>'
+        +'<p class="bk-muted">'+esc(d.note)+'</p>';
+    }
     function render() {
-      const analysis=getState()?.analysis;if(!analysis){for(const id of ['spending-insights','billing-charts','weekday-chart','asset-overview-charts'])$(id).innerHTML='';$('asset-overview').classList.add('hidden');return;}
-      renderBilling();renderWeekday();
+      const analysis=getState()?.analysis;if(!analysis){for(const id of ['spending-insights','billing-charts','weekday-chart','depreciation-chart','asset-overview-charts'])$(id).innerHTML='';$('asset-overview').classList.add('hidden');return;}
+      renderBilling();renderWeekday();renderDepreciation();
       $('spending-insights').innerHTML=analysis.insights.map(i=>'<section class="bk-insight"><h3>'+esc(i.currency)+' · '+i.count+' 笔账单</h3><p>收入 '+m(i.income,i.currency)+'，净支出 '+m(i.expense,i.currency)+'，结余 '+m(i.net,i.currency)+'。</p>'+(i.topCategory?'<p>最大支出分类 <button class="bk-text-button"'+attr({category:i.topCategory.category,currency:$('currency').value,flow:'expense'})+'>'+esc(i.topCategory.category)+' →</button> '+m(i.topCategory.amount,i.currency)+'，占正向分类支出的 <span data-money>'+(i.share*100).toFixed(1)+'%</span>。</p>':'')+(i.comparison?'<p>较 '+esc(i.comparison.month)+' '+(i.comparison.change>=0?'增长':'下降')+' <span data-money>'+Math.abs(i.comparison.change*100).toFixed(1)+'%</span>。</p>':'')+'<ul>'+i.suggestions.map(s=>'<li>'+suggestion(s,i.currency)+'</li>').join('')+'</ul></section>').join('')+'<p class="bk-muted">'+esc(analysis.comparisonNote)+' 分类建议基于当前记录，未设置预算时不推测你的收入或消费能力。</p>';
       renderAsset();
     }

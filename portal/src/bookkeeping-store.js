@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { SOCIAL_ACCOUNT_GROUP, RECHARGE_ACCOUNT_GROUP, SALARY_CATEGORIES, isSalaryOnly } from './bookkeeping-scope.js';
 import { decorateInvestmentBalances, assertUnboundLedgerAccount, investmentRows } from '../../shared/investment-accounts.js';
 import { createBookkeepingCatalog, categoryKind } from './bookkeeping-catalog.js';
+import { normalizeDepreciation } from './bookkeeping-depreciation.js';
 import { connectionStore } from './connection-store.js';
 
 export const ENTRY_TYPES = ['支出', '收入', '转账', '还款', '借出', '收回', '退款入账', '已报销', '报销入账', '余额调整'];
@@ -65,6 +66,10 @@ function initializeBookkeepingStore(db) {
     if (!columns.has(column)) db.exec('ALTER TABLE bookkeeping_accounts ADD COLUMN ' + column + ' ' + definition);
   }
   if (!columns.has('account_type')) db.prepare("UPDATE bookkeeping_accounts SET account_type='信用卡' WHERE group_name LIKE '%信用%'").run();
+  const entryColumns = new Set(db.prepare('PRAGMA table_info(bookkeeping_entries)').all().map(c => c.name));
+  for (const [column, definition] of [['depreciable', 'INTEGER NOT NULL DEFAULT 0'], ['depreciation_days', 'INTEGER'], ['depreciation_end_date', 'TEXT']]) {
+    if (!entryColumns.has(column)) db.exec('ALTER TABLE bookkeeping_entries ADD COLUMN ' + column + ' ' + definition);
+  }
   const catalog = createBookkeepingCatalog(db);
   const selectBalanceEntries = db.prepare(`SELECT type,account_id,to_account_id,amount,to_amount,fee
     FROM bookkeeping_entries WHERE user_id = ? AND affects_balance = 1`);
@@ -155,18 +160,21 @@ function initializeBookkeepingStore(db) {
       } else if (receipt !== null) toAmount = receipt;
       else if (!historical) fail('跨币种转账须填写到账金额');
     }
-    return { date: entryDate(input.date), type, amount, currency: c, category: text(input.category || (transfer ? type : '其他')),
+    const date = entryDate(input.date);
+    return { date, type, amount, currency: c, category: text(input.category || (transfer ? type : '其他')),
       subcategory: text(input.subcategory), accountId: from?.id || null, toAccountId: to?.id || null, toAmount,
       note: text(input.note, 5000), book: text(input.book || '个人账本'), tags: text(input.tags, 1000), location: text(input.location, 1000),
-      refund: nonnegative(input.refund), discount: nonnegative(input.discount), fee };
+      refund: nonnegative(input.refund), discount: nonnegative(input.discount), fee,
+      ...normalizeDepreciation(input, date, type) };
   }
   function insertEntry(userId, e, opts = {}) {
     const eid = opts.id || id();
     db.prepare(`INSERT INTO bookkeeping_entries (id,user_id,date,type,amount,currency,category,subcategory,account_id,to_account_id,to_amount,
-      note,book,tags,location,refund,discount,fee,affects_balance,source_key,raw,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      note,book,tags,location,refund,discount,fee,affects_balance,source_key,raw,created_at,depreciable,depreciation_days,depreciation_end_date)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       eid, userId, e.date, e.type, e.amount, e.currency, e.category, e.subcategory, e.accountId, e.toAccountId, e.toAmount,
       e.note, e.book, e.tags, e.location, e.refund, e.discount, e.fee, opts.historical ? 0 : 1, opts.sourceKey || null,
-      opts.raw ? JSON.stringify(opts.raw) : null, new Date().toISOString());
+      opts.raw ? JSON.stringify(opts.raw) : null, new Date().toISOString(), e.depreciable ? 1 : 0, e.depreciationDays ?? null, e.depreciationEndDate ?? null);
     catalog.ensureCategory(userId, categoryKind(e.type), e.category, e.subcategory);
     return eid;
   }
@@ -276,6 +284,8 @@ function initializeBookkeepingStore(db) {
       accountId: e.account_id, toAccountId: e.to_account_id, toAmount: e.to_amount == null ? null : e.to_amount / 100,
       accountName: e.account_name, toAccountName: e.to_account_name, note: e.note, book: e.book, tags: e.tags, location: e.location,
       refund: e.refund / 100, discount: e.discount / 100, fee: e.fee / 100, historical: !e.affects_balance,
+      depreciable: !!e.depreciable, depreciationDays: e.depreciation_days == null ? null : Number(e.depreciation_days),
+      depreciationEndDate: e.depreciation_end_date || null,
       ...(e.refund_posted_at ? {refundPostedAt: e.refund_posted_at} : {}),
       ...(e.source_key && e.raw && JSON.parse(e.raw).reviewedBalance === 'history' ? { reviewedHistory: true } : {}),
       ...(e.type==='余额调整'?screenshotCheckpoint(e.raw):{})

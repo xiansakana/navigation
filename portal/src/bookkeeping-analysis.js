@@ -1,4 +1,5 @@
 import { isBalanceOnlyEntry, summarize, TRANSFER_TYPES } from './bookkeeping-store.js';
+import { depreciationSummary } from './bookkeeping-depreciation.js';
 const rounded = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const previousMonth = month => new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7))-2,1)).toISOString().slice(0,7);
 function totals(entries) { return summarize(entries).totals; }
@@ -138,5 +139,6 @@ export function analyzeBookkeeping(entries, allEntries, accounts, settings, filt
   }
   const asset=accounts?assetTrends(accounts,assetEntries,today,rates,filter):null;
   const weekdayThreshold=Number.isFinite(Number(filter.weekdayThreshold))&&Number(filter.weekdayThreshold)>0?Number(filter.weekdayThreshold):0;
-  return {billing:{...series(converted.entries,month,today,filter),missingCurrencies:converted.missing},weekday:converted.missing.length?null:weekdaySpending(converted.entries,weekdayThreshold),equivalentSummary:summary,insights,asset,rates,conversionNote:'账单按日期的历史参考汇率折算 CNY；非报价日或尚未发布的日期使用此前最近已发布报价日，最多回溯 14 天；筛选货币仍指原始账单币种。',comparisonNote:!month?'周、年和自定义范围不直接计算整月环比，可选择完整月份进行比较。':month===today.slice(0,7)?'本月尚未结束，不与完整上月直接比较。':filter.day||filter.flow||filter.through?'当前为穿透筛选，不计算整月环比。':'环比基于相同筛选范围的上一完整月份；缺少上月支出时不计算。'};
+  const depreciation = depreciationSummary(allEntries || assetEntries || entries, filter, today);
+  return {billing:{...series(converted.entries,month,today,filter),missingCurrencies:converted.missing},weekday:converted.missing.length?null:weekdaySpending(converted.entries,weekdayThreshold),equivalentSummary:summary,insights,asset,depreciation,rates,conversionNote:'账单按日期的历史参考汇率折算 CNY；非报价日或尚未发布的日期使用此前最近已发布报价日，最多回溯 14 天；筛选货币仍指原始账单币种。',comparisonNote:!month?'周、年和自定义范围不直接计算整月环比，可选择完整月份进行比较。':month===today.slice(0,7)?'本月尚未结束，不与完整上月直接比较。':filter.day||filter.flow||filter.through?'当前为穿透筛选，不计算整月环比。':'环比基于相同筛选范围的上一完整月份；缺少上月支出时不计算。'};
 }
