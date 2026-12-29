@@ -67,7 +67,7 @@ function initializeBookkeepingStore(db) {
   }
   if (!columns.has('account_type')) db.prepare("UPDATE bookkeeping_accounts SET account_type='信用卡' WHERE group_name LIKE '%信用%'").run();
   const entryColumns = new Set(db.prepare('PRAGMA table_info(bookkeeping_entries)').all().map(c => c.name));
-  for (const [column, definition] of [['depreciable', 'INTEGER NOT NULL DEFAULT 0'], ['depreciation_days', 'INTEGER'], ['depreciation_end_date', 'TEXT']]) {
+  for (const [column, definition] of [['depreciable', 'INTEGER NOT NULL DEFAULT 0'], ['depreciation_days', 'INTEGER'], ['depreciation_end_date', 'TEXT'], ['depreciation_residual', 'INTEGER']]) {
     if (!entryColumns.has(column)) db.exec('ALTER TABLE bookkeeping_entries ADD COLUMN ' + column + ' ' + definition);
   }
   const catalog = createBookkeepingCatalog(db);
@@ -161,20 +161,21 @@ function initializeBookkeepingStore(db) {
       else if (!historical) fail('跨币种转账须填写到账金额');
     }
     const date = entryDate(input.date);
+    const refund = nonnegative(input.refund);
     return { date, type, amount, currency: c, category: text(input.category || (transfer ? type : '其他')),
       subcategory: text(input.subcategory), accountId: from?.id || null, toAccountId: to?.id || null, toAmount,
       note: text(input.note, 5000), book: text(input.book || '个人账本'), tags: text(input.tags, 1000), location: text(input.location, 1000),
-      refund: nonnegative(input.refund), discount: nonnegative(input.discount), fee,
-      ...normalizeDepreciation(input, date, type) };
+      refund, discount: nonnegative(input.discount), fee,
+      ...normalizeDepreciation(input, date, type, amount - refund) };
   }
   function insertEntry(userId, e, opts = {}) {
     const eid = opts.id || id();
     db.prepare(`INSERT INTO bookkeeping_entries (id,user_id,date,type,amount,currency,category,subcategory,account_id,to_account_id,to_amount,
-      note,book,tags,location,refund,discount,fee,affects_balance,source_key,raw,created_at,depreciable,depreciation_days,depreciation_end_date)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      note,book,tags,location,refund,discount,fee,affects_balance,source_key,raw,created_at,depreciable,depreciation_days,depreciation_end_date,depreciation_residual)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       eid, userId, e.date, e.type, e.amount, e.currency, e.category, e.subcategory, e.accountId, e.toAccountId, e.toAmount,
       e.note, e.book, e.tags, e.location, e.refund, e.discount, e.fee, opts.historical ? 0 : 1, opts.sourceKey || null,
-      opts.raw ? JSON.stringify(opts.raw) : null, new Date().toISOString(), e.depreciable ? 1 : 0, e.depreciationDays ?? null, e.depreciationEndDate ?? null);
+      opts.raw ? JSON.stringify(opts.raw) : null, new Date().toISOString(), e.depreciable ? 1 : 0, e.depreciationDays ?? null, e.depreciationEndDate ?? null, e.depreciationResidual == null ? null : Math.round(e.depreciationResidual * 100));
     catalog.ensureCategory(userId, categoryKind(e.type), e.category, e.subcategory);
     return eid;
   }
@@ -286,6 +287,7 @@ function initializeBookkeepingStore(db) {
       refund: e.refund / 100, discount: e.discount / 100, fee: e.fee / 100, historical: !e.affects_balance,
       depreciable: Number(e.depreciable) === 1, depreciationDays: e.depreciation_days == null ? null : Number(e.depreciation_days),
       depreciationEndDate: e.depreciation_end_date || null,
+      depreciationResidual: e.depreciation_residual == null ? null : Number(e.depreciation_residual) / 100,
       ...(e.refund_posted_at ? {refundPostedAt: e.refund_posted_at} : {}),
       ...(e.source_key && e.raw && JSON.parse(e.raw).reviewedBalance === 'history' ? { reviewedHistory: true } : {}),
       ...(e.type==='余额调整'?screenshotCheckpoint(e.raw):{})

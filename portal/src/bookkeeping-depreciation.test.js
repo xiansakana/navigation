@@ -9,11 +9,14 @@ const setup = () => { const db = new Database(':memory:'); return { db, store: c
 
 test('normalizeDepreciation validates flags only for expense entries', () => {
   assert.deepEqual(normalizeDepreciation({ depreciable: '1', depreciationDays: '1095', depreciationEndDate: '2026-03-22' }, '2023-08-11T20:57:00', '支出'),
-    { depreciable: true, depreciationDays: 1095, depreciationEndDate: '2026-03-22' });
+    { depreciable: true, depreciationDays: 1095, depreciationEndDate: '2026-03-22', depreciationResidual: 0 });
   assert.deepEqual(normalizeDepreciation({ depreciable: true }, '2026-01-01T00:00:00', '已报销'),
-    { depreciable: true, depreciationDays: null, depreciationEndDate: null });
+    { depreciable: true, depreciationDays: null, depreciationEndDate: null, depreciationResidual: 0 });
   assert.deepEqual(normalizeDepreciation({ depreciable: true, depreciationDays: '30' }, '2026-01-01T00:00:00', '收入'),
-    { depreciable: false, depreciationDays: null, depreciationEndDate: null });
+    { depreciable: false, depreciationDays: null, depreciationEndDate: null, depreciationResidual: null });
+  assert.equal(normalizeDepreciation({ depreciable: true, depreciationResidual: '351.01' }, '2025-09-09T00:00:00', '支出', 53144).depreciationResidual, 351.01);
+  assert.throws(() => normalizeDepreciation({ depreciable: true, depreciationResidual: '-1' }, '2025-09-09T00:00:00', '支出'), /残值/);
+  assert.throws(() => normalizeDepreciation({ depreciable: true, depreciationResidual: '600' }, '2025-09-09T00:00:00', '支出', 53144), /残值/);
   assert.throws(() => normalizeDepreciation({ depreciable: true, depreciationDays: '0' }, '2026-01-01T00:00:00', '支出'), /使用天数/);
   assert.throws(() => normalizeDepreciation({ depreciable: true, depreciationEndDate: '2025-12-31' }, '2026-01-01T00:00:00', '支出'), /截止日/);
   assert.throws(() => normalizeDepreciation({ depreciable: true, depreciationEndDate: '2099-01-01' }, '2026-01-01T00:00:00', '支出'), /截止日/);
@@ -28,11 +31,12 @@ test('historical imported entries can opt into depreciation without touching bal
     const entry = store.entries('a').find(e => e.id === id);
     assert.equal(entry.historical, true);
     assert.equal(store.accounts('a').find(a => a.id === accountId).balance, 1000);
-    store.saveEntry('a', { ...entry, depreciable: true, depreciationDays: 365, depreciationEndDate: '2026-03-22' }, id);
+    store.saveEntry('a', { ...entry, depreciable: true, depreciationDays: 365, depreciationEndDate: '2026-03-22', depreciationResidual: 20 }, id);
     const updated = store.entries('a').find(e => e.id === id);
     assert.equal(updated.depreciable, true);
     assert.equal(updated.depreciationDays, 365);
     assert.equal(updated.depreciationEndDate, '2026-03-22');
+    assert.equal(updated.depreciationResidual, 20);
     assert.equal(store.accounts('a').find(a => a.id === accountId).balance, 1000);
     assert.equal(summarize(store.entries('a')).totals.CNY.expense, 100);
     store.saveEntry('a', { ...updated, depreciable: false }, id);
@@ -71,6 +75,16 @@ test('depreciationSummary spreads cost over holding period and intersects filter
   assert.equal(laterPurchase.activeDays, 6);
   assert.equal(laterPurchase.total, 85.71);
   assert.equal(laterPurchase.dailyAverage, 14.29);
+
+  const withResidual = depreciationSummary([{ id: 'm', date: '2025-09-09T10:00:00', type: '支出', amount: 531.44, refund: 0, currency: 'CNY', depreciable: true,
+    depreciationEndDate: '2026-03-02', depreciationResidual: 351.01 }], { start: '2025-09-09', end: '2026-03-02' }, '2026-03-02');
+  assert.equal(withResidual.assetTotal, 180.43);
+  assert.equal(withResidual.residualTotal, 351.01);
+  assert.equal(withResidual.items[0].residual, 351.01);
+  assert.equal(withResidual.items[0].days, 175);
+  assert.equal(withResidual.items[0].daily, 1.03);
+  assert.equal(withResidual.total, 180.43);
+  assert.equal(withResidual.dailyAverage, 1.03);
 });
 
 test('depreciationSummary converts foreign currency with historical rates and reports missing ones', () => {

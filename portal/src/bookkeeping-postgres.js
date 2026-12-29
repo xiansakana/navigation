@@ -174,22 +174,23 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
       else if (!historical) fail('跨币种转账须填写到账金额');
     }
     const date = entryDate(input.date);
+    const refund = nonnegative(input.refund);
     return { date, type, amount, currency: c, category: text(input.category || (transfer ? type : '其他')),
       subcategory: text(input.subcategory), accountId: from?.id || null, toAccountId: to?.id || null, toAmount,
       note: text(input.note, 5000), book: text(input.book || '个人账本'), tags: text(input.tags, 1000), location: text(input.location, 1000),
-      refund: nonnegative(input.refund), discount: nonnegative(input.discount), fee,
-      ...normalizeDepreciation(input, date, type) };
+      refund, discount: nonnegative(input.discount), fee,
+      ...normalizeDepreciation(input, date, type, amount - refund) };
   }
 
   async function insertEntry(uid, e, opts = {}, run = db) {
     const eid = opts.id || id();
     await run.query(`INSERT INTO navigation.bookkeeping_entries
       (id,user_id,date,type,amount,currency,category,subcategory,account_id,to_account_id,to_amount,
-      note,book,tags,location,refund,discount,fee,affects_balance,source_key,raw,created_at,depreciable,depreciation_days,depreciation_end_date)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
+      note,book,tags,location,refund,discount,fee,affects_balance,source_key,raw,created_at,depreciable,depreciation_days,depreciation_end_date,depreciation_residual)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
     [eid, uid, e.date, e.type, e.amount, e.currency, e.category, e.subcategory, e.accountId, e.toAccountId, e.toAmount,
       e.note, e.book, e.tags, e.location, e.refund, e.discount, e.fee, opts.historical ? 0 : 1, opts.sourceKey || null,
-      opts.raw ? JSON.stringify(opts.raw) : null, new Date().toISOString(), e.depreciable ? 1 : 0, e.depreciationDays ?? null, e.depreciationEndDate ?? null]);
+      opts.raw ? JSON.stringify(opts.raw) : null, new Date().toISOString(), e.depreciable ? 1 : 0, e.depreciationDays ?? null, e.depreciationEndDate ?? null, e.depreciationResidual == null ? null : Math.round(e.depreciationResidual * 100)]);
     await catalog.ensureCategory(uid, categoryKind(e.type), e.category, e.subcategory, run);
     return eid;
   }
@@ -314,6 +315,7 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
       refund: e.refund / 100, discount: e.discount / 100, fee: e.fee / 100, historical: !e.affects_balance,
       depreciable: Number(e.depreciable) === 1, depreciationDays: e.depreciation_days == null ? null : Number(e.depreciation_days),
       depreciationEndDate: e.depreciation_end_date || null,
+      depreciationResidual: e.depreciation_residual == null ? null : Number(e.depreciation_residual) / 100,
       ...(e.refund_posted_at ? { refundPostedAt: e.refund_posted_at } : {}),
       ...(e.source_key && e.raw && JSON.parse(e.raw).reviewedBalance === 'history' ? { reviewedHistory: true } : {}),
       ...(e.type === '余额调整' ? screenshotCheckpoint(e.raw) : {})
