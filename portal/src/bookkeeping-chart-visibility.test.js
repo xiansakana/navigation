@@ -31,15 +31,15 @@ function fixture() {
   w.eval(fs.readFileSync(new URL('../public/bookkeeping/analysis.js',import.meta.url),'utf8'));
   const money=(amount,currency)=>currency+' '+amount.toFixed(2);
   const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  const loads=[];
-  const controller=w.createBookkeepingAnalysis({$,esc,money,m:(a,c)=>'<span data-money>'+money(a,c)+'</span>',can:()=>true,load(){loads.push('load');},tab:name=>drills.push(name),getState:()=>state,periods:{focusDate:data=>drills.push(data),restore(){}}});
+  const loads=[], savedWeekdays=[];
+  const controller=w.createBookkeepingAnalysis({$,esc,money,m:(a,c)=>'<span data-money>'+money(a,c)+'</span>',can:()=>true,load(){loads.push('load');},tab:name=>drills.push(name),getState:()=>state,periods:{focusDate:data=>drills.push(data),restore(){}},saveWeekday:value=>savedWeekdays.push({...value})});
   controller.render();
   // The page now defaults to candlesticks; these cases cover the line view, so
   // switch once here and keep every later render in that mode.
   w.document.querySelector('[data-chart-mode="line"]').click();
   const button=key=>$('billing-charts').querySelector('[data-billing-series="'+key+'"]');
   const toggle=key=>button(key).click();
-  return {dom,w,$,state,controller,button,toggle,drills,loads};
+  return {dom,w,$,state,controller,button,toggle,drills,loads,savedWeekdays};
 }
 
 test('legend toggles drive the shared chart payload', () => {
@@ -109,6 +109,40 @@ test('the weekday large-expense toggle and threshold drive the query and render 
     assert.equal(f.loads.length, 3);
     assert.equal(f.controller.query().weekdayThreshold, undefined);
     assert.equal(threshold.disabled, true);
+  } finally { f.dom.window.close(); }
+});
+
+test('weekday large-expense toggle and threshold persist and hydrate from preferences', () => {
+  const f = fixture();
+  try {
+    const ignore = f.$('weekday-ignore-large'), threshold = f.$('weekday-threshold');
+    ignore.checked = true;
+    ignore.dispatchEvent(new f.w.Event('change'));
+    assert.deepEqual(f.savedWeekdays.at(-1), { ignore: true, threshold: 1000 });
+    threshold.value = '2500';
+    threshold.dispatchEvent(new f.w.Event('change'));
+    assert.deepEqual(f.savedWeekdays.at(-1), { ignore: true, threshold: 2500 });
+    ignore.checked = false;
+    ignore.dispatchEvent(new f.w.Event('change'));
+    assert.deepEqual(f.savedWeekdays.at(-1), { ignore: false, threshold: null });
+
+    f.controller.hydrateWeekday({ ignore: true, threshold: 1800 });
+    assert.equal(ignore.checked, true);
+    assert.equal(threshold.value, '1800');
+    assert.equal(threshold.disabled, false);
+    assert.equal(f.controller.query().weekdayThreshold, '1800');
+    assert.match(f.$('weekday-threshold-hint').textContent, /1,800/);
+
+    f.controller.hydrateWeekday({ ignore: false, threshold: null });
+    assert.equal(ignore.checked, false);
+    assert.equal(threshold.value, '');
+    assert.equal(threshold.disabled, true);
+    assert.equal(f.controller.query().weekdayThreshold, undefined);
+
+    f.controller.resetWeekdayFilter();
+    assert.equal(ignore.checked, false);
+    assert.equal(threshold.value, '1000');
+    assert.deepEqual(f.savedWeekdays.at(-1), { ignore: false, threshold: null });
   } finally { f.dom.window.close(); }
 });
 

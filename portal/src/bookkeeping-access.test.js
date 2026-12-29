@@ -73,6 +73,16 @@ test('default personal access keeps entries, assets and preferences isolated and
     assert.equal(limitedDetail.result.entry.accountId, undefined);
     assert.equal(limitedDetail.result.entry.amount, 1);
     assert.equal((await call('/preferences')).result.period,null);
+    assert.equal((await call('/preferences')).result.weekday,null);
+    const savedWeekday=await call('/preferences','PUT',{weekday:{ignore:true,threshold:1500}},session('a'));
+    assert.equal(savedWeekday.status,200);
+    assert.deepEqual(savedWeekday.result.weekday,{ignore:true,threshold:1500});
+    assert.deepEqual((await call('/preferences','GET',null,session('a'))).result.weekday,{ignore:true,threshold:1500});
+    assert.equal((await call('/preferences')).result.weekday,null);
+    const savedPeriod=await call('/preferences','PUT',{kind:'month',anchor:'2026-10-16'},session('a'));
+    assert.equal(savedPeriod.status,200);
+    assert.equal(savedPeriod.result.period.kind,'month');
+    assert.deepEqual(store.settings('a').weekday,{ignore:true,threshold:1500});
     const foreign=await call('/state?accountId='+a);assert.deepEqual(foreign.result.entries,[]);
     const edit=await call('/entries/'+entry,'PUT',{date:'2026-10-16T12:00:00',type:'支出',amount:2,accountId:a});assert.notEqual(edit.status,200);
     assert.equal(store.entries('a')[0].amount,1);

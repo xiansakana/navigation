@@ -322,6 +322,20 @@ function initializeBookkeepingStore(db) {
     db.prepare('INSERT INTO bookkeeping_settings VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data').run(userId, JSON.stringify(next));
     return period;
   }
+  function saveWeekdayPreferences(userId, input) {
+    if (!input || typeof input !== 'object' || typeof input.ignore !== 'boolean') fail('星期消费筛选设置无效');
+    const raw = input.threshold;
+    let threshold = null;
+    if (raw !== null && raw !== undefined && raw !== '') {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n <= 0 || n > 1e9) fail('大额支出阈值必须大于 0');
+      threshold = n;
+    }
+    const value = { ignore: input.ignore, threshold };
+    const next = settings(userId); next.weekday = value;
+    db.prepare('INSERT INTO bookkeeping_settings VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data').run(userId, JSON.stringify(next));
+    return value;
+  }
   function saveAnalysisScope(userId, input) {
     if(typeof input.enabled!=='boolean')fail('排除开关必须为布尔值');
     const owned=accounts(userId),current=settings(userId).analysisScope||{};
@@ -440,7 +454,7 @@ function initializeBookkeepingStore(db) {
       ['accounts','entries','settings','categories','groups'].map(name=>['bookkeeping_'+name,db.prepare('SELECT * FROM bookkeeping_'+name+' WHERE user_id=?').all(userId)])
     )}))();
   }
-  return { accounts, saveAccount, entries, saveEntry, removeEntry, removeAccount, reorderAccounts, archiveAccount, adjust, settings, saveSettings, savePeriodPreferences, saveAnalysisScope, saveAutoRates, importRows, importBalanceAdjustments, backup, catalog };
+  return { accounts, saveAccount, entries, saveEntry, removeEntry, removeAccount, reorderAccounts, archiveAccount, adjust, settings, saveSettings, savePeriodPreferences, saveWeekdayPreferences, saveAnalysisScope, saveAutoRates, importRows, importBalanceAdjustments, backup, catalog };
 }
 
 export function summarize(entries) {

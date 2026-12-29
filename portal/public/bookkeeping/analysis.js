@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  window.createBookkeepingAnalysis = function ({ $, esc, m, money, can, load, tab, getState, periods }) {
+  window.createBookkeepingAnalysis = function ({ $, esc, m, money, can, load, tab, getState, periods, saveWeekday }) {
     const fields=['period-kind','period-anchor','range-start','range-end','month','book','currency','type','category','account','search'];
     let focus={}, saved=null;
     let chartMode='candle';
@@ -26,6 +26,24 @@
       else if(!(Number.isFinite(value)&&value>0))weekdayHint.textContent='请输入大于 0 的阈值金额。';
       else weekdayHint.textContent='单笔 CNY 等效支出 ≥ ¥'+value.toLocaleString('zh-CN')+' 的账单不计入本图。';
     }
+    function persistWeekday(){
+      if(!weekdayIgnore||!saveWeekday)return;
+      const threshold=weekdayThresholdValue();
+      saveWeekday({ignore:weekdayIgnore.checked,threshold:threshold?Number(threshold):null});
+    }
+    function hydrateWeekday(value){
+      if(!weekdayIgnore||!weekdayThreshold||!value)return;
+      weekdayIgnore.checked=value.ignore===true;
+      weekdayThreshold.value=Number(value.threshold)>0?String(value.threshold):'';
+      syncWeekdayControls();
+    }
+    function resetWeekdayFilter(){
+      if(!weekdayIgnore||!weekdayThreshold)return;
+      weekdayIgnore.checked=false;
+      weekdayThreshold.value='1000';
+      syncWeekdayControls();
+      persistWeekday();
+    }
     function applyWeekdayFilter(){
       syncWeekdayControls();
       const next=weekdayThresholdValue(), threshold=Number(getState()?.analysis?.weekday?.threshold||0), applied=threshold>0?String(threshold):'';
@@ -38,16 +56,18 @@
       weekdayIgnore.addEventListener('change',()=>{
         if(weekdayIgnore.checked&&!(Number(weekdayThreshold.value)>0))weekdayThreshold.value='1000';
         clearTimeout(weekdayThresholdTimer);
+        persistWeekday();
         applyWeekdayFilter();
       });
       weekdayThreshold.addEventListener('input',()=>{
         if(!weekdayIgnore.checked)return;
         clearTimeout(weekdayThresholdTimer);
-        weekdayThresholdTimer=setTimeout(applyWeekdayFilter,450);
+        weekdayThresholdTimer=setTimeout(()=>{persistWeekday();applyWeekdayFilter();},450);
       });
       weekdayThreshold.addEventListener('change',()=>{
         if(!weekdayIgnore.checked)return;
         clearTimeout(weekdayThresholdTimer);
+        persistWeekday();
         applyWeekdayFilter();
       });
     }
@@ -275,6 +295,6 @@
       $('billing-charts').innerHTML=(!billing?'':billing.missingCurrencies.length?'<p class="bk-empty">缺少 '+esc(billing.missingCurrencies.join('、'))+' 汇率，暂不能汇总 CNY 走势。</p>':chart(billing.points,billingLines,'CNY 等效总收支走势',billing.granularity,true))+excludedText;
       if(billing&&!billing.missingCurrencies.length&&billing.points.length)mountBilling(billing.points,billing.granularity);
     }
-    return {render,renderAsset,attr,query:()=>{const threshold=weekdayThresholdValue();return {...focus,billingDaily:'1',...(threshold?{weekdayThreshold:threshold}:{})};},clearFocus,drill,syncWeekdayFilter:syncWeekdayControls};
+    return {render,renderAsset,attr,query:()=>{const threshold=weekdayThresholdValue();return {...focus,billingDaily:'1',...(threshold?{weekdayThreshold:threshold}:{})};},clearFocus,drill,syncWeekdayFilter:syncWeekdayControls,hydrateWeekday,resetWeekdayFilter};
   };
 })();

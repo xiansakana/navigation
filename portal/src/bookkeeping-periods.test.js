@@ -22,6 +22,27 @@ test('date preferences persist per user without changing budgets or rates and re
   } finally {db.close();}
 });
 
+test('weekday large-expense preferences persist per user without changing period, budgets or rates',()=>{
+  const db=new Database(':memory:');
+  try {
+    const s=createBookkeepingStore(db);
+    s.saveSettings('a',{budgets:{'2026-10':100},rates:{USD:7}});
+    s.savePeriodPreferences('a',{kind:'month',anchor:'2026-10-14'});
+    const value={ignore:true,threshold:2000};
+    assert.deepEqual(s.saveWeekdayPreferences('a',{...value,budgets:{'2026-10':999}}),value);
+    assert.deepEqual(createBookkeepingStore(db).settings('a').weekday,value);
+    assert.deepEqual(s.settings('a').period,{kind:'month',anchor:'2026-10-14',rangeStart:'',rangeEnd:''});
+    assert.equal(s.settings('a').budgets['2026-10'],100);
+    assert.equal(s.settings('a').rates.USD,7);
+    assert.equal(s.settings('b').weekday,undefined);
+    assert.deepEqual(s.saveWeekdayPreferences('a',{ignore:false,threshold:null}),{ignore:false,threshold:null});
+    assert.deepEqual(s.settings('a').weekday,{ignore:false,threshold:null});
+    assert.throws(()=>s.saveWeekdayPreferences('a',{ignore:'yes'}),/设置无效/);
+    assert.throws(()=>s.saveWeekdayPreferences('a',{ignore:true,threshold:-1}),/阈值/);
+    assert.throws(()=>s.saveWeekdayPreferences('a',{ignore:true,threshold:'abc'}),/阈值/);
+  } finally {db.close();}
+});
+
 test('custom range survives month/all switches and temporary statistics drill-down',()=>{
   const nodes=new Map(), saved=[];
   const $=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='period-kind'?'month':'',classList:{toggle(){}},addEventListener(){}});return nodes.get(id);};

@@ -80,8 +80,17 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
       if (route === '/qq/code' && method === 'POST') return json(res, 200, { ok: true, ...(await service.code(uid)) });
       if (route === '/qq' && method === 'DELETE') { await service.unbind(uid); return json(res, 200, { ok: true }); }
     }
-    if (route === '/preferences' && method === 'GET') return json(res, 200, { ok: true, period: (await store.settings(uid)).period || null });
-    if (route === '/preferences' && method === 'PUT') return json(res, 200, { ok: true, period: await store.savePeriodPreferences(uid, await body(req)) });
+    if (route === '/preferences' && method === 'GET') {
+      const preferences = await store.settings(uid);
+      return json(res, 200, { ok: true, period: preferences.period || null, weekday: preferences.weekday || null });
+    }
+    if (route === '/preferences' && method === 'PUT') {
+      const input = await body(req);
+      const result = {};
+      if (input.weekday !== undefined) result.weekday = await store.saveWeekdayPreferences(uid, input.weekday);
+      if (input.kind !== undefined) result.period = await store.savePeriodPreferences(uid, input);
+      return json(res, 200, { ok: true, ...result });
+    }
     if (route === '/analysis-scope' && method === 'PUT') return json(res, 200, { ok: true, scope: await store.saveAnalysisScope(uid, await body(req)) });
     if (route === '/fx' && method === 'GET') return json(res, 200, { ok: true, fx: await refreshBookkeepingFx(store, uid) });
     if (route === '/fx/refresh' && method === 'POST') return json(res, 200, { ok: true, fx: await refreshBookkeepingFx(store, uid) });

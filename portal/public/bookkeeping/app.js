@@ -26,7 +26,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     return data;
   }
   const write = (path, data, method = 'POST') => api(path, { method, body: JSON.stringify(data) });
-  async function savePeriodPreference(value) {
+  async function savePreference(value) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         await write('/preferences', value, 'PUT');
@@ -37,6 +37,8 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       }
     }
   }
+  const savePeriodPreference = value => savePreference(value);
+  const saveWeekdayPreference = value => savePreference({ weekday: value });
   function options(values, selected = '', empty = null) {
     return (empty != null ? '<option value="">' + esc(empty) + '</option>' : '') + values.map(v => {
       const item = typeof v === 'object' ? v : { value:v, label:v };
@@ -99,7 +101,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if (state) window.initQqBookkeeping?.(can, state);
   }).catch(() => { /* QQ 面板保持不可用，不影响记账 */ });
   const periods = ui.periods;
-  let periodSave = Promise.resolve(), periodReload=0;
+  let periodSave = Promise.resolve(), weekdaySave = Promise.resolve(), periodReload=0;
   periods.configure({
     reload: () => reloadPeriod(),
     clearFocus: () => analysis.clearFocus(),
@@ -275,7 +277,8 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
   }
   const periodDock = window.createBookkeepingPeriodDock({ $, can });
   const accountScope = window.createBookkeepingScope({$,esc,can,write,load,capturePosition:()=>periodDock.capturePosition()});
-  const analysis = window.createBookkeepingAnalysis({ $, esc, m, money, can, load, tab, getState:()=>state, periods });
+  const analysis = window.createBookkeepingAnalysis({ $, esc, m, money, can, load, tab, getState:()=>state, periods,
+    saveWeekday: value => { weekdaySave = weekdaySave.then(() => saveWeekdayPreference(value)).catch(e => { showError('星期消费筛选保存失败：' + e.message + (e.requestId ? '（请求编号 ' + e.requestId + '）' : '')); }); } });
   const management = window.createBookkeepingManagement({ $, esc, can, api, write, load, field, select, options, getState:()=>state, openEditor });
   const details = window.createBookkeepingDetails({ $, esc, m, can, api, getState:()=>state, getAccountId:()=>$('account').value, tab, openEditor, copyEntry, remove:removeEntry });
   const entryList = createBookkeepingEntryList({ $, esc, m, money, can, mountEntries: viewModule.mountBookkeepingEntries, getState:()=>state, openEditor, copyEntry, removeEntry, openDetails:details.open });
@@ -507,7 +510,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     clearTimeout(searchTimer);
     for(const id of ['book','currency','type','category','account','search','asset-currency'])if($(id))$(id).value='';
     if($('salary-only'))$('salary-only').checked=false;
-    if($('weekday-ignore-large')){$('weekday-ignore-large').checked=false;if($('weekday-threshold'))$('weekday-threshold').value='1000';analysis.syncWeekdayFilter();}
+    analysis.resetWeekdayFilter();
     periods.choose('all');
   };
   $('all-dates').onclick=()=>periods.choose('all'); $('more').onclick=()=>load(true);
@@ -670,7 +673,9 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       $('add-category').classList.toggle('hidden',!can('categories:edit')); $('manage-groups').classList.toggle('hidden',!can('accounts:edit'));
       document.querySelector('[data-tab="accounts"]').classList.toggle('hidden',!can('accounts:view'));$('account-filter-label').classList.toggle('hidden',!can('accounts:view'));
       document.querySelector('[data-tab="import"]').classList.toggle('hidden',!can('import:edit')&&!can('export:view'));
-      periods.hydrate((await api('/preferences')).period);
+      const preferences = await api('/preferences');
+      periods.hydrate(preferences.period);
+      if (!(initialParams.get('weekdayIgnore') === '1' || initialParams.get('weekdayThreshold'))) analysis.hydrateWeekday(preferences.weekday);
       await load();
       if (state) refreshFx();
     }catch(e){showError(e.message);}

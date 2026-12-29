@@ -358,6 +358,20 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
     await writeSettings(uid, next);
     return period;
   }
+  async function saveWeekdayPreferences(uid, input) {
+    if (!input || typeof input !== 'object' || typeof input.ignore !== 'boolean') fail('星期消费筛选设置无效');
+    const raw = input.threshold;
+    let threshold = null;
+    if (raw !== null && raw !== undefined && raw !== '') {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n <= 0 || n > 1e9) fail('大额支出阈值必须大于 0');
+      threshold = n;
+    }
+    const value = { ignore: input.ignore, threshold };
+    const next = await settings(uid); next.weekday = value;
+    await writeSettings(uid, next);
+    return value;
+  }
   async function saveAnalysisScope(uid, input) {
     if (typeof input.enabled !== 'boolean') fail('排除开关必须为布尔值');
     const owned = await accounts(uid), current = (await settings(uid)).analysisScope || {};
@@ -514,6 +528,6 @@ export function createPostgresBookkeepingStore(db, { portfolio } = {}) {
   }
 
   return { accounts, saveAccount, entries, saveEntry, removeEntry, removeAccount, reorderAccounts, archiveAccount, adjust,
-    settings, saveSettings, savePeriodPreferences, saveAnalysisScope, saveAutoRates, importRows, importBalanceAdjustments,
+    settings, saveSettings, savePeriodPreferences, saveWeekdayPreferences, saveAnalysisScope, saveAutoRates, importRows, importBalanceAdjustments,
     backup, catalog };
 }
