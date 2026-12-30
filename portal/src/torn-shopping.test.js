@@ -167,7 +167,7 @@ test('shopping catalog cache expires hourly and monitor refreshes saved market p
   } finally { Date.now = realNow; db.close(); }
 });
 
-test('shopping sends each low listing immediately as its own notification', async () => {
+test('shopping sends each low listing immediately and flags repeated bazaar sellers', async () => {
   const db = new Database(':memory:'), store = createShoppingStore(db), sent = [];
   store.save('a', { apiKey: '1234567890abcdef', items: [
     { id: 1, name: 'First', marketEnabled: false, bazaarEnabled: true, bazaar: 100, minQuantity: 1 },
@@ -185,6 +185,8 @@ test('shopping sends each low listing immediately as its own notification', asyn
     assert.equal(sent.length, 4);
     assert.ok(sent.every(row => !Array.isArray(row.rows)));
     assert.deepEqual(sent.map(row => [row.itemId, row.seller, row.price]), [[1, 777, 90], [1, 888, 95], [2, 777, 80], [3, 999, 70]]);
+    assert.deepEqual(sent.map(row => row.sameSellerCount || null), [null, null, 2, null]);
+    assert.ok(store.get('a').history.every(row => !('sameSellerCount' in row)));
     await monitor.scan();
     assert.equal(sent.length, 4);
   } finally { monitor.stop(); db.close(); }

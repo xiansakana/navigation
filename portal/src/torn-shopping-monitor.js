@@ -116,6 +116,7 @@ export class ShoppingMonitor extends ChainMonitor {
       signal.throwIfAborted();
     };
     this.state.rows = []; this.state.error = '';
+    const sellerHits = new Map();
     try {
       await this.prepareKeys(signal);
       await check();
@@ -153,6 +154,11 @@ export class ShoppingMonitor extends ChainMonitor {
               await check();
               row.detectedAt = this.now();
               if (await this.store.record(this.uid, row)) {
+                if (row.source === 'bazaar' && row.seller != null) {
+                  const count = (sellerHits.get(row.seller) || 0) + 1;
+                  sellerHits.set(row.seller, count);
+                  if (count > 1) row.sameSellerCount = count;
+                }
                 try { await this.notify(row); }
                 catch { this.state.notificationError = '记录已保存，通知失败，请检查QQ配置（不自动重发）'; }
               }
