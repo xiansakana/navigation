@@ -167,7 +167,7 @@ test('shopping catalog cache expires hourly and monitor refreshes saved market p
   } finally { Date.now = realNow; db.close(); }
 });
 
-test('shopping batches low listings from the same bazaar seller into one notification', async () => {
+test('shopping sends each low listing immediately as its own notification', async () => {
   const db = new Database(':memory:'), store = createShoppingStore(db), sent = [];
   store.save('a', { apiKey: '1234567890abcdef', items: [
     { id: 1, name: 'First', marketEnabled: false, bazaarEnabled: true, bazaar: 100, minQuantity: 1 },
@@ -179,15 +179,13 @@ test('shopping batches low listings from the same bazaar seller into one notific
     bazaar: async id => id === 1 ? [{ price: 90, quantity: 2, player_id: 777, last_checked: 111 }, { price: 95, quantity: 1, player_id: 888, last_checked: 112 }]
       : id === 2 ? [{ price: 80, quantity: 3, player_id: 777, last_checked: 113 }]
       : [{ price: 70, quantity: 1, player_id: 999, last_checked: 114 }],
-    notify: async row => sent.push(row), schedule: () => 1, cancel: () => {} });
+    notify: async row => { assert.equal(monitor.state.rounds, 0); sent.push(row); }, schedule: () => 1, cancel: () => {} });
   try {
     monitor.start(); await monitor.promise;
-    assert.equal(sent.length, 3);
-    const batch = sent.find(row => Array.isArray(row.rows));
-    assert.equal(batch.kind, 'shopping'); assert.equal(batch.seller, 777);
-    assert.deepEqual(batch.rows.map(row => row.itemId), [1, 2]);
-    assert.deepEqual(sent.filter(row => !row.rows).map(row => [row.seller, row.itemId]).sort(), [[888, 1], [999, 3]]);
+    assert.equal(sent.length, 4);
+    assert.ok(sent.every(row => !Array.isArray(row.rows)));
+    assert.deepEqual(sent.map(row => [row.itemId, row.seller, row.price]), [[1, 777, 90], [1, 888, 95], [2, 777, 80], [3, 999, 70]]);
     await monitor.scan();
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 4);
   } finally { monitor.stop(); db.close(); }
 });
