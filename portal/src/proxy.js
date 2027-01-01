@@ -458,30 +458,32 @@ function isSiyuanLoadPetalsRequest(service, method, target) {
         && target.pathname === '/api/petal/loadPetals';
 }
 
-function requestSiyuanPetals(service, req, target, payload) {
+function requestSiyuanUpstream(service, req, target, method, payload) {
     return new Promise(function(resolve, reject) {
         var lib = target.protocol === 'https:' ? https : http;
         var fwdHost = req.headers.host || target.host;
-        var headersOut = pickHeaders(req.headers, {
+        var extra = {
             host: service.id === 'notes' ? (req.headers.host || target.host) : target.host,
             'x-forwarded-host': fwdHost,
             'x-forwarded-proto': req.headers['x-forwarded-proto']
                 || (req.socket && req.socket.encrypted ? 'https' : 'http'),
             'x-forwarded-for': req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '',
             'x-real-ip': (req.socket && req.socket.remoteAddress) || '',
-            'content-type': req.headers['content-type'] || 'application/json',
-            'content-length': String(payload.length)
-        }, { allowEncoding: false });
+            'accept': req.headers.accept || 'application/json, text/plain, */*',
+            'content-type': req.headers['content-type'] || 'application/json'
+        };
+        if (payload && payload.length) extra['content-length'] = String(payload.length);
+        var headersOut = pickHeaders(req.headers, extra, { allowEncoding: false });
         if (service.id === 'notes' && req.headers['x-siyuan-app-id']) {
             headersOut['x-siyuan-app-id'] = req.headers['x-siyuan-app-id'];
         }
-        var upstream = lib.request(target, { method: 'POST', headers: headersOut }, function(upstreamRes) {
+        var upstream = lib.request(target, { method: method, headers: headersOut }, function(upstreamRes) {
             var chunks = [];
             var size = 0;
             upstreamRes.on('data', function(chunk) {
                 size += chunk.length;
                 if (size > SIYUAN_PETALS_MAX_RESPONSE_BYTES) {
-                    upstream.destroy(new Error('思源插件响应过大'));
+                    upstream.destroy(new Error('思源响应过大'));
                     return;
                 }
                 chunks.push(chunk);
@@ -496,10 +498,10 @@ function requestSiyuanPetals(service, req, target, payload) {
             });
         });
         upstream.setTimeout(Number(service.timeoutMs) || 30000, function() {
-            upstream.destroy(new Error('思源插件响应超时'));
+            upstream.destroy(new Error('思源响应超时'));
         });
         upstream.on('error', reject);
-        upstream.end(payload);
+        upstream.end(payload && payload.length ? payload : undefined);
     });
 }
 
@@ -513,50 +515,96 @@ function petalsFrontendForHtml(service, upstreamPath) {
     return /\/stage\/build\/mobile(?:\/|$)/.test(String(upstreamPath || '')) ? 'browser-mobile' : 'browser-desktop';
 }
 
-async function fetchSiyuanPetalsJson(service, req, frontend) {
-    var cacheKey = service.id + '|' + frontend;
-    var cached = siyuanPetalsCache.get(cacheKey);
-    if (cached && cached.status === 200 && Date.now() - cached.at < SIYUAN_PETALS_CACHE_TTL_MS) {
-        return cached.body.toString('utf8');
-    }
-    var target = new URL('/api/petal/loadPetals', service.internalUrl);
+async function fetchSiyuanInlineJson(service, req, endpoint, method, payloadBuffer) {
     try {
-        var upstream = await requestSiyuanPetals(service, req, target, Buffer.from(JSON.stringify({ frontend: frontend }), 'utf8'));
-        if (upstream.status !== 200 || !/json/i.test(String(upstream.headers['content-type'] || ''))) return null;
-        var entry = {
-            status: upstream.status,
-            headers: upstream.headers,
-            body: upstream.body,
-            at: Date.now(),
-            compressed: {}
-        };
-        siyuanPetalsCacheStore(cacheKey, entry);
-        return entry.body.toString('utf8');
+        var target = new URL(endpoint, service.internalUrl);
+        var upstream = await requestSiyuanUpstream(service, req, target, method, payloadBuffer);
+        if (upstream.status !== 200) return null;
+        var text = upstream.body.toString('utf8');
+        JSON.parse(text);
+        return text;
     } catch (e) {
         return null;
     }
 }
 
 /**
- * 把 loadPetals 结果内联进思源页面 HTML，并拦截前端的 fetch("/api/petal/loadPetals")。
- * 这样启动阶段不再依赖那次 3 秒超时的网络请求：页面拿到的是同一份 JSON，
- * 只是随主文档一起下发（由 portal 用 Brotli 压缩）。
+ * 思源 startup 的 3 秒超时接口（F 集合）全部预取一遍，内联进页面：
+ *   POST /api/system/getConf
+ *   POST /api/petal/loadPetals
+ *   POST /api/storage/getLocalStorage
+ *   POST /api/setting/getCloudUser
+ *   POST /api/system/getEmojiConf
+ *   GET  /appearance/langs/zh-CN.json
+ * 发布站只内联插件列表：getConf 里带 api token / accessAuthCode，不能进公开页面。
  */
-function injectSiyuanPetalsShim(html, petalsJson) {
-    if (!petalsJson || html.includes('portal-siyuan-petals-shim')) return html;
-    var data = String(petalsJson)
+async function fetchSiyuanInlineEntries(service, req, frontend) {
+    var empty = Buffer.from('{}', 'utf8');
+    var specs = [
+        { name: 'petal', endpoint: '/api/petal/loadPetals', method: 'POST', payload: Buffer.from(JSON.stringify({ frontend: frontend }), 'utf8'), frontend: frontend },
+        { name: 'conf', endpoint: '/api/system/getConf', method: 'POST', payload: empty },
+        { name: 'emoji', endpoint: '/api/system/getEmojiConf', method: 'POST', payload: empty },
+        { name: 'storage', endpoint: '/api/storage/getLocalStorage', method: 'POST', payload: empty },
+        { name: 'cloudUser', endpoint: '/api/setting/getCloudUser', method: 'POST', payload: empty },
+        { name: 'lang:zh-CN', endpoint: '/appearance/langs/zh-CN.json', method: 'GET', payload: null }
+    ];
+    if (service.id === 'siyuan-publish') specs = specs.slice(0, 1);
+    var results = await Promise.all(specs.map(function(spec) {
+        return fetchSiyuanInlineJson(service, req, spec.endpoint, spec.method, spec.payload);
+    }));
+    var entries = [];
+    specs.forEach(function(spec, index) {
+        if (results[index]) {
+            entries.push({ name: spec.name, frontend: spec.frontend || '', text: results[index] });
+        }
+    });
+    return entries;
+}
+
+function escapeInlineJson(text) {
+    return String(text)
         .replace(/</g, '\\u003c')
         .replace(/\u2028/g, '\\u2028')
         .replace(/\u2029/g, '\\u2029');
-    var shim = '<script id="portal-siyuan-petals-data" type="application/json">' + data + '</script>'
+}
+
+/**
+ * 把预取的核心接口响应内联进思源页面 HTML，并拦截前端的 fetch：
+ * 页面启动阶段不再依赖那些 3 秒超时的网络请求，数据随主文档一起下发（Brotli 压缩）。
+ */
+function injectSiyuanStartupInline(html, entries) {
+    if (!entries || !entries.length || html.includes('portal-siyuan-petals-shim')) return html;
+    var blocks = '';
+    entries.forEach(function(entry, index) {
+        var petalId = index === 0 && entry.name === 'petal' ? ' id="portal-siyuan-petals-data"' : '';
+        var frontend = entry.frontend ? ' data-frontend="' + String(entry.frontend).replace(/"/g, '') + '"' : '';
+        blocks += '<script' + petalId + ' type="application/json" data-portal-inline="' + entry.name + '"' + frontend + '>'
+            + escapeInlineJson(entry.text) + '</script>';
+    });
+    var shim = blocks
         + '<script id="portal-siyuan-petals-shim">(function(){'
-        + 'var el=document.getElementById("portal-siyuan-petals-data");if(!el)return;'
-        + 'var payload=el.textContent;var path=/^\\/(?:(?:notes|publish)\\/)?api\\/petal\\/loadPetals$/;'
-        + 'function match(u){try{var x=new URL(u,location.href);return x.origin===location.origin&&path.test(x.pathname);}catch(e){return false;}}'
+        + 'var nodes=document.querySelectorAll("script[data-portal-inline]"),inline={};'
+        + 'for(var i=0;i<nodes.length;i++){var n=nodes[i],k=n.getAttribute("data-portal-inline");if(k)inline[k]={text:n.textContent,frontend:n.getAttribute("data-frontend")||""};}'
+        + 'if(!inline.petal)return;'
+        + 'var api=/^\\/(?:(?:notes|publish)\\/)?api\\/(.+)$/;'
+        + 'var langRe=/^\\/(?:(?:notes|publish)\\/)?appearance\\/langs\\/([A-Za-z-]+)\\.json$/;'
+        + 'function pathOf(u){try{var x=new URL(u,location.href);return x.origin===location.origin?x.pathname:null;}catch(e){return null;}}'
+        + 'function bodyOf(init){var b=init&&init.body;if(b==null||b==="")return {};if(typeof b!=="string")return null;try{var o=JSON.parse(b);return o&&typeof o==="object"&&!Array.isArray(o)?o:null;}catch(e){return null;}}'
+        + 'function pick(p,init){'
+        + 'var m=api.exec(p);'
+        + 'if(m){var ep=m[1],body=bodyOf(init);if(!body)return null;'
+        + 'if(ep==="petal/loadPetals"){if(!inline.petal)return null;if(inline.petal.frontend&&body.frontend&&body.frontend!==inline.petal.frontend)return null;return inline.petal.text;}'
+        + 'if(ep==="system/getConf")return inline.conf&&!Object.keys(body).length?inline.conf.text:null;'
+        + 'if(ep==="system/getEmojiConf")return inline.emoji&&!Object.keys(body).length?inline.emoji.text:null;'
+        + 'if(ep==="storage/getLocalStorage")return inline.storage&&!Object.keys(body).length?inline.storage.text:null;'
+        + 'if(ep==="setting/getCloudUser"){if(!inline.cloudUser)return null;if(body.token&&String(body.token).trim())return null;return inline.cloudUser.text;}'
+        + 'return null;}'
+        + 'var lm=langRe.exec(p);if(lm){var lg=inline["lang:"+lm[1]];if(lg)return lg.text;}'
+        + 'return null;}'
         + 'var f=window.fetch;if(typeof f!=="function")return;'
         + 'window.fetch=function(input,init){'
-        + 'var u=typeof input==="string"?input:(input&&input.url)||"";'
-        + 'if(match(u)){try{return Promise.resolve(new Response(payload,{status:200,headers:{"Content-Type":"application/json; charset=utf-8"}}));}catch(e){}}'
+        + 'var u=typeof input==="string"?input:(input&&typeof input.url==="string"?input.url:"");'
+        + 'if(u){var p=pathOf(u);if(p){var hit=pick(p,init);if(hit!=null){try{return Promise.resolve(new Response(hit,{status:200,headers:{"Content-Type":"application/json; charset=utf-8"}}));}catch(e){}}}}'
         + 'return f.apply(this,arguments);};'
         + '})();</script>';
     if (/<head[^>]*>/i.test(html)) {
@@ -610,7 +658,7 @@ async function serveSiyuanLoadPetals(service, req, res, target, bodyBuf) {
         sendSiyuanPetals(res, cached, req);
         return;
     }
-    var upstream = await requestSiyuanPetals(service, req, target, payload);
+    var upstream = await requestSiyuanUpstream(service, req, target, 'POST', payload);
     var entry = {
         status: upstream.status,
         headers: upstream.headers,
@@ -772,16 +820,16 @@ export async function proxyHttpRequest(service, req, res) {
                         var isSiyuanAuthPage = service.id === 'notes' && text.includes('id="authCode"');
                         if ((service.id === 'notes' || service.id === 'siyuan-publish') && !isSiyuanAuthPage) {
                             var frontend = petalsFrontendForHtml(service, target.pathname);
-                            var petalsJson = await fetchSiyuanPetalsJson(service, req, frontend);
-                            if (petalsJson) {
+                            var inlineEntries = await fetchSiyuanInlineEntries(service, req, frontend);
+                            if (inlineEntries.length) {
                                 var before = text;
-                                text = injectSiyuanPetalsShim(text, petalsJson);
+                                text = injectSiyuanStartupInline(text, inlineEntries);
                                 if (text !== before) {
                                     var accept = String(req.headers['accept-encoding'] || '');
                                     if (/\bbr\b/.test(accept)) htmlEncoding = 'br';
                                     else if (/\bgzip\b/.test(accept)) htmlEncoding = 'gzip';
                                     // 注入后的 HTML 与上游原文的 ETag/Last-Modified 不再一致，
-                                    // 且内联的插件列表要跟着思源更新走，禁止浏览器复用旧 HTML。
+                                    // 且内联的数据要跟着思源配置更新走，禁止浏览器复用旧 HTML。
                                     delete headers['etag'];
                                     delete headers['last-modified'];
                                     headers['cache-control'] = 'private, no-cache';
