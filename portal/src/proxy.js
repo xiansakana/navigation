@@ -2,6 +2,7 @@ import { injectPageScripts } from './page-shell.js';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { siyuanEntryPath } from './router.js';
 import { portfolioProxyHeader } from '../../shared/portfolio-user.js';
 
@@ -437,8 +438,149 @@ function sendPublishForbidden(res) {
     res.end(text);
 }
 
+/**
+ * 思源前端 startup 对核心接口只给 3 秒超时（/api/petal/loadPetals 等），
+ * 而 loadPetals 会把所有已启用插件的 JS 内联返回（picgo + share 约 2.4 MB）。
+ * 直接流式透传（gzip + chunked）经 Cloudflare 回源时首字节偶尔超过 3 秒，
+ * 页面就会卡在 stage=plugins / Error: url=/api/petal/loadPetals。
+ * 这里改成一次性缓冲上游结果，用带 Content-Length 的完整响应返回，
+ * 并按浏览器的 Accept-Encoding 预压缩成 Brotli / gzip，再做短 TTL 缓存。
+ */
+const SIYUAN_PETALS_CACHE_TTL_MS = 20000;
+const SIYUAN_PETALS_CACHE_MAX_ENTRIES = 4;
+const SIYUAN_PETALS_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+const SIYUAN_PETALS_MAX_REQUEST_BYTES = 64 * 1024;
+const siyuanPetalsCache = new Map();
+
+function isSiyuanLoadPetalsRequest(service, method, target) {
+    return (service.id === 'notes' || service.id === 'siyuan-publish')
+        && method === 'POST'
+        && target.pathname === '/api/petal/loadPetals';
+}
+
+function requestSiyuanPetals(service, req, target, payload) {
+    return new Promise(function(resolve, reject) {
+        var lib = target.protocol === 'https:' ? https : http;
+        var fwdHost = req.headers.host || target.host;
+        var headersOut = pickHeaders(req.headers, {
+            host: service.id === 'notes' ? (req.headers.host || target.host) : target.host,
+            'x-forwarded-host': fwdHost,
+            'x-forwarded-proto': req.headers['x-forwarded-proto']
+                || (req.socket && req.socket.encrypted ? 'https' : 'http'),
+            'x-forwarded-for': req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '',
+            'x-real-ip': (req.socket && req.socket.remoteAddress) || '',
+            'content-type': req.headers['content-type'] || 'application/json',
+            'content-length': String(payload.length)
+        }, { allowEncoding: false });
+        if (service.id === 'notes' && req.headers['x-siyuan-app-id']) {
+            headersOut['x-siyuan-app-id'] = req.headers['x-siyuan-app-id'];
+        }
+        var upstream = lib.request(target, { method: 'POST', headers: headersOut }, function(upstreamRes) {
+            var chunks = [];
+            var size = 0;
+            upstreamRes.on('data', function(chunk) {
+                size += chunk.length;
+                if (size > SIYUAN_PETALS_MAX_RESPONSE_BYTES) {
+                    upstream.destroy(new Error('思源插件响应过大'));
+                    return;
+                }
+                chunks.push(chunk);
+            });
+            upstreamRes.on('error', reject);
+            upstreamRes.on('end', function() {
+                resolve({
+                    status: upstreamRes.statusCode || 502,
+                    headers: upstreamRes.headers || {},
+                    body: Buffer.concat(chunks)
+                });
+            });
+        });
+        upstream.setTimeout(Number(service.timeoutMs) || 30000, function() {
+            upstream.destroy(new Error('思源插件响应超时'));
+        });
+        upstream.on('error', reject);
+        upstream.end(payload);
+    });
+}
+
+function sendSiyuanPetals(res, entry, req) {
+    var accept = String(req.headers['accept-encoding'] || '');
+    var encoding = /\bbr\b/.test(accept) ? 'br' : (/\bgzip\b/.test(accept) ? 'gzip' : '');
+    if (encoding && !entry.compressed[encoding]) {
+        entry.compressed[encoding] = encoding === 'br'
+            ? brotliCompressSync(entry.body, {
+                params: {
+                    [zlibConstants.BROTLI_PARAM_QUALITY]: 5,
+                    [zlibConstants.BROTLI_PARAM_SIZE_HINT]: entry.body.length
+                }
+            })
+            : gzipSync(entry.body, { level: 6 });
+    }
+    var payload = encoding ? entry.compressed[encoding] : entry.body;
+    var headers = Object.assign({}, entry.headers);
+    delete headers['transfer-encoding'];
+    delete headers['connection'];
+    delete headers['keep-alive'];
+    delete headers['content-encoding'];
+    delete headers['content-length'];
+    if (!headers['content-type']) headers['content-type'] = 'application/json; charset=utf-8';
+    headers['content-length'] = String(payload.length);
+    headers['vary'] = 'Accept-Encoding';
+    if (encoding) headers['content-encoding'] = encoding;
+    res.writeHead(entry.status, headers);
+    res.end(payload);
+}
+
+async function serveSiyuanLoadPetals(service, req, res, target, bodyBuf) {
+    var payload = bodyBuf.length ? bodyBuf : Buffer.from('{}', 'utf8');
+    var frontend = '';
+    try {
+        var parsed = JSON.parse(payload.toString('utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            if (service.id === 'siyuan-publish') parsed.frontend = 'publish';
+            frontend = String(parsed.frontend || '');
+            payload = Buffer.from(JSON.stringify(parsed), 'utf8');
+        }
+    } catch (e) { /* 非法 JSON 交给思源自己处理 */ }
+    var cacheKey = service.id + '|' + frontend.slice(0, 64);
+    var cached = siyuanPetalsCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < SIYUAN_PETALS_CACHE_TTL_MS) {
+        sendSiyuanPetals(res, cached, req);
+        return;
+    }
+    var upstream = await requestSiyuanPetals(service, req, target, payload);
+    var entry = {
+        status: upstream.status,
+        headers: upstream.headers,
+        body: upstream.body,
+        at: Date.now(),
+        compressed: {}
+    };
+    if (entry.status === 200 && /json/i.test(String(entry.headers['content-type'] || ''))) {
+        if (siyuanPetalsCache.size >= SIYUAN_PETALS_CACHE_MAX_ENTRIES) siyuanPetalsCache.clear();
+        siyuanPetalsCache.set(cacheKey, entry);
+    }
+    sendSiyuanPetals(res, entry, req);
+}
+
 export async function proxyHttpRequest(service, req, res) {
     var target = buildTargetUrl(service, req.url);
+    if (isSiyuanLoadPetalsRequest(service, req.method, target)) {
+        var petalsBody;
+        try { petalsBody = await readBody(req, SIYUAN_PETALS_MAX_REQUEST_BYTES); }
+        catch { res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: '请求体过大或已中断' })); return; }
+        try {
+            await serveSiyuanLoadPetals(service, req, res, target, petalsBody);
+        } catch (error) {
+            if (!res.headersSent) {
+                res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ ok: false, error: '上游服务不可用' }));
+            } else if (!res.destroyed) {
+                res.destroy();
+            }
+        }
+        return;
+    }
     var lib = target.protocol === 'https:' ? https : http;
     // Only this small JSON endpoint changes request content; all uploads keep backpressure.
     const rewriteRequest = service.id === 'siyuan-publish'
