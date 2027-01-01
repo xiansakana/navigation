@@ -546,7 +546,8 @@ async function fetchSiyuanInlineEntries(service, req, frontend) {
         { name: 'emoji', endpoint: '/api/system/getEmojiConf', method: 'POST', payload: empty },
         { name: 'storage', endpoint: '/api/storage/getLocalStorage', method: 'POST', payload: empty },
         { name: 'cloudUser', endpoint: '/api/setting/getCloudUser', method: 'POST', payload: empty },
-        { name: 'lang:zh-CN', endpoint: '/appearance/langs/zh-CN.json', method: 'GET', payload: null }
+        { name: 'lang:zh-CN', endpoint: '/appearance/langs/zh-CN.json', method: 'GET', payload: null },
+        { name: 'lang:en', endpoint: '/appearance/langs/en.json', method: 'GET', payload: null }
     ];
     if (service.id === 'siyuan-publish') specs = specs.slice(0, 1);
     var results = await Promise.all(specs.map(function(spec) {

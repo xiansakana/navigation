@@ -196,7 +196,7 @@ const STARTUP_ROUTES = {
   '/api/system/getEmojiConf': { code: 0, data: [{ id: 'custom' }] },
   '/api/storage/getLocalStorage': { code: 0, data: { 'local-closed-tabs': [] } },
   '/api/setting/getCloudUser': { code: 0, data: null },
-  '/appearance/langs/zh-CN.json': { siyuanNote: 'zh' },
+  '/appearance/langs/zh-CN.json': { siyuanNote: 'zh-CN' },
   '/appearance/langs/en.json': { siyuanNote: 'en' }
 };
 
@@ -231,9 +231,8 @@ test('siyuan HTML inlines every 3s-timeout startup endpoint and shim routes them
     assert.equal(response.status, 200);
     const html = response.body.toString('utf8');
     const inlineNames = parseInlineScripts(html).map(s => s.name).sort();
-    assert.deepEqual(inlineNames, ['cloudUser', 'conf', 'emoji', 'lang:zh-CN', 'petal', 'storage']);
+    assert.deepEqual(inlineNames, ['cloudUser', 'conf', 'emoji', 'lang:en', 'lang:zh-CN', 'petal', 'storage']);
     for (const pathname of Object.keys(STARTUP_ROUTES)) {
-      if (pathname.includes('en.json')) continue;
       assert.ok(seen.some(r => r.pathname === pathname), 'portal should prefetch ' + pathname);
     }
 
@@ -257,11 +256,12 @@ test('siyuan HTML inlines every 3s-timeout startup endpoint and shim routes them
     await expectInline('/api/setting/getCloudUser', { method: 'POST', body: '{"token":""}' }, STARTUP_ROUTES['/api/setting/getCloudUser']);
     await expectInline('/api/petal/loadPetals', { method: 'POST', body: '{"frontend":"browser-desktop"}' }, STARTUP_ROUTES['/api/petal/loadPetals']);
     await expectInline('/appearance/langs/zh-CN.json?v=1', undefined, STARTUP_ROUTES['/appearance/langs/zh-CN.json']);
+    await expectInline('/appearance/langs/en.json?v=3.8.12', undefined, STARTUP_ROUTES['/appearance/langs/en.json']);
 
     await expectNative('/api/system/getConf', { method: 'POST', body: '{"namespace":"appearance"}' });
     await expectNative('/api/setting/getCloudUser', { method: 'POST', body: '{"token":"real-user-token"}' });
     await expectNative('/api/petal/loadPetals', { method: 'POST', body: '{"frontend":"browser-mobile"}' });
-    await expectNative('/appearance/langs/en.json?v=1');
+    await expectNative('/appearance/langs/fr.json?v=1');
     await expectNative('/api/other');
   } finally {
     await close();
