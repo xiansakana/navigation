@@ -1089,3 +1089,22 @@ VALUES
 **修复**：`.bk-day` 改为不透明 `background:var(--surface-2)` + `border:1px solid var(--border)` + `color:var(--text-secondary)`，日期 `.bk-day-date` 用 `var(--text-primary)` 加粗；sticky 规则去掉 `backdrop-filter` 改 `box-shadow:var(--shadow-sm)`。`.bk-period-dock` 同样改为不透明 `var(--surface-2)` + `color:var(--text-primary)` 并去掉 blur。bump `index.html` 中 `style.css?v=day-totals-legible-20261229`，并在 `portal/src/bookkeeping-details.test.js` 加样式回归测试。提交 `9645aff`，真实浏览器日间/夜间及吸顶截图确认清晰。
 
 **教训**：粘性吸顶条（sticky）绝不要复用 `var(--hover-bg)` 这类极淡半透明色或叠 `backdrop-filter`——它必然与下方滚动内容叠加；吸顶容器用不透明的 `var(--surface-2)` / `var(--card)` + 明确边框或阴影，文字至少用 `var(--text-secondary)`，关键标签用 `var(--text-primary)`，并同时在日间/夜间与吸顶状态截图核验。
+
+## 2027-01-02 · 思源启动报 /api/petal/loadPetals 超时：插件把响应撑到 2.4MB，前端只给 3 秒
+
+**现象**：打开 `/notes/` 显示 `SiYuan 3.8.12 / stage=plugins / Error: url=/api/petal/loadPetals / attempts=3 / TimeoutError: Request timed out`，`startup.e4e967feb7c22e1485f7.js` 报的错；但 portal 日志里这些 POST 全是 `namespace=petal status=200 durationMs=79~290`。
+
+**根因**：思源 `startup.js` 对 `/api/petal/loadPetals`、`/api/system/getConf` 等核心接口硬编码 3 秒超时（`Promise.race` + `AbortController`，最多 3 次尝试）。`loadPetals` 会把已启用插件的 JS 全部内联返回：`siyuan-plugin-picgo` 1.45MB（2026-11-30 更新）+ `siyuan-plugin-share` 553KB，整个 JSON **2.38MB**（gzip 598KB / brotli 394KB）。Portal 原先对该响应 chunked gzip 流式透传，经 Cloudflare 回源时首字节/传输稍有抖动就超过 3 秒，浏览器 abort 重试，服务端每次都记 200。带 cookie 从本机经公网复现：旧版 TTFB 2.8~3.1s，15s 只收到约 230KB。
+
+**修复**（提交 `ecd87f5`、`4e8cba8`、`1e02752`，`portal/src/proxy.js`）：
+1. notes / siyuan-publish 的 `POST /api/petal/loadPetals` 单独处理：一次性缓冲上游 JSON，按 `Accept-Encoding` 预压缩成 Brotli（q5，394KB）或 gzip（578KB），带 `Content-Length` 返回，不再 chunked；按 `service.id + frontend` 缓存 20 秒并复用压缩结果。
+2. 思源 HTML 响应（非 auth 页，发布站同样）直接把同一份 loadPetals JSON 内联进 `<head>`，并注入 shim 拦截 `fetch(/api/petal/loadPetals)` 用内存 `Response` 返回——启动时该请求 13ms、0 次网络请求，彻底移出 3 秒窗口；HTML 用 Brotli 压缩下发。
+3. 注入后 HTML 与上游原文不一致：删除 `ETag` / `Last-Modified`，设 `Cache-Control: private, no-cache`，避免浏览器按旧 `Last-Modified` 启发式缓存没有 shim 的旧 HTML。
+4. 回归测试：`portal/src/siyuan-petals-proxy.test.js`（压缩/缓存/发布站强制 `frontend=publish`/HTML 内联与 shim 拦截）。
+
+**验证**：真实 Chromium 打开 `https://saoyu.fun/notes/stage/build/desktop/?v=...` 正常进入工作空间文档树；`performance.getEntriesByType('resource')` 中 `petal` 相关请求为 0，页面内 `fetch('/api/petal/loadPetals')` 13ms 返回 5 个插件；origin 直连 HTML 395KB br + `content-length`；CI 三次提交均绿。
+
+**教训**：
+1. 反代场景下「服务端 200 且几十毫秒」不代表浏览器成功：前端若对接口有硬编码短超时，只盯 portal 的 `durationMs` 会误判，要看清前端错误里的 `attempts=` / `url=`，最好在浏览器里直接测该 fetch。
+2. `/api/petal/loadPetals` 响应体会随已启用插件线性增大（picgo 一个就 1.45MB），公网反代下超过约 1MB 就容易撞思源启动的 3 秒上限；思源启动类报错先量这个接口的响应体和 TTFB。
+3. 给上游 HTML 注入动态内容后必须去掉其缓存校验头并设 `no-cache`，否则已访问过的浏览器可能继续用没有注入的旧 HTML，修复看起来「没生效」。
