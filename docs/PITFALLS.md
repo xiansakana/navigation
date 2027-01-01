@@ -1108,3 +1108,9 @@ VALUES
 1. 反代场景下「服务端 200 且几十毫秒」不代表浏览器成功：前端若对接口有硬编码短超时，只盯 portal 的 `durationMs` 会误判，要看清前端错误里的 `attempts=` / `url=`，最好在浏览器里直接测该 fetch。
 2. `/api/petal/loadPetals` 响应体会随已启用插件线性增大（picgo 一个就 1.45MB），公网反代下超过约 1MB 就容易撞思源启动的 3 秒上限；思源启动类报错先量这个接口的响应体和 TTFB。
 3. 给上游 HTML 注入动态内容后必须去掉其缓存校验头并设 `no-cache`，否则已访问过的浏览器可能继续用没有注入的旧 HTML，修复看起来「没生效」。
+
+**同日追补（stage=interface / getCloudUser 同样超时）**：只内联 loadPetals 后，用户打开又报 `stage=interface / Error: url=/api/setting/getCloudUser / attempts=3`。portal 日志同样是连续 3 次 200/5~12ms（间隔 3.5~4s，前端 3 秒中止重试）。`startup.js` 的 3 秒超时名单是一组：5 个 POST（`/api/system/getConf`、`/api/petal/loadPetals`、`/api/storage/getLocalStorage`、`/api/setting/getCloudUser`、`/api/system/getEmojiConf`）+ 任意 `GET /appearance/langs/<lang>.json`（实测还会请求 `en.json` 做命令面板 fallback）。
+
+提交 `6177b51`、`b2ce7fe` 把 7 项全部并行预取内联进 HTML，shim 按参数放行：getConf/getEmojiConf/getLocalStorage 仅空 body 命中；getCloudUser 仅 token 为空时命中（带真实 token 的云账号登录走网络）；loadPetals 仅 frontend 与内联值一致；语言包仅内联的 zh-CN、en 命中。发布站仍只内联 petals —— getConf 含 `conf.api.token` 与 `accessAuthCode`，不能进公开页面。真实 Chromium 打开页面正常进入工作空间，`performance` 中上述接口与语言包网络请求为 0，页面内 fetch 各接口 0~2ms；CI 绿。
+
+**教训（补充）**：这类「前端硬编码短超时」要按前端源码里的**同组超时清单**一次覆盖（startup.js 的 `F` 集合 + lang 正则），只修第一个报错点会让用户下一次打开卡在下一阶段；同时内联数据涉及配置时，先确认响应里是否含 token/授权码等敏感字段，公开站不能照搬。
