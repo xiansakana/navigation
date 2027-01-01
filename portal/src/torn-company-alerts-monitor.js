@@ -85,7 +85,7 @@ function trackSalaryReturns(saved, slot, fresh, data, now) {
 export function companySignals(kind, rule, data, now) {
   const p = data.profile;
   if (!Number.isSafeInteger(p?.id) || p.id <= 0) throw new Error('API 未返回有效公司资料');
-  const base = { companyId: p.id, companyName: p.name || String(p.id), link: 'https://www.torn.com/companies.php?step=profile&ID=' + p.id };
+  const base = { companyId: p.id, companyName: p.name || String(p.id), link: 'https://www.torn.com/joblist.php#/p=corpinfo&ID=' + p.id };
   if (kind === 'salary') {
     if (!Array.isArray(data.employees)) throw new Error('API 未返回员工资料');
     return data.employees.flatMap(e => {
