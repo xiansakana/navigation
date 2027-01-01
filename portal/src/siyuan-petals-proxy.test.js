@@ -99,3 +99,66 @@ test('siyuan publish loadPetals still forces frontend=publish through the fast p
     await close();
   }
 });
+
+test('siyuan HTML inlines loadPetals and the shim serves it without a network fetch', { timeout: 15000 }, async () => {
+  const plugins = { code: 0, data: [{ name: 'siyuan-plugin-share', js: 'var x = "</script>";' }] };
+  let petalsRequests = 0;
+  const upstream = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/api/petal/loadPetals') {
+      petalsRequests += 1;
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(plugins));
+      });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html><head><title>SiYuan</title></head><body><div id="app"></div></body></html>');
+  });
+  upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
+  const service = { id: 'notes', path: '/notes', internalUrl: `http://127.0.0.1:${upstream.address().port}`, injectBar: false, injectBase: false };
+  const portal = http.createServer((req, res) => void proxyHttpRequest(service, req, res));
+  portal.listen(0, '127.0.0.1'); await once(portal, 'listening');
+  try {
+    const response = await new Promise((resolve, reject) => {
+      const req = http.request({
+        hostname: '127.0.0.1', port: portal.address().port, path: '/notes/stage/build/desktop/', method: 'GET',
+        headers: { 'Accept-Encoding': 'gzip, deflate, br' }
+      }, res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => resolve({ headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(response.headers['content-encoding'], 'br');
+    assert.equal(response.headers['content-length'], String(response.body.length));
+    const html = brotliDecompressSync(response.body).toString('utf8');
+    assert.ok(html.includes('portal-siyuan-petals-data'));
+    assert.ok(html.includes('portal-siyuan-petals-shim'));
+    const dataMatch = html.match(/<script id="portal-siyuan-petals-data" type="application\/json">([\s\S]*?)<\/script>/);
+    const shimMatch = html.match(/<script id="portal-siyuan-petals-shim">([\s\S]*?)<\/script>/);
+    assert.ok(dataMatch, 'inline petals payload');
+    assert.ok(!dataMatch[1].includes('</script>'), 'closing script tags in petals must be escaped');
+    assert.ok(shimMatch, 'inline petals shim');
+    assert.deepEqual(JSON.parse(dataMatch[1]), plugins);
+
+    let nativeCalls = 0;
+    const fakeWindow = { fetch: () => { nativeCalls += 1; return Promise.resolve('native'); } };
+    const fakeDocument = { getElementById: id => id === 'portal-siyuan-petals-data' ? { textContent: dataMatch[1] } : null };
+    const fakeLocation = { href: 'https://saoyu.fun/notes/stage/build/desktop/', origin: 'https://saoyu.fun' };
+    new Function('window', 'document', 'location', 'Response', 'URL', shimMatch[1])(fakeWindow, fakeDocument, fakeLocation, Response, URL);
+    const intercepted = await fakeWindow.fetch('/api/petal/loadPetals', { method: 'POST' });
+    assert.equal(intercepted.status, 200);
+    assert.deepEqual(await intercepted.json(), plugins);
+    assert.equal(nativeCalls, 0, 'loadPetals must be served from the inline payload');
+    assert.equal(await fakeWindow.fetch('/api/other'), 'native');
+    assert.equal(nativeCalls, 1);
+    assert.equal(petalsRequests, 1);
+  } finally {
+    portal.closeAllConnections(); upstream.closeAllConnections();
+    await Promise.all([new Promise(resolve => portal.close(resolve)), new Promise(resolve => upstream.close(resolve))]);
+  }
+});

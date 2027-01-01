@@ -503,6 +503,68 @@ function requestSiyuanPetals(service, req, target, payload) {
     });
 }
 
+function siyuanPetalsCacheStore(cacheKey, entry) {
+    if (siyuanPetalsCache.size >= SIYUAN_PETALS_CACHE_MAX_ENTRIES) siyuanPetalsCache.clear();
+    siyuanPetalsCache.set(cacheKey, entry);
+}
+
+function petalsFrontendForHtml(service, upstreamPath) {
+    if (service.id === 'siyuan-publish') return 'publish';
+    return /\/stage\/build\/mobile(?:\/|$)/.test(String(upstreamPath || '')) ? 'browser-mobile' : 'browser-desktop';
+}
+
+async function fetchSiyuanPetalsJson(service, req, frontend) {
+    var cacheKey = service.id + '|' + frontend;
+    var cached = siyuanPetalsCache.get(cacheKey);
+    if (cached && cached.status === 200 && Date.now() - cached.at < SIYUAN_PETALS_CACHE_TTL_MS) {
+        return cached.body.toString('utf8');
+    }
+    var target = new URL('/api/petal/loadPetals', service.internalUrl);
+    try {
+        var upstream = await requestSiyuanPetals(service, req, target, Buffer.from(JSON.stringify({ frontend: frontend }), 'utf8'));
+        if (upstream.status !== 200 || !/json/i.test(String(upstream.headers['content-type'] || ''))) return null;
+        var entry = {
+            status: upstream.status,
+            headers: upstream.headers,
+            body: upstream.body,
+            at: Date.now(),
+            compressed: {}
+        };
+        siyuanPetalsCacheStore(cacheKey, entry);
+        return entry.body.toString('utf8');
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * 把 loadPetals 结果内联进思源页面 HTML，并拦截前端的 fetch("/api/petal/loadPetals")。
+ * 这样启动阶段不再依赖那次 3 秒超时的网络请求：页面拿到的是同一份 JSON，
+ * 只是随主文档一起下发（由 portal 用 Brotli 压缩）。
+ */
+function injectSiyuanPetalsShim(html, petalsJson) {
+    if (!petalsJson || html.includes('portal-siyuan-petals-shim')) return html;
+    var data = String(petalsJson)
+        .replace(/</g, '\\u003c')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+    var shim = '<script id="portal-siyuan-petals-data" type="application/json">' + data + '</script>'
+        + '<script id="portal-siyuan-petals-shim">(function(){'
+        + 'var el=document.getElementById("portal-siyuan-petals-data");if(!el)return;'
+        + 'var payload=el.textContent;var path=/^\\/(?:(?:notes|publish)\\/)?api\\/petal\\/loadPetals$/;'
+        + 'function match(u){try{var x=new URL(u,location.href);return x.origin===location.origin&&path.test(x.pathname);}catch(e){return false;}}'
+        + 'var f=window.fetch;if(typeof f!=="function")return;'
+        + 'window.fetch=function(input,init){'
+        + 'var u=typeof input==="string"?input:(input&&input.url)||"";'
+        + 'if(match(u)){try{return Promise.resolve(new Response(payload,{status:200,headers:{"Content-Type":"application/json; charset=utf-8"}}));}catch(e){}}'
+        + 'return f.apply(this,arguments);};'
+        + '})();</script>';
+    if (/<head[^>]*>/i.test(html)) {
+        return html.replace(/<head[^>]*>/i, function(match) { return match + shim; });
+    }
+    return shim + html;
+}
+
 function sendSiyuanPetals(res, entry, req) {
     var accept = String(req.headers['accept-encoding'] || '');
     var encoding = /\bbr\b/.test(accept) ? 'br' : (/\bgzip\b/.test(accept) ? 'gzip' : '');
@@ -557,8 +619,7 @@ async function serveSiyuanLoadPetals(service, req, res, target, bodyBuf) {
         compressed: {}
     };
     if (entry.status === 200 && /json/i.test(String(entry.headers['content-type'] || ''))) {
-        if (siyuanPetalsCache.size >= SIYUAN_PETALS_CACHE_MAX_ENTRIES) siyuanPetalsCache.clear();
-        siyuanPetalsCache.set(cacheKey, entry);
+        siyuanPetalsCacheStore(cacheKey, entry);
     }
     sendSiyuanPetals(res, entry, req);
 }
@@ -698,19 +759,55 @@ export async function proxyHttpRequest(service, req, res) {
                 chunks.push(chunk);
             });
             upstreamRes.on('end', function() {
-                if (finished) return;
-                var buf = Buffer.concat(chunks);
-                var text = rewriteProxiedBody(buf.toString('utf8'), service, rewriteKind);
-                if (isHtml) {
-                    text = injectPortalShell(text, service, target.pathname);
-                    if (service.id === 'siyuan-publish') {
-                        text = injectSiyuanPublishShim(text, service.path.replace(/\/$/, ''));
+                (async function() {
+                    if (finished) return;
+                    var buf = Buffer.concat(chunks);
+                    var text = rewriteProxiedBody(buf.toString('utf8'), service, rewriteKind);
+                    var htmlEncoding = '';
+                    if (isHtml) {
+                        text = injectPortalShell(text, service, target.pathname);
+                        if (service.id === 'siyuan-publish') {
+                            text = injectSiyuanPublishShim(text, service.path.replace(/\/$/, ''));
+                        }
+                        var isSiyuanAuthPage = service.id === 'notes' && text.includes('id="authCode"');
+                        if ((service.id === 'notes' || service.id === 'siyuan-publish') && !isSiyuanAuthPage) {
+                            var frontend = petalsFrontendForHtml(service, target.pathname);
+                            var petalsJson = await fetchSiyuanPetalsJson(service, req, frontend);
+                            if (petalsJson) {
+                                var before = text;
+                                text = injectSiyuanPetalsShim(text, petalsJson);
+                                if (text !== before) {
+                                    var accept = String(req.headers['accept-encoding'] || '');
+                                    if (/\bbr\b/.test(accept)) htmlEncoding = 'br';
+                                    else if (/\bgzip\b/.test(accept)) htmlEncoding = 'gzip';
+                                }
+                            }
+                            if (finished) return;
+                        }
                     }
-                }
-                headers['content-length'] = Buffer.byteLength(text, 'utf8');
-                res.writeHead(upstreamRes.statusCode, headers);
-                res.end(text);
-                done();
+                    var payload = Buffer.from(text, 'utf8');
+                    if (htmlEncoding === 'br') {
+                        payload = brotliCompressSync(payload, {
+                            params: {
+                                [zlibConstants.BROTLI_PARAM_QUALITY]: 5,
+                                [zlibConstants.BROTLI_PARAM_SIZE_HINT]: payload.length
+                            }
+                        });
+                    } else if (htmlEncoding === 'gzip') {
+                        payload = gzipSync(payload, { level: 6 });
+                    }
+                    delete headers['transfer-encoding'];
+                    if (htmlEncoding) {
+                        headers['content-encoding'] = htmlEncoding;
+                        headers['vary'] = headers['vary'] ? headers['vary'] + ', Accept-Encoding' : 'Accept-Encoding';
+                    } else {
+                        delete headers['content-encoding'];
+                    }
+                    headers['content-length'] = String(payload.length);
+                    res.writeHead(upstreamRes.statusCode, headers);
+                    res.end(payload);
+                    done();
+                })().catch(function() { fail(); });
             });
         });
 
