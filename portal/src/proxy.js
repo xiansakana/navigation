@@ -780,6 +780,11 @@ export async function proxyHttpRequest(service, req, res) {
                                     var accept = String(req.headers['accept-encoding'] || '');
                                     if (/\bbr\b/.test(accept)) htmlEncoding = 'br';
                                     else if (/\bgzip\b/.test(accept)) htmlEncoding = 'gzip';
+                                    // 注入后的 HTML 与上游原文的 ETag/Last-Modified 不再一致，
+                                    // 且内联的插件列表要跟着思源更新走，禁止浏览器复用旧 HTML。
+                                    delete headers['etag'];
+                                    delete headers['last-modified'];
+                                    headers['cache-control'] = 'private, no-cache';
                                 }
                             }
                             if (finished) return;

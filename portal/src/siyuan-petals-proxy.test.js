@@ -135,6 +135,8 @@ test('siyuan HTML inlines loadPetals and the shim serves it without a network fe
     });
     assert.equal(response.headers['content-encoding'], 'br');
     assert.equal(response.headers['content-length'], String(response.body.length));
+    assert.equal(response.headers['cache-control'], 'private, no-cache');
+    assert.equal(response.headers['last-modified'], undefined);
     const html = brotliDecompressSync(response.body).toString('utf8');
     assert.ok(html.includes('portal-siyuan-petals-data'));
     assert.ok(html.includes('portal-siyuan-petals-shim'));
