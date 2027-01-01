@@ -56,7 +56,7 @@ export function createCompanyAlertsService({ store, request = portalTornRequest,
           if (!canCompanyAlerts(s, kind + ':notify:test:edit')) return deny();
           const body = await readJson(req, 16384), id = body.watcherId;
           if (id !== undefined && (typeof id !== 'string' || !known.some(w => w.id === id))) throw new Error('监听账号不存在');
-          const row = { kind, watcherId: id, watcherLabel: known.find(w => w.id === id)?.label, message: '测试通知 · 配置正常', companyName: names[kind], link: 'https://www.torn.com/joblist.php' };
+          const row = { kind, watcherId: id, watcherLabel: known.find(w => w.id === id)?.label, message: '测试通知 · 配置正常', companyName: names[kind], link: 'https://www.torn.com/companies.php' };
           const result = await notify(await store.getNotify(uid, kind, id), row); if (!result?.sent) throw new Error('未启用可用通知渠道'); return json(res, 200, { ok: true, result });
         }
         return deny();

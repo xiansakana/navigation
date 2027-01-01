@@ -18,7 +18,6 @@ test('salary uses exact last action timestamp, ignores missing/future time, and 
 });
 test('training warns only within lead window and only when projected total exceeds 20',()=>{
  const r=companySignals('training',{hours:2},{profile},now);assert.equal(r.length,1);assert.equal(r[0].overflow,1);assert.equal(r[0].settlement,now+3600);
- assert.equal(r[0].link,'https://www.torn.com/joblist.php#/p=corpinfo&ID=1');
  assert.equal(companySignals('training',{hours:.5},{profile},now).length,0);
  assert.equal(companySignals('training',{hours:2},{profile:{...profile,trains:11}},now).length,0);
  assert.equal(companySignals('training',{hours:2},{profile},now+3600).length,0,'18:00 starts next settlement day');

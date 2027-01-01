@@ -1089,13 +1089,3 @@ VALUES
 **修复**：`.bk-day` 改为不透明 `background:var(--surface-2)` + `border:1px solid var(--border)` + `color:var(--text-secondary)`，日期 `.bk-day-date` 用 `var(--text-primary)` 加粗；sticky 规则去掉 `backdrop-filter` 改 `box-shadow:var(--shadow-sm)`。`.bk-period-dock` 同样改为不透明 `var(--surface-2)` + `color:var(--text-primary)` 并去掉 blur。bump `index.html` 中 `style.css?v=day-totals-legible-20261229`，并在 `portal/src/bookkeeping-details.test.js` 加样式回归测试。提交 `9645aff`，真实浏览器日间/夜间及吸顶截图确认清晰。
 
 **教训**：粘性吸顶条（sticky）绝不要复用 `var(--hover-bg)` 这类极淡半透明色或叠 `backdrop-filter`——它必然与下方滚动内容叠加；吸顶容器用不透明的 `var(--surface-2)` / `var(--card)` + 明确边框或阴影，文字至少用 `var(--text-secondary)`，关键标签用 `var(--text-primary)`，并同时在日间/夜间与吸顶状态截图核验。
-
-## 2027-01-01 · 公司提醒链接用了废弃的 companies.php，点开不是对应公司
-
-**现象**：员工训练提醒里的公司链接是 `https://www.torn.com/companies.php?step=profile&ID=98639`，用户点开看到的是另一家公司，不是 `muyui · Fish Mining Salt (HIRING)`。
-
-**根因**：`portal/src/torn-company-alerts-monitor.js` 的 `companySignals` 用 `profile.id`（公司 ID，实测 98639 对应 Fish Mining Salt (HIRING)，director 2745694）拼了 `companies.php?step=profile&ID=`。Torn 现行公司资料页是 `https://www.torn.com/joblist.php#/p=corpinfo&ID=<公司 ID>`；`companies.php` 是公司管理页/旧路由，`step=profile&ID=` 的参数语义与公司 ID 不一致，导致跳到别的公司。测试通知也曾写 `companies.php`。
-
-**修复**：链接统一改为 `https://www.torn.com/joblist.php#/p=corpinfo&ID=<profile.id>`（`torn-company-alerts-monitor.js` 的 `base.link`）；测试通知链接改为 `https://www.torn.com/joblist.php`；`torn-company-alerts.test.js` 增加链接断言。历史已发送的提醒仍带旧链接，之后的通知使用新链接。
-
-**教训**：Torn 外部链接不要凭旧记忆拼路径；公司资料页用 `joblist.php#/p=corpinfo&ID=<companyId>`（近期论坛招聘帖与 TornCompanies 脚本均为此格式）。上线前用真实 config 里的 Key 调一次 `/v2/company/profile` 核对 `profile.id` 对应公司，再检查通知里实际点击的链接。
