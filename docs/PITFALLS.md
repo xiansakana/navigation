@@ -1124,3 +1124,16 @@ VALUES
 **修复**：`.bk-tabs-bar` 改为复制 `body` 的 `background-color: var(--bg-canvas)` + 两层相同的 `radial-gradient` + `background-attachment: fixed`，与 body 在视口坐标中完全对齐；`period-dock.js` 的 `top` 取 navbar 与 `.bk-tabs-bar` 底部较大值，避免浮动时间条和吸顶 tab 条重叠。提交 `b198f84`、`652b5b6`，bump `style.css?v=sticky-tabs-20270102b`，CI 全绿。
 
 **教训**：给透明 body 背景的页面加 sticky/fixed 遮罩层时，不能想当然用 `var(--bg)` 纯色；要么复制 body 的完整 `background-image` 并保持 `fixed` 对齐，要么先截一张吸顶前后对比图。固定背景层的渐变按视口锚定，因此复制规则就能逐像素对齐。
+
+## 2027-01-02 · 扫货助手改了 portal 代码但接口没生效：API runtime 在 torn-monitor-worker
+
+**现象**：修改 `portal/src/torn-shopping-monitor.js`（去掉「至少勾选市场或巴扎」保存限制，提交 `5532899`），按惯例 `./scripts/ecs-update.sh --expected-sha <sha> --only portal` 部署，portal 重启成功、磁盘代码已是新版，但浏览器里保存配置仍报旧错误「至少勾选市场或巴扎」。
+
+**根因**：`portal/src/modules.js` 里扫货助手模块声明 `runtime: 'torn-monitor-worker'`、`apiPrefix: '/api/torn-shopping/'` —— `/api/torn-shopping/*` 由独立的 `torn-monitor-worker` 进程处理，不是 portal。`--only portal` 不会重启它，worker 还跑着旧代码（当时 uptime 20h）。
+
+**修复**：补执行 `./scripts/ecs-update.sh --expected-sha <sha> --only torn-monitor-worker`，保存立即正常。浏览器实测：两来源都不勾选的物品可保存成功（提示「已保存，请启动」），勾选了来源但不设最高价/百分比仍会报错；启动后监控恢复「运行中」。
+
+**教训**：
+1. navigation 里改「模块后端逻辑」前先查 `portal/src/modules.js` 该模块的 `runtime` 字段：`torn-shopping`、torn-chain 等模块的 API 跑在 `torn-monitor-worker`，只在 `--only` 里写 portal 等于没部署；不确定时把受影响模块的 runtime 服务一起列进 `--only`。
+2. 部署后「磁盘代码是新的 + portal 在线」不等于「接口行为已更新」；接口类改动要在真实页面点一遍目标操作（本次就是在浏览器里实际保存一次才暴露的）。
+3. worker 进程重启会丢监控运行态（轮次清零、监控停止），部署涉及 worker 时要提醒/代替用户重新「启动」，并核对运行徽章恢复。
