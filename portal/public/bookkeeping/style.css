@@ -216,7 +216,7 @@ html[data-theme="light"] .bk-transfer { color: #b45309; }
   .bk-heading { margin-bottom: 14px; align-items: flex-end; }
   .bk-heading h1 { font-size: 26px; }
   .bk-tabs { margin-bottom: 12px; }
-  .bk-tabs-bar { display: flex; position: sticky; top: var(--navbar-height, 56px); z-index: 80; margin: 0 -24px 2px; padding: 8px 24px 10px; background: var(--bg); }
+  .bk-tabs-bar { display: flex; position: sticky; top: var(--navbar-height, 56px); z-index: 80; margin: 0 -24px 2px; padding: 8px 24px 10px; background-color: var(--bg-canvas); background-image: radial-gradient(900px 460px at 50% -120px, var(--bg-glow), transparent 70%), radial-gradient(620px 380px at 100% 0%, rgba(125, 92, 255, 0.05), transparent 70%); background-attachment: fixed; }
   .bk-tabs-bar .bk-tabs { margin-bottom: 0; }
   .bk-view > .bk-panel, .bk-analysis-panel { margin-bottom: 12px; }
   .bk-panel { padding: 18px 20px; }
