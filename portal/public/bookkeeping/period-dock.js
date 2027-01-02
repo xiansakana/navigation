@@ -11,7 +11,7 @@
     dialog.innerHTML='<div class="bk-panel-heading"><h2 id="period-dock-title">选择时间</h2><button type="button" class="btn ghost" aria-label="关闭时间选择">✕</button></div><div class="bk-period-dock-fields"></div><div class="bk-form-actions"><button type="button" class="btn primary">完成</button></div>';
     document.body.append(dialog);
     let activeTab='entries', placeholder=null, frame=0;
-    const allowed=()=>activeTab==='stats'?can('analysis:view'):activeTab==='accounts'&&can('accounts:view');
+    const allowed=()=>activeTab==='stats'?can('analysis:view'):activeTab==='accounts'?can('accounts:view'):activeTab==='entries'?can('view'):false;
     function sync() {
       const top=Math.max(0,document.querySelector('.navbar')?.getBoundingClientRect().bottom||0),tabsBottom=document.querySelector('.bk-tabs-bar')?.getBoundingClientRect().bottom||0;
       const dockTop=Math.max(top,tabsBottom);

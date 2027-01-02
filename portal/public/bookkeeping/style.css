@@ -204,7 +204,7 @@ html[data-theme="light"] .bk-transfer { color: #b45309; }
 .bk-private [data-money]:hover::after { content: '点击右上角“显示金额”恢复'; }
 .bk-panel { border-color: var(--border-subtle, rgba(148,163,184,.13)); border-radius: var(--radius-lg, 16px); box-shadow: var(--shadow-sm); }
 .bk-metric { border-radius: var(--radius-md, 12px); }
-.bk-day { border-radius: var(--radius-sm, 8px); position: sticky; top: calc(var(--navbar-height) + 64px); z-index: 2; box-shadow: var(--shadow-sm); }
+.bk-day { border-radius: var(--radius-sm, 8px); position: sticky; top: calc(var(--navbar-height) + 122px); z-index: 2; box-shadow: var(--shadow-sm); }
 @media (max-width: 760px) {
   .bk-day { position: static; }
   .bk-entry { padding-left: 6px; padding-right: 6px; }

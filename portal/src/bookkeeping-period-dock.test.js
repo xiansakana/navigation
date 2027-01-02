@@ -31,18 +31,19 @@ function fixture(permission=true) {
   return {dom,w,$,dock,periods,saved,flush,scroll,get loads(){return loads;},movePanel(value){panelY=value;}};
 }
 
-test('chart time bar appears only after the full selector scrolls away on authorized statistics or assets tabs',async()=>{
+test('chart time bar appears only after the full selector scrolls away on authorized entries, statistics or assets tabs',async()=>{
   const f=fixture();
   try {
     f.dock.setTab('accounts');assert.equal(f.$('period-dock').classList.contains('hidden'),true);
     await f.scroll(1000);assert.equal(f.$('period-dock').classList.contains('hidden'),false);
     assert.equal(f.$('period-dock').style.top,'120px');
     f.dock.setTab('stats');assert.equal(f.$('period-dock').classList.contains('hidden'),false);
-    f.dock.setTab('entries');assert.equal(f.$('period-dock').classList.contains('hidden'),true);
+    f.dock.setTab('entries');assert.equal(f.$('period-dock').classList.contains('hidden'),false);
     f.dock.setTab('accounts');await f.scroll(0);assert.equal(f.$('period-dock').classList.contains('hidden'),true);
   } finally {f.dom.window.close();}
   const denied=fixture(false);
-  try {denied.dock.setTab('accounts');await denied.scroll(1000);assert.equal(denied.$('period-dock').classList.contains('hidden'),true);}
+  try {denied.dock.setTab('accounts');await denied.scroll(1000);assert.equal(denied.$('period-dock').classList.contains('hidden'),true);
+    denied.dock.setTab('entries');await denied.flush();assert.equal(denied.$('period-dock').classList.contains('hidden'),true);}
   finally {denied.dom.window.close();}
 });
 
