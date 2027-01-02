@@ -475,12 +475,14 @@ export function mountBookkeepingShell(host: HTMLElement): BookkeepingShell {
       ])
     ]),
     h('p', { class: 'bk-error hidden', id: 'error', role: 'alert' }),
-    h('nav', { class: 'bk-tabs', 'aria-label': '记账导航' }, [
-      h('button', { 'data-tab': 'entries', class: 'active' }, '☷ 明细'),
-      h('button', { 'data-tab': 'stats' }, '◔ 统计'),
-      h('button', { 'data-tab': 'accounts', class: 'hidden' }, '▣ 资产'),
-      h('button', { 'data-tab': 'catalog', class: 'hidden' }, '◈ 分类'),
-      h('button', { 'data-tab': 'import', class: 'hidden' }, '⇄ 导入导出')
+    h('div', { class: 'bk-tabs-bar' }, [
+      h('nav', { class: 'bk-tabs', 'aria-label': '记账导航' }, [
+        h('button', { 'data-tab': 'entries', class: 'active' }, '☷ 明细'),
+        h('button', { 'data-tab': 'stats' }, '◔ 统计'),
+        h('button', { 'data-tab': 'accounts', class: 'hidden' }, '▣ 资产'),
+        h('button', { 'data-tab': 'catalog', class: 'hidden' }, '◈ 分类'),
+        h('button', { 'data-tab': 'import', class: 'hidden' }, '⇄ 导入导出')
+      ])
     ]),
     periodSection(),
     h('section', { id: 'analysis-scope', class: 'bk-analysis-scope hidden' }),

@@ -37,6 +37,7 @@
 .bk-heading { margin-bottom:24px; }.bk-heading h1 { font-size:32px; letter-spacing:-1px; margin:6px 0; }.bk-heading h1 span { font-size:12px; font-weight:500; background:var(--hover-bg); border:1px solid var(--border); border-radius:20px; padding:4px 10px; letter-spacing:0; vertical-align:middle; }
 .bk-back,.bk-eyebrow { font-size:12px; color:var(--muted); text-decoration:none; }.bk-eyebrow { color:var(--bk-gold); margin:16px 0 0; }.bk-muted { color:var(--muted); font-size:13px; line-height:1.7; }.bk-heading .bk-muted { margin:6px 0; }
 .bk-tabs { display:flex; gap:8px; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:20px; }.bk-tabs button { color:var(--muted); background:none; border:0; border-radius:10px; font-size:14px; padding:12px 24px; cursor:pointer; }.bk-tabs button.active { background:var(--bk-gold); color:#211b0c; font-weight:700; }
+.bk-tabs-bar { display:contents; }
 .bk-filters { display:flex; align-items:end; gap:10px; flex-wrap:wrap; margin:0 0 20px; }.bk-filters label,.bk-form-grid label { display:flex; flex-direction:column; gap:7px; color:var(--muted); font-size:12px; }.bk-filters select,.bk-filters input,.bk-form-grid input,.bk-form-grid select,.bk-form-grid textarea { color:var(--text); background:var(--input-bg); border:1px solid var(--border); border-radius:10px; padding:10px; min-height:42px; font:inherit; font-size:14px; width:100%; }.bk-search { flex:1; min-width:220px; }.bk-filters select { max-width:180px; }.bk-filters .btn { min-height:42px; }
 .bk-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; margin-bottom:20px; }.bk-metric { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:20px; }.bk-metric p { margin:0 0 8px; font-size:12px; color:var(--muted); }.bk-metric strong { font-size:26px; letter-spacing:-.6px; font-variant-numeric:tabular-nums; }.bk-metric small { display:block; color:var(--muted); margin-top:10px; }.bk-income { color:var(--green); }.bk-expense { color:var(--red); }.bk-transfer { color:var(--bk-gold); }
 .bk-two-col { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); gap:20px; }.bk-panel { padding:24px; border:1px solid var(--border); border-radius:20px; background:var(--card); min-width:0; }.bk-panel h2,.bk-panel-heading h2 { font-size:18px; margin:0 0 10px; }.bk-panel h3 { font-size:15px; }.bk-panel-heading { margin-bottom:14px; }.bk-day { color:var(--text-secondary); font-size:12px; background:var(--surface-2); border:1px solid var(--border); padding:9px 12px; border-radius:8px; margin:15px 0 4px; display:flex; justify-content:space-between; gap:8px; }
@@ -203,7 +204,7 @@ html[data-theme="light"] .bk-transfer { color: #b45309; }
 .bk-private [data-money]:hover::after { content: '点击右上角“显示金额”恢复'; }
 .bk-panel { border-color: var(--border-subtle, rgba(148,163,184,.13)); border-radius: var(--radius-lg, 16px); box-shadow: var(--shadow-sm); }
 .bk-metric { border-radius: var(--radius-md, 12px); }
-.bk-day { border-radius: var(--radius-sm, 8px); position: sticky; top: calc(var(--navbar-height) + 4px); z-index: 2; box-shadow: var(--shadow-sm); }
+.bk-day { border-radius: var(--radius-sm, 8px); position: sticky; top: calc(var(--navbar-height) + 64px); z-index: 2; box-shadow: var(--shadow-sm); }
 @media (max-width: 760px) {
   .bk-day { position: static; }
   .bk-entry { padding-left: 6px; padding-right: 6px; }
@@ -215,6 +216,8 @@ html[data-theme="light"] .bk-transfer { color: #b45309; }
   .bk-heading { margin-bottom: 14px; align-items: flex-end; }
   .bk-heading h1 { font-size: 26px; }
   .bk-tabs { margin-bottom: 12px; }
+  .bk-tabs-bar { display: flex; position: sticky; top: var(--navbar-height, 56px); z-index: 80; margin: 0 -24px 2px; padding: 8px 24px 10px; background: var(--bg); }
+  .bk-tabs-bar .bk-tabs { margin-bottom: 0; }
   .bk-view > .bk-panel, .bk-analysis-panel { margin-bottom: 12px; }
   .bk-panel { padding: 18px 20px; }
   .bk-summary { gap: 10px; margin-bottom: 12px; }

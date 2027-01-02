@@ -12,6 +12,7 @@ function fixture(permission=true) {
   w.requestAnimationFrame=callback=>{frames.set(++frameId,callback);return frameId;};
   w.HTMLElement.prototype.getBoundingClientRect=function(){
     if(this.classList.contains('navbar'))return {bottom:64};
+    if(this.classList.contains('bk-tabs-bar'))return {bottom:120};
     if(this.classList.contains('bk-shell'))return {left:0,width:1400};
     if(this.id==='period-selector' || this.style.height==='120px')return {bottom:500-y,height:120};
     if(this.id==='period-dock')return {bottom:120};
@@ -35,7 +36,7 @@ test('chart time bar appears only after the full selector scrolls away on author
   try {
     f.dock.setTab('accounts');assert.equal(f.$('period-dock').classList.contains('hidden'),true);
     await f.scroll(1000);assert.equal(f.$('period-dock').classList.contains('hidden'),false);
-    assert.equal(f.$('period-dock').style.top,'64px');
+    assert.equal(f.$('period-dock').style.top,'120px');
     f.dock.setTab('stats');assert.equal(f.$('period-dock').classList.contains('hidden'),false);
     f.dock.setTab('entries');assert.equal(f.$('period-dock').classList.contains('hidden'),true);
     f.dock.setTab('accounts');await f.scroll(0);assert.equal(f.$('period-dock').classList.contains('hidden'),true);

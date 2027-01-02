@@ -104,3 +104,13 @@ test('the Vue shell mounts the weekday spending panel',()=>{
   assert.doesNotMatch(source,/id: 'weekday-threshold'[^\n]*value:/);
   assert.doesNotMatch(source,/id: 'weekday-threshold'[^\n]*disabled:/);
 });
+
+test('desktop tab navigation is wrapped in a sticky bar in both Vue and fallback markup',()=>{
+  const source=fs.readFileSync(new URL('../src/client/bookkeeping-app-view.ts',import.meta.url),'utf8');
+  assert.match(source,/class: 'bk-tabs-bar'/);
+  const html=fs.readFileSync(new URL('../public/bookkeeping/index.html',import.meta.url),'utf8');
+  assert.match(html,/<div class="bk-tabs-bar"><nav class="bk-tabs"/);
+  const css=fs.readFileSync(new URL('../public/bookkeeping/style.css',import.meta.url),'utf8');
+  assert.match(css,/\.bk-tabs-bar \{ display:\s?contents; \}/);
+  assert.match(css,/\.bk-tabs-bar \{ display: flex; position: sticky; top: var\(--navbar-height/);
+});

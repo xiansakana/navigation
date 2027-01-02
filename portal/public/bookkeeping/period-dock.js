@@ -13,12 +13,13 @@
     let activeTab='entries', placeholder=null, frame=0;
     const allowed=()=>activeTab==='stats'?can('analysis:view'):activeTab==='accounts'&&can('accounts:view');
     function sync() {
-      const top=Math.max(0,document.querySelector('.navbar')?.getBoundingClientRect().bottom||0);
-      const slot=placeholder||selector, visible=allowed() && slot.getBoundingClientRect().bottom<=top;
+      const top=Math.max(0,document.querySelector('.navbar')?.getBoundingClientRect().bottom||0),tabsBottom=document.querySelector('.bk-tabs-bar')?.getBoundingClientRect().bottom||0;
+      const dockTop=Math.max(top,tabsBottom);
+      const slot=placeholder||selector, visible=allowed() && slot.getBoundingClientRect().bottom<=dockTop;
       dock.classList.toggle('hidden',!visible);
       if(!visible)return;
       const rect=shell.getBoundingClientRect(),style=getComputedStyle(shell);
-      dock.style.top=top+'px';dock.style.left=(rect.left+parseFloat(style.paddingLeft||0))+'px';
+      dock.style.top=dockTop+'px';dock.style.left=(rect.left+parseFloat(style.paddingLeft||0))+'px';
       dock.style.width=Math.max(0,rect.width-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0))+'px';
       dock.querySelector('.bk-period-dock-caption span').textContent=$('period-caption').textContent;
       for(const step of ['prev','next'])dock.querySelector('[data-period-step="'+step+'"]').disabled=$('period-'+step).disabled;
