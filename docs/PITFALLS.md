@@ -1114,3 +1114,13 @@ VALUES
 提交 `6177b51`、`b2ce7fe` 把 7 项全部并行预取内联进 HTML，shim 按参数放行：getConf/getEmojiConf/getLocalStorage 仅空 body 命中；getCloudUser 仅 token 为空时命中（带真实 token 的云账号登录走网络）；loadPetals 仅 frontend 与内联值一致；语言包仅内联的 zh-CN、en 命中。发布站仍只内联 petals —— getConf 含 `conf.api.token` 与 `accessAuthCode`，不能进公开页面。真实 Chromium 打开页面正常进入工作空间，`performance` 中上述接口与语言包网络请求为 0，页面内 fetch 各接口 0~2ms；CI 绿。
 
 **教训（补充）**：这类「前端硬编码短超时」要按前端源码里的**同组超时清单**一次覆盖（startup.js 的 `F` 集合 + lang 正则），只修第一个报错点会让用户下一次打开卡在下一阶段；同时内联数据涉及配置时，先确认响应里是否含 token/授权码等敏感字段，公开站不能照搬。
+
+## 2027-01-02 · 记账页 tab 吸顶条背景用纯色，与 body 固定渐变对不上出现色带
+
+**现象**：记账模块 `.bk-tabs` 外层加 `.bk-tabs-bar` 做桌面端 sticky 吸顶后，功能正常，但真实浏览器截图发现吸顶条是一条横贯全宽的纯色带，与页面背景的蓝紫径向渐变明显不匹配，视觉上像多了一块遮罩。
+
+**根因**：`portal/public/styles/tokens.css` 的 `body` 背景不是纯色，而是 `var(--bg-canvas)` + 两层 `background-attachment: fixed` 的 `radial-gradient`；sticky 条只写 `background: var(--bg)`，缺少同样的固定渐变，且固定渐变锚定视口，纯色无法覆盖。
+
+**修复**：`.bk-tabs-bar` 改为复制 `body` 的 `background-color: var(--bg-canvas)` + 两层相同的 `radial-gradient` + `background-attachment: fixed`，与 body 在视口坐标中完全对齐；`period-dock.js` 的 `top` 取 navbar 与 `.bk-tabs-bar` 底部较大值，避免浮动时间条和吸顶 tab 条重叠。提交 `b198f84`、`652b5b6`，bump `style.css?v=sticky-tabs-20270102b`，CI 全绿。
+
+**教训**：给透明 body 背景的页面加 sticky/fixed 遮罩层时，不能想当然用 `var(--bg)` 纯色；要么复制 body 的完整 `background-image` 并保持 `fixed` 对齐，要么先截一张吸顶前后对比图。固定背景层的渐变按视口锚定，因此复制规则就能逐像素对齐。
