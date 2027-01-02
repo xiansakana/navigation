@@ -10,7 +10,7 @@ const repetitiveDetails = Array.from({ length: 64 }, (_, i) => ({
 
 test('snapshot details round-trip through the compressed marker', () => {
   const packed = encodeSnapshotDetails(repetitiveDetails);
-  assert.match(packed, /^gz:v1:/, '重复交易 ID 的明细应压缩存储');
+  assert.match(packed, /^cmp:v1:/, '重复交易 ID 的明细应压缩存储');
   assert.equal(Buffer.byteLength(packed, 'utf8') < Buffer.byteLength(JSON.stringify(repetitiveDetails), 'utf8'), true, '压缩后体积更小');
   assert.equal(JSON.stringify(decodeSnapshotDetails(packed)), JSON.stringify(repetitiveDetails), '解码结果与原文一致');
 });

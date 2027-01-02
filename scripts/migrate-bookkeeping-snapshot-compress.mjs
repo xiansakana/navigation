@@ -17,7 +17,7 @@ try {
   let rewritten = 0, alreadyCompressed = 0, unchanged = 0, bytesBefore = 0, bytesAfter = 0;
   for (const row of rows) {
     bytesBefore += Buffer.byteLength(row.details, 'utf8');
-    if (row.details.startsWith('gz:v1:')) { alreadyCompressed++; bytesAfter += Buffer.byteLength(row.details, 'utf8'); continue; }
+    if (row.details.startsWith('cmp:v1:')) { alreadyCompressed++; bytesAfter += Buffer.byteLength(row.details, 'utf8'); continue; }
     const value = decodeSnapshotDetails(row.details);
     const encoded = encodeSnapshotDetails(value);
     const roundTrip = JSON.stringify(decodeSnapshotDetails(encoded));
