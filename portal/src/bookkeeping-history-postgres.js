@@ -18,6 +18,7 @@ import { applyReconstructedAssets } from './bookkeeping-reconstructed-assets.js'
 import { effectiveBookkeepingFx } from './bookkeeping-fx.js';
 import { reconstructTradeReturns } from './bookkeeping-trade-returns.js';
 import { tradesWithReinvestmentIncome } from '../../shared/fund-reinvestment.js';
+import { decodeSnapshotDetails, encodeSnapshotDetails } from './snapshot-details.js';
 
 const usable = price => typeof price === 'number' && Number.isFinite(price) && price >= 0;
 function cachedClose(point, symbol, date, actions) {
@@ -263,7 +264,7 @@ export async function createPostgresSnapshotReplay(db, userId, history) {
     WHERE user_id=$1 AND source LIKE 'verified-backfill:%'`, [userId])).rows) {
     storedPrices.set(row.symbol + '|' + row.date, { ...row, close: Number(row.close) });
   }
-  return (row, details = JSON.parse(row.details)) => {
+  return (row, details = decodeSnapshotDetails(row.details)) => {
     const cutoff = Date.parse(row.captured_at);
     return details.map(account => {
       if (account.source !== 'portfolio') return account;
@@ -441,7 +442,7 @@ export function createPostgresAssetHistory(db, { portfolio }) {
         VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,date) DO UPDATE SET captured_at=excluded.captured_at,
         balance=excluded.balance,details=excluded.details
         WHERE excluded.captured_at >= navigation.bookkeeping_asset_snapshots.captured_at`,
-      [userId, date, new Date(now).toISOString(), balance, JSON.stringify(details)]);
+      [userId, date, new Date(now).toISOString(), balance, encodeSnapshotDetails(details)]);
       return true;
     });
   }
@@ -459,7 +460,7 @@ export function createPostgresAssetHistory(db, { portfolio }) {
     };
     let legacy = history.points.map(p => ({ ...p, source: 'ledger' })), estimated = false;
     if (excluded.size) {
-      const first = snapshots[0], details = first ? JSON.parse(first.details) : [];
+      const first = snapshots[0], details = first ? decodeSnapshotDetails(first.details) : [];
       const knownEntries = first
         ? new Set((await db.query('SELECT id FROM navigation.bookkeeping_entries WHERE user_id=$1 AND created_at<=$2', [userId, first.captured_at])).rows.map(e => e.id))
         : null;
@@ -496,7 +497,7 @@ export function createPostgresAssetHistory(db, { portfolio }) {
     }
     const replay = await createPostgresSnapshotReplay(db, userId, scope.securityHistory);
     const observed = snapshots.map(p => {
-      const original = JSON.parse(p.details);
+      const original = decodeSnapshotDetails(p.details);
       const details = replay(p, original).filter(a => !excluded.has(a.id));
       const revisionPending = details.some(a => a.revisionPending), revised = details.some(a => a.revised);
       const included = revisionPending ? original.filter(a => !excluded.has(a.id)) : details;
@@ -541,7 +542,7 @@ export function createPostgresAssetHistory(db, { portfolio }) {
     const excluded = new Set(excludedAccountIds);
     const observations = (await db.query(`SELECT date,captured_at,details FROM navigation.bookkeeping_asset_snapshots
       WHERE user_id=$1 AND date<=$2 ORDER BY date`, [userId, today])).rows.map(p => ({
-      date: p.date, capturedAt: p.captured_at, source: 'valuation', accounts: JSON.parse(p.details).filter(a => !excluded.has(a.id))
+      date: p.date, capturedAt: p.captured_at, source: 'valuation', accounts: decodeSnapshotDetails(p.details).filter(a => !excluded.has(a.id))
     }));
     if (!allowPortfolioHistory && observations.some(p => p.accounts.some(a => a.source === 'portfolio'))) return null;
     const included = accounts.filter(a => a.included && !excluded.has(a.id));

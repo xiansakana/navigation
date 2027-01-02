@@ -1,4 +1,20 @@
 import net from 'node:net';
+import { gzipSync } from 'node:zlib';
+
+const JSON_GZIP_MIN_BYTES = 1024;
+const JSON_GZIP_MAX_BYTES = 8 * 1024 * 1024;
+
+// Compress large JSON API bodies for clients that advertise gzip support.
+// Returns a gzip Buffer, or null when the client or payload rules say to send plain text.
+export function gzipJsonPayload(text, acceptEncoding) {
+  const size = Buffer.byteLength(text, 'utf8');
+  if (size < JSON_GZIP_MIN_BYTES || size > JSON_GZIP_MAX_BYTES) return null;
+  if (!/gzip/i.test(String(acceptEncoding || ''))) return null;
+  try {
+    const compressed = gzipSync(Buffer.from(text, 'utf8'), { level: 6 });
+    return compressed.length < size ? compressed : null;
+  } catch { return null; }
+}
 
 export function sameOriginRequest(req) {
   if (req.headers['sec-fetch-site'] === 'cross-site') return false;

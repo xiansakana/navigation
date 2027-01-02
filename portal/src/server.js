@@ -12,7 +12,7 @@ import { verifyConfiguredPostgres } from '../../shared/db/postgres/readiness.js'
 import { postgresUrlFor } from '../../shared/db/postgres/config.js';
 import { requestDataAccess, scopedSession, availableDataAccess, scopeCookie, auditDataAccess, auditSecurity, stripPortalIdentity } from './data-access.js';
 import { accessModules, modulePolicy, moduleForPath } from './access-policy.js';
-import { readJson, sameOriginRequest, sameOriginWrite } from '../../shared/http.js';
+import { readJson, sameOriginRequest, sameOriginWrite, gzipJsonPayload } from '../../shared/http.js';
 import { portfolioProxyHeader, readPortfolioProxyKey } from '../../shared/portfolio-user.js';
 import { sessionSecret, cookieOptions, createLoginLimiter } from './login-security.js';
 import { internalQqAuthorized } from './bookkeeping-qq.js';
@@ -103,11 +103,20 @@ const resourceMonitor = createResourceMonitor({
 
 function json(res, status, body) {
     var text = JSON.stringify(body);
-    res.writeHead(status, {
+    var headers = {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'private, no-store',
-        'Content-Length': Buffer.byteLength(text, 'utf8')
-    });
+        'Cache-Control': 'private, no-store'
+    };
+    var compressed = res.headersSent ? null : gzipJsonPayload(text, res.__acceptEncoding);
+    if (compressed) {
+        headers['Content-Encoding'] = 'gzip';
+        headers['Vary'] = 'Accept-Encoding';
+        headers['Content-Length'] = compressed.length;
+        res.writeHead(status, headers);
+        return res.end(compressed);
+    }
+    headers['Content-Length'] = Buffer.byteLength(text, 'utf8');
+    res.writeHead(status, headers);
     res.end(text);
 }
 
@@ -920,6 +929,7 @@ async function handleRequest(req, res) {
 
 var server = http.createServer((req, res) => {
     instrumentRequest(req, res, 'portal');
+    res.__acceptEncoding = String(req.headers['accept-encoding'] || '');
     if (cookieOptions(config).secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     handleRequest(req, res).catch(error => {
         console.error(JSON.stringify({ service: 'portal', requestId: req.requestId, event: 'request_failed', code: error.code || 'REQUEST_ERROR' }));

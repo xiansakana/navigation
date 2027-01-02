@@ -7,7 +7,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
   const currencies = ['CNY', 'USD', 'HKD', 'JPY', 'MYR', 'EUR', 'GBP', 'SGD'];
   const types = ['支出', '收入', '转账', '还款', '借出', '收回', '退款入账', '已报销', '报销入账'];
   const transferTypes = ['转账', '还款', '借出', '收回'];
-  let me, state, activeTab = 'entries', pageSize = 100, pendingImport = null, snapshots = [], editing = null, loadSequence = 0;
+  let me, state, activeTab = 'entries', pageSize = 100, pendingImport = null, snapshots = [], editing = null, loadSequence = 0, activeLoad = null;
   const now = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
   const symbols={CNY:'¥',USD:'US$',HKD:'HK$',JPY:'JP¥',MYR:'RM',EUR:'€',GBP:'£',SGD:'S$'};
   const amountFormatter = new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -113,10 +113,13 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     const dayTotals=new Map((converted?.days||[]).filter(day=>day.currency==='CNY').map(day=>[day.date,day]));
     const summary=missing.length?'<p class="bk-muted">缺少 '+esc(missing.join('、'))+' 历史汇率，CNY 汇总待补齐。</p>':summaryHtml(converted||state.summary,true);
     $('summary').innerHTML=summary;
-    const statistics=state.analysis?.equivalentSummary||converted||state.summary;
-    $('stats-summary').innerHTML=state.analysis?.billing.missingCurrencies.length?'<p class="bk-muted">统计范围历史汇率待补齐。</p>':summaryHtml(statistics,true);
     entryList.render(state, {converted, missing, dayTotals});
     ui.setMiniCategories(state.equivalentSummary?.categories || state.summary.categories, !!state.equivalentSummary);
+    // listOnly reloads serve the entries list; the stats-only panels are rebuilt
+    // from a full load when the user opens the stats tab.
+    if (state.listOnly) return;
+    const statistics=state.analysis?.equivalentSummary||converted||state.summary;
+    $('stats-summary').innerHTML=state.analysis?.billing.missingCurrencies.length?'<p class="bk-muted">统计范围历史汇率待补齐。</p>':summaryHtml(statistics,true);
     $('categories').innerHTML = categoriesHtml(statistics.categories,1000,true);
     $('income-categories').innerHTML=state.analysis?.billing.missingCurrencies.length?'<p class="bk-empty">缺少历史汇率，分类收入待折算。</p>':categoriesHtml(statistics.incomeCategories || [],1000,true,'income');
     renderStats();
@@ -293,14 +296,21 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     if(!(await window.portalUI.confirm('删除这条账单？新账单会撤销对账户余额的影响。',{title:'删除账单',danger:true,okText:'删除'})))return false;
     await api('/entries/'+item.id,{method:'DELETE'});await load();return true;
   }
-  async function load(append = false, { assetsOnly = false, signal, errorPrefix = '' } = {}) {
+  const entriesTab = () => activeTab === 'entries' || activeTab === 'entry-detail';
+  async function load(append = false, { assetsOnly = false, listOnly = entriesTab(), signal, errorPrefix = '' } = {}) {
     const seqAtStart = loadSequence;
     const seq = assetsOnly ? null : ++loadSequence;
-    if (!assetsOnly) { ui.setLoading(true); $('error').classList.add('hidden'); }
+    let controller = null;
+    if (!assetsOnly) {
+      if (activeLoad) activeLoad.abort();
+      activeLoad = controller = new AbortController();
+      ui.setLoading(true); $('error').classList.add('hidden');
+    }
     try {
       const params = query(); params.set('limit',String(pageSize)); params.set('offset',append?String(state.entries.length):'0');
       if (assetsOnly) params.set('assetsOnly','1');
-      let data = await api('/state?' + params, { signal });
+      else if (listOnly) params.set('listOnly','1');
+      let data = await api('/state?' + params, { signal: signal || controller?.signal });
       if (assetsOnly) {
         if (loadSequence !== seqAtStart || document.hidden || activeTab !== 'accounts') return;
         const previous = state;
@@ -314,6 +324,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       if (seq !== loadSequence) return;
       if (append) data.entries = state.entries.concat(data.entries);
       state = data;
+      state.listOnly = !!listOnly;
       window.initQqBookkeeping?.(can,state);
       for(const id of ['add-entry','add-account','add-category'])$(id).disabled=false;
       populate('book',state.books,'所有账本'); populate('category',state.categories,'所有分类'); populate('account',state.accounts.map(a => ({ value:a.id, label:a.name })),'所有账户');
@@ -324,7 +335,12 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     } catch (e) {
       if (!assetsOnly && seq === loadSequence) showError(errorPrefix + (e.name === 'TimeoutError' ? '请求超时，请刷新页面。' : e.message));
     }
-    finally { if (!assetsOnly && seq === loadSequence) ui.setLoading(false); }
+    finally {
+      if (!assetsOnly) {
+        if (activeLoad === controller) activeLoad = null;
+        if (seq === loadSequence) ui.setLoading(false);
+      }
+    }
   }
   function tab(name) {
     const previousTab=activeTab;
@@ -333,6 +349,9 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
     periodDock.setTab(name);
     accountScope.setTab(name);
     if(name==='entries' && previousTab==='entry-detail')details.restoreList(()=>activeTab==='entries');
+    // listOnly reloads skip the asset history and return math; refetch the full
+    // state when the user actually opens a tab that renders those charts.
+    if((name==='stats'||name==='accounts') && state?.listOnly) void load(false,{ listOnly:false });
   }
   function field(name, label, value = '', extra = '') { return '<label>' + esc(label) + '<input name="' + name + '" value="' + esc(value) + '" ' + extra + '></label>'; }
   function select(name, label, values, selected = '', empty = null) { return '<label>' + esc(label) + '<select name="' + name + '" aria-label="' + esc(label) + '">' + options(values,selected,empty) + '</select></label>'; }
@@ -682,7 +701,7 @@ import { createBookkeepingEntryList } from './entry-list.js?v=vue-shell-3';
       const preferences = await api('/preferences');
       periods.hydrate(preferences.period);
       if (!(initialParams.get('weekdayIgnore') === '1' || initialParams.get('weekdayThreshold'))) analysis.hydrateWeekday(preferences.weekday);
-      await load();
+      await load(false, { listOnly:false });
       if (state) refreshFx();
     }catch(e){showError(e.message);}
   }

@@ -107,6 +107,7 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
       }
       await history.ensure([...allOriginal, ...destinations, ...ledgerQuotes]);
       const settings = await store.settings(uid), fx = effectiveBookkeepingFx(settings);
+      const listOnly = url.searchParams.get('listOnly') === '1';
       const scope = analyticsScope(permittedAccounts || [], settings.analysisScope);
       const excluded = new Set(scope.excludedAccountIds);
       const countable = await store.entries(uid, { ...entryFilter, currency: '' });
@@ -123,10 +124,15 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
       for (const e of all) { if (e.toAccountId) { const a = accounts?.find(a => a.id === e.toAccountId); if (a) { e.toHistoricalRate = history.quote(a.currency, e.date.slice(0, 10))?.rate || null; if (e.toAmount != null && !e.toHistoricalRate) e.toFxMissing = a.currency; } } }
       const scopedAll = scopedBills(all, excluded), scopedAccounts = accounts?.map(a => ({ ...a, included: a.included && !excluded.has(a.id) }));
       const budgetMonth = url.searchParams.get('month'), budgetData = budgetMonth ? analyzeBookkeeping(scopedAll.filter(e => e.date.startsWith(budgetMonth)), scopedAll, null, settings, { month: budgetMonth }, undefined, fx.rates) : null;
-      const calculation = analyzeBookkeeping(scopedBills(entries, excluded), scopedAll, canBookkeep(session, 'analysis:view') ? scopedAccounts : null, settings, Object.fromEntries(url.searchParams), undefined, fx.rates, all);
+      // listOnly serves filter/search reloads of the entries list: skip the asset
+      // snapshot reads, security prices, valuation capture and return math, which
+      // dominate /state latency and payload size but only feed the stats/assets tabs.
+      const calculation = listOnly
+        ? analyzeBookkeeping(scopedBills(entries, excluded), scopedAll, null, settings, Object.fromEntries(url.searchParams), undefined, fx.rates, all)
+        : analyzeBookkeeping(scopedBills(entries, excluded), scopedAll, canBookkeep(session, 'analysis:view') ? scopedAccounts : null, settings, Object.fromEntries(url.searchParams), undefined, fx.rates, all);
       const ledgerCalculation = excluded.size ? analyzeBookkeeping(entries, all, null, settings, Object.fromEntries(url.searchParams), undefined, fx.rates) : calculation;
       calculation.investmentReturns = null;
-      if (canBookkeep(session, 'analysis:view') && accounts?.some(a => a.included && a.balanceSource === 'portfolio') && !accounts.some(a => a.included && a.investment?.permissionMissing)) {
+      if (!listOnly && canBookkeep(session, 'analysis:view') && accounts?.some(a => a.included && a.balanceSource === 'portfolio') && !accounts.some(a => a.included && a.investment?.permissionMissing)) {
         await backend.assetHistory.capture(uid, ownedAccounts, all, fx.rates, Date.now(), { snapshot: false });
         const included = scopedAccounts.filter(a => a.included);
         const currentBalance = included.every(a => Number.isFinite(a.balance) && fx.rates[a.currency] > 0)
@@ -139,10 +145,10 @@ export async function handleBookkeepingApi(req, res, url, session, json) {
         } else prices = snapshotPriceHistory(backend.security, uid, today);
         calculation.asset = await backend.assetHistory.read(uid, Object.fromEntries(url.searchParams), today, currentBalance, { excludedAccountIds: scope.excludedAccountIds, accounts, entries: all, rates: fx.rates, securityHistory: prices }) || calculation.asset;
       }
-      if (canBookkeep(session, 'analysis:view') && canBookkeep(session, 'accounts:returns:view') && accounts && !accounts.some(a => a.included && a.investment?.permissionMissing)) {
+      if (!listOnly && canBookkeep(session, 'analysis:view') && canBookkeep(session, 'accounts:returns:view') && accounts && !accounts.some(a => a.included && a.investment?.permissionMissing)) {
         calculation.investmentReturns = await backend.assetHistory.returns(uid, Object.fromEntries(url.searchParams), new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10), accounts, all, fx.rates, scope.excludedAccountIds, portfolioCashAllowed(session));
       }
-      if (url.searchParams.get('investmentHistory') === '1' && calculation.investmentReturns && portfolioCashAllowed(session) && hasPermission(session.permissions || [], 'service:stock-manage:trades:view')) {
+      if (!listOnly && url.searchParams.get('investmentHistory') === '1' && calculation.investmentReturns && portfolioCashAllowed(session) && hasPermission(session.permissions || [], 'service:stock-manage:trades:view')) {
         calculation.investmentReturns.trading = await backend.tradeHistoryReturns(uid, Object.fromEntries(url.searchParams), new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10), accounts, scope.excludedAccountIds, { currentRates: fx.rates });
       }
       return json(res, 200, { ok: true, equivalentSummary: ledgerCalculation.equivalentSummary, conversionMissing: ledgerCalculation.billing.missingCurrencies, entries: entries.slice(offset, offset + limit).map(visibleEntry), count: entries.length, summary: summarize(entries),
