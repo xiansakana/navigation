@@ -15,7 +15,9 @@ test('shopping thresholds are independent, validated and saved per user', () => 
     store.save('a', { apiKey: '1234567890abcdef', items: [{ id: 1, market: 100, bazaar: 80 }] });
     assert.equal(store.get('a').config.items[0].bazaar, 80); assert.equal(store.get('b').config.items.length, 0);
     assert.equal(shoppingConfig({ items: [{ id: 1, market: '', bazaar: 10 }] }).items[0].market, null);
-    for (const input of [{ items: [{ id: 1 }] }, { items: [{ id: 1, market: -1 }] }, { items: [{ id: 1, market: 1 }, { id: 1, bazaar: 2 }] }]) assert.throws(() => shoppingConfig(input));
+    const bare = shoppingConfig({ items: [{ id: 1 }] }).items[0];
+    assert.equal(bare.marketEnabled, false); assert.equal(bare.bazaarEnabled, false);
+    for (const input of [{ items: [{ id: 1, market: -1 }] }, { items: [{ id: 1, market: 1 }, { id: 1, bazaar: 2 }] }]) assert.throws(() => shoppingConfig(input));
     assert.equal(canTornShopping({ userId: 'a', isGuest: true, permissions: ['*'] }, 'control:edit'), false);
     const rows = [{ price: 80, amount: 2 }, { price: 100, amount: 3 }, { price: 101, amount: 1 }];
     assert.equal(lowListings(rows, 'market', 100, { id: 1, name: 'Test' }).length, 2);
@@ -39,8 +41,9 @@ test('shopping market percent, minimum quantity and source toggles are validated
     { items: [{ id: 1, marketEnabled: true, market: 100, marketPercent: 10001, marketPrice: 100 }] },
     { items: [{ id: 1, marketEnabled: true, market: 100, marketPercent: 1.5, marketPrice: 100 }] },
     { items: [{ id: 1, marketEnabled: true, market: 100, minQuantity: 0 }] },
-    { items: [{ id: 1, marketEnabled: false, bazaarEnabled: false, market: 100 }] },
   ]) assert.throws(() => shoppingConfig(input));
+  const disabled = shoppingConfig({ items: [{ id: 1, marketEnabled: false, bazaarEnabled: false, market: 100 }] }).items[0];
+  assert.equal(disabled.marketEnabled, false); assert.equal(disabled.bazaarEnabled, false); assert.equal(disabled.market, 100);
   assert.equal(sourceLimit({ marketPercent: 80 }, 'bazaar', 200), 160);
   assert.equal(sourceLimit({ marketPercent: 120 }, 'bazaar', 200), 240);
   assert.equal(sourceLimit({ belowPercent: 10 }, 'bazaar', 200), 180);

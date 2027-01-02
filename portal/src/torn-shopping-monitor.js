@@ -28,7 +28,6 @@ export function shoppingConfig(input, previous = {}) {
     const market = limit(row.market, '最高购买价'), bazaar = limit(row.bazaar, '最高购买价');
     const marketEnabled = typeof row.marketEnabled === 'boolean' ? row.marketEnabled : market !== null;
     const bazaarEnabled = typeof row.bazaarEnabled === 'boolean' ? row.bazaarEnabled : bazaar !== null;
-    if (!marketEnabled && !bazaarEnabled) throw new Error('至少勾选市场或巴扎');
     const marketPercent = marketPercentOf(row);
     let minQuantity = 1;
     if (!(row.minQuantity === '' || row.minQuantity === null || row.minQuantity === undefined)) {
@@ -37,10 +36,10 @@ export function shoppingConfig(input, previous = {}) {
     }
     const savedPrice = previousItems.get(id)?.marketPrice;
     const marketPrice = limit(row.marketPrice === '' || row.marketPrice === null || row.marketPrice === undefined ? savedPrice : row.marketPrice, '市场价');
-    if (marketPercent !== null && marketPrice === null) throw new Error('设置按市场价百分比前，请先刷新物品目录以获取市场价');
+    if ((marketEnabled || bazaarEnabled) && marketPercent !== null && marketPrice === null) throw new Error('设置按市场价百分比前，请先刷新物品目录以获取市场价');
     const activeMarket = marketEnabled && (market !== null || marketPercent !== null);
     const activeBazaar = bazaarEnabled && (bazaar !== null || marketPercent !== null);
-    if (!activeMarket && !activeBazaar) throw new Error('已勾选的来源至少设置最高价或按市场价百分比');
+    if ((marketEnabled || bazaarEnabled) && !activeMarket && !activeBazaar) throw new Error('已勾选的来源至少设置最高价或按市场价百分比');
     return { id, name: String(row.name || 'Item #' + id).slice(0, 100), market, bazaar, marketEnabled, bazaarEnabled, marketPercent, minQuantity, marketPrice };
   });
   return { apiKey: keys.apiKey, apiKeys: keys.apiKeys, apiIntervalSeconds: keys.apiIntervalSeconds, intervalSeconds, items: normalized };
